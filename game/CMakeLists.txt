@@ -99,6 +99,16 @@ endif()
 
 add_cxautogen(hook/moduleinfo.cxh)
 
+set(SYMBOL_SOURCES ${GAME_OSDEP})
+list(FILTER SYMBOL_SOURCES INCLUDE REGEX "/ftl/.*\\.c$")
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
+    COMMAND ${CMAKE_COMMAND} -P cmake/symbollist.cmake ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c ${SYMBOL_SOURCES}
+    DEPENDS cmake/symbollist.cmake ${SYMBOL_SOURCES}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Generating the symbol list"
+    VERBATIM)
+
 add_executable(subspacegame
     control/controlclient.c
     control/controlconnect.c
@@ -132,6 +142,7 @@ add_executable(subspacegame
     hook/moduleinfo.cxh
     hook/string.c
     hook/symbol.c
+    hook/symbolreport.c
     hook/achievementtracker/achievementtracker_onloop.c
     hook/achievementtracker/achievementtracker_setachievement.c
     hook/blueprintmanager/blueprintmanager_getshipblueprint.c
@@ -205,6 +216,7 @@ add_executable(subspacegame
     ${SHARED_SOURCE_DIR}/controlfields.c
     ${SHARED_SOURCE_DIR}/logentspec.c
     ${SHARED_SOURCE_DIR}/net.c
+    ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
     ${GAME_OSDEP})
 target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>)

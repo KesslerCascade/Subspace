@@ -80,7 +80,7 @@ int controlRecvLaunchCmd(ControlState* cs)
         goto out;   // RLC_Error
 
     settings.mode = cfieldValD(int32, msg->fields, _S"launchmode", -1);
-    if (settings.mode < LAUNCH_PLAY || settings.mode > LAUNCH_VALIDATE)
+    if (settings.mode < LAUNCH_PLAY || settings.mode > LAUNCH_SYMBOLS)
         goto out;   // RLC_Error;
 
     strDup(&settings.gameDir, cfieldString(msg->fields, _S"gamedir"));

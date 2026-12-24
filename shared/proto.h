@@ -6,7 +6,11 @@ typedef enum LaunchFailReason {
     LAUNCH_FAIL_OTHER
 } LaunchFailReason;
 
-typedef enum LaunchMode { LAUNCH_PLAY = 0, LAUNCH_VALIDATE = 1 } LaunchMode;
+typedef enum LaunchMode {
+    LAUNCH_PLAY     = 0,
+    LAUNCH_VALIDATE = 1,
+    LAUNCH_SYMBOLS  = 2,   // report where every symbol was found and exit; for development
+} LaunchMode;
 
 typedef enum GameState {
     GAME_INIT,
