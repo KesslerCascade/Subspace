@@ -1,0 +1,40 @@
+#include "systems.h"
+#include "control/runlog.h"
+#include "ftl/capp.h"
+#include "ftl/completeship.h"
+#include "ftl/shipmanager.h"
+#include "ftl/worldmanager.h"
+#include "subspacegame.h"
+
+// by system ID, as in ShipSystem::SystemIdToName
+static const char* systemNames[] = {
+    "shields", "engines",    "oxygen",   "weapons",   "drones",  "medbay",   "pilot", "sensors",
+    "doors",   "teleporter", "cloaking", "artillery", "battery", "clonebay", "mind",  "hacking"
+};
+#define NUM_SYSTEMS (sizeof(systemNames) / sizeof(systemNames[0]))
+
+static bool systems[NUM_SYSTEMS];
+
+void systemReset(void)
+{
+    memset(systems, 0, sizeof(systems));
+}
+
+void systemScan(void)
+{
+    WorldManager* world      = CApp_world(theApp);
+    CompleteShip* playerShip = world ? WorldManager_playerShip(world) : NULL;
+    ShipManager* sm          = playerShip ? CompleteShip_shipManager(playerShip) : NULL;
+    if (!sm)
+        return;
+
+    for (int i = 0; i < NUM_SYSTEMS; i++) {
+        bool has = ShipManager_HasSystem(sm, i);
+        if (has != systems[i] && !gc.loadingGame) {
+            runLogSend(has ? &Log_SystemAdd : &Log_SystemRemove,
+                       gc.curInvSource ? gc.curInvSource : _S"Other",
+                       systemNames[i]);
+        }
+        systems[i] = has;
+    }
+}

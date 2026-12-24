@@ -37,6 +37,11 @@ static void specinit(void* dummy)
     addspec(&Log_InvMove);
     addspec(&Log_InvRemove);
     addspec(&Log_Resource);
+    addspec(&Log_InvValue);
+    addspec(&Log_SystemAdd);
+    addspec(&Log_SystemRemove);
+    addspec(&Log_Upgrade);
+    addspec(&Log_CrewHire);
 }
 
 void LogEnt_destroy(_In_ LogEnt* self)

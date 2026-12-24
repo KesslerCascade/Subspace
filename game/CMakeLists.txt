@@ -164,6 +164,7 @@ add_executable(subspacegame
     hook/commandgui/commandgui_renderpause.c
     hook/commandgui/commandgui_renderstatic.c
     hook/dronesystem/dronesystem_powerdrone.c
+    hook/equipment/equipment_mouseup.c
     hook/filehelper/filehelper_deleteallsavefiles.c
     hook/filehelper/filehelper_deletefile.c
     hook/filehelper/filehelper_getsavefile.c
@@ -192,9 +193,10 @@ add_executable(subspacegame
     hook/soundcontrol/soundcontrol_startplaylist.c
     hook/starmap/starmap_generatemap.c
     hook/starmap/starmap_updatedangerzone.c
-    hook/storebox/itemstorebox_purchase.c
+    hook/storebox/storebox_purchase.c
     hook/textlibrary/textlibrary_gettext.c
     hook/weaponsystem/weaponsystem_onloop.c
+    hook/upgrades/upgrades_confirm.c
     hook/worldmanager/worldmanager_createlocation.c
     hook/worldmanager/worldmanager_createnewgame.c
     hook/worldmanager/worldmanager_createship.c
@@ -209,6 +211,8 @@ add_executable(subspacegame
     inventory/inventory.c
     inventory/invscan.c
     inventory/resources.c
+    inventory/systems.c
+    inventory/upgrades.c
     log/gamelog.c
     util/lcg.c
     patch/patch.c

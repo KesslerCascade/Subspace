@@ -2,6 +2,7 @@
 #include "ftl/worldmanager.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
+#include "inventory/systems.h"
 
 #include "hook/hook.h"
 #include "patch/patchlist.h"
@@ -17,6 +18,7 @@ int subspace_WorldManager_ModifyResources_pre(WorldManager* self, LocationEvent*
     if (RunTracker_feature.enabled) {
         invScan();
         resourceScan();
+        systemScan();
     }
 
     eventSourceSet(Scrap, &eventsrc_scrap, _S"Event");
@@ -32,6 +34,7 @@ LocationEvent* subspace_WorldManager_ModifyResources_post(LocationEvent* ret, Wo
     if (RunTracker_feature.enabled) {
         invScan();
         resourceScan();
+        systemScan();
     }
 
     eventSourceFinish(Scrap, &eventsrc_scrap);

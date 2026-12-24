@@ -9,6 +9,7 @@ typedef struct InvItem {
     InventoryType typ;
     InventoryLocation loc;
 
+    Blueprint* bprint;   // only set while scanning, and not for installed augments
     bool ignore;       // for scanning purposes
 } InvItem;
 saDeclare(InvItem);

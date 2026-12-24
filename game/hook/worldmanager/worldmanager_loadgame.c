@@ -10,6 +10,8 @@
 #include "ftl/worldmanager.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
+#include "inventory/systems.h"
+#include "inventory/upgrades.h"
 #include "proto.h"
 
 #include "hook/hook.h"
@@ -60,6 +62,9 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         invScan();
         resourceReset();
         resourceScan();
+        systemReset();
+        systemScan();
+        upgradeReset();
     }
 
     gs.sendAllStats = true;

@@ -1,6 +1,7 @@
 #include "runtracker.h"
 #include "control/controlclient.h"
 #include "feature/feature.h"
+#include "ftl/blueprintmanager.h"
 #include "ftl/commandgui.h"
 #include "ftl/drone.h"
 #include "ftl/dronesystem.h"
@@ -89,7 +90,9 @@ Patch* RunTracker_patches[] = {
     &patch_CommandGui_GetCommand,
     &patch_FTLButton_OnRender,
     &patch_WorldManager_ModifyResources,
-    &patch_ItemStoreBox_Purchase,
+    &patch_StoreBox_Purchase,
+    &patch_Equipment_MouseUp,
+    &patch_Upgrades_Confirm,
     &patch_WeaponSystem_OnLoop,
     &patch_DroneSystem_PowerDrone,
     &patch_HackingSystem_GetSpendDrone,
@@ -116,5 +119,9 @@ SubspaceFeature RunTracker_feature = {
                         &SYM(Equipment_cargoId_offset),
                         &SYM(Drone_blueprint_offset),
                         &SYM(ShipObject_shipInfoList),
+                        &SYM(ShipManager_HasSystem),
+                        &SYM(BlueprintManager_Blueprints),
+                        &SYM(BlueprintManager_GetAugmentBlueprint),
+                        &SYM(Blueprint_cost_offset),
                         0 }
 };

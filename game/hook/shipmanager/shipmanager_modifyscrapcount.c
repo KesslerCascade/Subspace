@@ -1,6 +1,9 @@
 #include "control/runlog.h"
 #include "feature/runtracker.h"
+#include "ftl/commandgui.h"
+#include "ftl/upgrades.h"
 #include "hook/hook.h"
+#include "inventory/upgrades.h"
 #include "patch/patchlist.h"
 
 static EventSource repairsrc;
@@ -40,7 +43,9 @@ void ShipManager_ModifyScrapCount_post(ShipManager* self, int amount, bool incom
 
         if (amount != 0 && self == playerShipManager) {
             int deltaScrap = ShipManager_currentScrap(self) - pre_currentScrap;
-            runLogSend(&Log_Scrap, src, deltaScrap, amount);
+            // scrap spent on upgrades is logged when they are applied
+            if (income || gc.curScrapSource || !upgradeSpend(deltaScrap))
+                runLogSend(&Log_Scrap, src, deltaScrap, amount);
         }
     }
 
@@ -65,5 +70,8 @@ Patch patch_ShipManager_ModifyScrapCount = {
                         &SYM(CApp_world_offset),
                         &SYM(WorldManager_playerShip_offset),
                         &SYM(CompleteShip_shipManager_offset),
+                        &SYM(CApp_gui_offset),
+                        &SYM(CommandGui_upgradeScreen_offset),
+                        &SYM(Upgrades_bOpen_offset),
                         0 }
 };

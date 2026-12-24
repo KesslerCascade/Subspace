@@ -11,6 +11,8 @@
 #include "ftl/worldmanager.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
+#include "inventory/systems.h"
+#include "inventory/upgrades.h"
 #include "proto.h"
 #include "subspacegame.h"
 
@@ -56,12 +58,16 @@ void subspace_WorldManager_CreateNewGame_post(WorldManager* self)
         eventSourceSet(Inv, &origsrc, _S"Starting");
         invReset();
         invScan();
+        systemReset();
+        systemScan();
         eventSourceFinish(Inv, &origsrc);
 
         eventSourceSet(Resource, &origsrc, _S"Starting");
         resourceReset();
         resourceScan();
         eventSourceFinish(Resource, &origsrc);
+
+        upgradeReset();
     }
 
     gs.sendAllStats = true;

@@ -97,3 +97,44 @@ LogEntSpec Log_Resource = {
     .paramTypes = { LP_STRING, LP_STRING, LP_INT,   LP_INT  },
     .paramNames = { "source",  "type",    "amount", "total" }
 };
+
+// What an item from an event would sell for, sent after its InvAdd
+LogEntSpec Log_InvValue = {
+    .id         = "InvValue",
+    .numParams  = 3,
+    .priority   = 17,
+    .paramTypes = { LP_STRING, LP_STRING, LP_INT  },
+    .paramNames = { "type",    "name",    "value" }
+};
+
+// Ship systems. The names are the ones FTL uses internally, plus "reactor" for upgrades.
+
+LogEntSpec Log_SystemAdd = {
+    .id         = "SystemAdd",
+    .numParams  = 2,
+    .priority   = 16,
+    .paramTypes = { LP_STRING, LP_STRING },
+    .paramNames = { "source",  "name"    }
+};
+
+LogEntSpec Log_SystemRemove = {
+    .id         = "SystemRemove",
+    .numParams  = 2,
+    .priority   = 14,
+    .paramTypes = { LP_STRING, LP_STRING },
+    .paramNames = { "source",  "name"    }
+};
+
+LogEntSpec Log_Upgrade = {
+    .id         = "Upgrade",
+    .numParams  = 4,
+    .priority   = 16,
+    .paramTypes = { LP_STRING, LP_INT, LP_INT, LP_INT },
+    .paramNames = { "name",    "from", "to",   "cost" }
+};
+
+LogEntSpec Log_CrewHire = { .id         = "CrewHire",
+                            .numParams  = 1,
+                            .priority   = 16,
+                            .paramTypes = { LP_STRING },
+                            .paramNames = { "race" } };
