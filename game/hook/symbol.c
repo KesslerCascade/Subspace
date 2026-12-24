@@ -2,6 +2,7 @@
 #include "hook/disasmtrace.h"
 #include "hook/function.h"
 #include "hook/string.h"
+#include "hook/vtable.h"
 
 #ifdef SYMBOL_DEBUG
 #include "log/gamelog.h"
@@ -49,6 +50,13 @@ static bool symFindOne(addr_t base, Symbol* sym, SymbolFind* find)
         break;
     case SYMBOL_FIND_VIRTUAL:
         symFindVirtual(base, sym, find);
+        break;
+    case SYMBOL_FIND_OVERRIDE:
+        addr = vtableOverride(base, find->cls, find->basecls, _symAddr(base, find->basefunc));
+        if (addr != 0) {
+            sym->addr     = addr;
+            sym->resolved = true;
+        }
         break;
     case SYMBOL_FIND_CUSTOM:
         find->func(base, sym, find);

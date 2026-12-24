@@ -415,6 +415,7 @@ FuncInfo FUNCINFO(ShipManager_OnLoop) = { .nargs   = 1,
                                           .args    = { { 4, ARG_PTR, REG_ECX, false } },
                                           .rettype = RET_VOID };
 
+INITWRAP(ShipManager_HasSystem);
 Symbol SYM(ShipManager_HasSystem) = {
     SYMNAME("ShipManager::HasSystem"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &Equipment_AddWeapon_trace },

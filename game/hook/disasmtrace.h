@@ -120,6 +120,7 @@ typedef enum DisasmCandidateTraceType {
     DTRACE_STRREFS,    // Check all instructions that reference a particular string
     DTRACE_CALLS,      // Check all function calls to a particular address
     DTRACE_FUNCS,      // Check every function (slow!)
+    DTRACE_VTABLE,     // Check the virtual functions of the class in cstr (see hook/vtable.h)
 } DisasmCandidateTraceType;
 
 typedef enum DisasmCandidateTraceModifier {

@@ -20,5 +20,14 @@ typedef ShipBlueprint* (*FUNCTYPE(BlueprintManager_GetShipBlueprint))(BlueprintM
                                                                       int sector);
 DECLFUNC(BlueprintManager_GetShipBlueprint);
 
+typedef AugmentBlueprint* (*FUNCTYPE(BlueprintManager_GetAugmentBlueprint))(BlueprintManager* self,
+                                                                            basic_string* name);
+DECLFUNC(BlueprintManager_GetAugmentBlueprint);
+#define BlueprintManager_GetAugmentBlueprint(self, name) \
+    FCALL(ftlbase, BlueprintManager_GetAugmentBlueprint, self, name)
+
+DECLSYM(Blueprint_cost_offset);
+#define Blueprint_cost(bprint) MEMBER(ftlbase, Blueprint, bprint, int, cost)
+
 // fixed offset that is the same across all versions
 #define Blueprint_name(bprint) (&MEMBER_FIXED(ftlbase, Blueprint, bprint, basic_string, 4))

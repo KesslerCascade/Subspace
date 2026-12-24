@@ -3,6 +3,7 @@
 #include "hook/module.h"
 #include "hook/string.h"
 #include "hook/symbol.h"
+#include "hook/vtable.h"
 #include "log/gamelog.h"
 #include "disasm.h"
 
@@ -416,6 +417,9 @@ bool disasmTrace(addr_t base, DisasmTrace* trace)
         break;
     case DTRACE_FUNCS:
         addList(&tocheck, &mi->funclist);
+        break;
+    case DTRACE_VTABLE:
+        vtableFunctions(base, trace->cstr, &tocheck);
         break;
     }
 

@@ -11,6 +11,16 @@ extern DisasmTrace StoreBox_Purchase_trace;
 typedef void (*FUNCTYPE(StoreBox_Purchase))(StoreBox* self);
 DECLFUNC(StoreBox_Purchase);
 
+typedef void (*FUNCTYPE(AugmentStoreBox_Purchase))(AugmentStoreBox* self);
+DECLFUNC(AugmentStoreBox_Purchase);
+
+typedef void (*FUNCTYPE(CrewStoreBox_Purchase))(CrewStoreBox* self);
+DECLFUNC(CrewStoreBox_Purchase);
+
+DECLSYM(CrewStoreBox_blueprint_offset);
+#define CrewStoreBox_blueprint(box) \
+    ((Blueprint*)&MEMBER(ftlbase, CrewStoreBox, box, char, blueprint))
+
 typedef void (*FUNCTYPE(DroneStoreBox_Purchase))(DroneStoreBox* self);
 DECLFUNC(DroneStoreBox_Purchase);
 

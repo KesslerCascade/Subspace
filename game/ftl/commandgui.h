@@ -101,4 +101,8 @@ DECLSYM(CommandGui_equipScreen_offset);
                 shipManager) :                                                  \
          0)
 
+DECLSYM(CommandGui_ConfirmUpgrades);
+DECLSYM(CommandGui_upgradeScreen_offset);
+#define CommandGui_upgradeScreen(cgui) (&MEMBER(ftlbase, CommandGui, cgui, Upgrades, upgradeScreen))
+
 #define CommandGui_equipScreen(cgui) (&MEMBER(ftlbase, CommandGui, cgui, Equipment, equipScreen))

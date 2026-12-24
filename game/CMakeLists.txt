@@ -74,6 +74,7 @@ if(WIN32)
         win32/ftl/ftl_storebox.c
         win32/ftl/ftl_textlibrary.c
         win32/ftl/ftl_tutorialmanager.c
+        win32/ftl/ftl_upgrades.c
         win32/ftl/ftl_waypoints.c
         win32/ftl/ftl_weaponsystem.c
         win32/ftl/ftl_worldmanager.c
@@ -143,6 +144,7 @@ add_executable(subspacegame
     hook/string.c
     hook/symbol.c
     hook/symbolreport.c
+    hook/vtable.c
     hook/achievementtracker/achievementtracker_onloop.c
     hook/achievementtracker/achievementtracker_setachievement.c
     hook/blueprintmanager/blueprintmanager_getshipblueprint.c

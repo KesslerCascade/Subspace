@@ -8,6 +8,7 @@ typedef struct AugmentBlueprint AugmentBlueprint;
 typedef struct DroneBlueprint DroneBlueprint;
 typedef struct ItemBlueprint ItemBlueprint;
 typedef struct ShipBlueprint ShipBlueprint;
+typedef struct SystemBlueprint SystemBlueprint;
 typedef struct WeaponBlueprint WeaponBlueprint;
 
 // CompleteShip derived types
@@ -56,6 +57,7 @@ typedef struct Location Location;
 typedef struct LocationEvent LocationEvent;
 typedef struct MainMenu MainMenu;
 typedef struct MouseControl MouseControl;
+typedef struct PowerManager PowerManager;
 typedef struct ProjectileFactory ProjectileFactory;
 typedef struct ResourceControl ResourceControl;
 typedef struct ScoreKeeper ScoreKeeper;
@@ -67,5 +69,7 @@ typedef struct SoundControl SoundControl;
 typedef struct Sector Sector;
 typedef struct StarMap StarMap;
 typedef struct TextLibrary TextLibrary;
+typedef struct UpgradeBox UpgradeBox;
+typedef struct Upgrades Upgrades;
 typedef struct WeaponStoreBox WeaponStoreBox;
 typedef struct WorldManager WorldManager;
