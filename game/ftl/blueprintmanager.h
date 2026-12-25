@@ -38,3 +38,9 @@ DECLSYM(Blueprint_cost_offset);
 
 // fixed offset that is the same across all versions
 #define Blueprint_name(bprint) (&MEMBER_FIXED(ftlbase, Blueprint, bprint, basic_string, 4))
+
+// Returns out
+typedef basic_string* (*FUNCTYPE(BlueprintManager_GetUnusedCrewName))(basic_string* out,
+                                                                      BlueprintManager* self,
+                                                                      bool* isMale);
+DECLFUNC(BlueprintManager_GetUnusedCrewName);

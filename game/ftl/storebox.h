@@ -38,3 +38,7 @@ DECLFUNC(SystemStoreBox_Purchase);
 
 typedef void (*FUNCTYPE(WeaponStoreBox_Purchase))(WeaponStoreBox* self);
 DECLFUNC(WeaponStoreBox_Purchase);
+
+// Fills one section of the store; type says what it sells
+typedef void (*FUNCTYPE(Store_CreateStoreBoxes))(Store* self, int type, Equipment* equip);
+DECLFUNC(Store_CreateStoreBoxes);

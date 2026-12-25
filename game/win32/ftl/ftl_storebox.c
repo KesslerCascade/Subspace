@@ -1,4 +1,5 @@
 #include "ftl/achievementtracker.h"
+#include "ftl/settings.h"
 #include "ftl/shipmanager.h"
 #include "ftl/soundcontrol.h"
 #include "ftl/storebox.h"
@@ -241,4 +242,34 @@ DisasmTrace CrewStoreBox_SetInfoBox_trace = {
 Symbol SYM(CrewStoreBox_blueprint_offset) = {
     SYMNAME("CrewStoreBox->blueprint"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewStoreBox_SetInfoBox_trace }, { 0 } }
+};
+
+DisasmTrace Store_CreateStoreBoxes_trace = {
+    .c    = DTRACE_CALLS,
+    .csym = &SYM(Settings_GetDlcEnabled),
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 10, .imax = 20 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(Settings_GetDlcEnabled) } },
+             { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_CMP, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 1 } } },
+             { DT_OP(SKIP), .imin = 4, .imax = 12 },
+             { I_CMP, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 4 } } },
+             { I_JA },              // switch (type), which has five cases
+              { DT_OP(JMPTBL) },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(Store_CreateStoreBoxes) }
+};
+
+Symbol SYM(Store_CreateStoreBoxes) = {
+    SYMNAME("Store::CreateStoreBoxes"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &Store_CreateStoreBoxes_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN5Store16CreateStoreBoxesEiP9Equipment" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(Store_CreateStoreBoxes) = {
+    .nargs   = 3,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true }, { 4, ARG_PTR, 0, true } },
+    .rettype = RET_VOID
 };

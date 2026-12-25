@@ -1,4 +1,5 @@
 #include "ftl/commandgui.h"
+#include "ftl/eventgenerator.h"
 #include "ftl/globals.h"
 #include "ftl/graphics/freetype.h"
 #include "ftl/location.h"
@@ -380,4 +381,123 @@ DisasmTrace StarMap_UpdateDangerZone_trace = {
 Symbol SYM(StarMap_waiting_running_offset) = {
     SYMNAME("StarMap->waiting.running"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_UpdateDangerZone_trace }, { 0 } }
+};
+
+DisasmTrace StarMap_NewGame_START_GAME_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "START_GAME",
+    .ops  = { { I_MOV },
+             { I_CALL },   // string("START_GAME")
+              { DT_OP(SKIP), .imin = 0, .imax = 5 },
+             { I_MOV,
+                .argf = { ARG_REG, ARG_ADDR },
+                .args = { { REG_ESP }, { .addr = 0xffffffff } } },   // seed = -1
+              { DT_OP(SKIP), .imin = 1, .imax = 6 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },                   // CALL GetBaseEvent
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(EventGenerator_GetBaseEvent) }
+};
+
+DisasmTrace StarMap_TurnIntoFleetLocation_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "FLEET_EASY_BEACON",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 6, .imax = 18 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 1 } } },   // loc->dangerZone = true
+              { DT_OP(SKIP), .imin = 0, .imax = 3 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },   // loc->fleetChanging = false
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(StarMap_TurnIntoFleetLocation) }
+};
+
+Symbol SYM(StarMap_TurnIntoFleetLocation) = {
+    SYMNAME("StarMap::TurnIntoFleetLocation"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_TurnIntoFleetLocation_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7StarMap21TurnIntoFleetLocationEP8Location" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(StarMap_TurnIntoFleetLocation) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
+    .rettype = RET_VOID
+};
+
+// The only function that asks for an event with an unknown seed right at the start
+DisasmTrace StarMap_AddQuest_trace = {
+    .c    = DTRACE_CALLS,
+    .csym = &SYM(EventGenerator_GetBaseEvent),
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 8, .imax = 18 },
+             { I_MOV,
+                .argf = { ARG_REG, ARG_ADDR },
+                .args = { { REG_ESP }, { .addr = 0xffffffff } } },   // seed = -1
+              { DT_OP(SKIP), .imin = 5, .imax = 12 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(EventGenerator_GetBaseEvent) } },
+             { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_TEST },    // if (event)
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,       // locations.start
+                .argf   = { 0, ARG_PTRSIZE },
+                .args   = { { 0 }, { .ptrsize = 4 } },
+                .argcap = { DT_CAPTURE1 },
+                .argout = { 0, DT_OUT_SYM2 } },
+             { DT_OP(SKIP), .imin = 4, .imax = 14 },
+             { I_MOV,       // locations[i]; it tells the start from the end, loaded in any order
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 } },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(StarMap_AddQuest), &SYM(StarMap_locations_offset) }
+};
+
+Symbol SYM(StarMap_AddQuest) = {
+    SYMNAME("StarMap::AddQuest"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_AddQuest_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name =
+                    "_ZN7StarMap8AddQuestENSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEb" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(StarMap_AddQuest) = {
+    .nargs   = 3,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_INT, 0, true } },
+    .rettype = RET_VOID
+};
+
+Symbol SYM(StarMap_locations_offset) = {
+    SYMNAME("StarMap->locations"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_AddQuest_trace }, { 0 } }
+};
+
+DisasmTrace StarMap_AdvanceWorldLevel_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "ACH_SECTOR_5",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 0, .imax = 14 },
+             { I_ADD, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 1 } } },   // worldLevel++
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_CMP },   // if (worldLevel > 3)
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(StarMap_AdvanceWorldLevel) }
+};
+
+Symbol SYM(StarMap_AdvanceWorldLevel) = {
+    SYMNAME("StarMap::AdvanceWorldLevel"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_AdvanceWorldLevel_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7StarMap17AdvanceWorldLevelEv" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(StarMap_AdvanceWorldLevel) = {
+    .nargs   = 1,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false } },
+    .rettype = RET_VOID
 };

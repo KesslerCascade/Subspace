@@ -45,6 +45,7 @@ if(WIN32)
         win32/ftl/ftl_drone.c
         win32/ftl/ftl_dronesystem.c
         win32/ftl/ftl_equipment.c
+        win32/ftl/ftl_eventgenerator.c
         win32/ftl/ftl_eventsystem.c
         win32/ftl/ftl_filehelper.c
         win32/ftl/ftl_ftlbutton.c

@@ -51,6 +51,7 @@ typedef struct CrewMemberFactory CrewMemberFactory;
 typedef struct Drone Drone;
 typedef struct Equipment Equipment;
 typedef struct EquipmentBox EquipmentBox;
+typedef struct EventGenerator EventGenerator;
 typedef struct EventSystem EventSystem;
 typedef struct FTLButton FTLButton;
 typedef struct GameOver GameOver;
