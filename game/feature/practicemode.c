@@ -2,6 +2,7 @@
 
 #include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/weapontraining.h"
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
 #include "ftl/graphics/csurface.h"
@@ -54,6 +55,7 @@ void practiceLoad()
         basic_string fname;
         basic_string_set_str(&fname, gs.practiceSave);
         // this call doesn't go through our hook, which would do the same
+        weaponTrainingReset();
         gc.replacingShip = true;
         WorldManager_LoadGame(world, &fname);
         gc.replacingShip = false;
