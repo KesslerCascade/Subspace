@@ -1,4 +1,5 @@
 #include "feature/timewarp.h"
+#include "feature/weapontraining.h"
 #include "ftl/shipmanager.h"
 #include "ftl/shipstatus.h"
 #include "hook/hook.h"
@@ -11,6 +12,8 @@ void subspace_ShipStatus_OnRender_post(ShipStatus* self)
 {
     if (TimeWarp_feature.enabled)
         timeWarpRender();
+    if (WeaponTraining_feature.enabled)
+        weaponTrainingRender();
 }
 
 // ---- Patch ----------------

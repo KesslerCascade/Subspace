@@ -1,6 +1,7 @@
 #include "control/controlclient.h"
 #include "control/runlog.h"
 #include "feature/runtracker.h"
+#include "feature/weapontraining.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
 #include "ftl/completeship.h"
@@ -77,6 +78,8 @@ void subspace_WorldManager_CreateNewGame_post(WorldManager* self)
 
         upgradeReset();
     }
+
+    weaponTrainingReset();
 
     gs.sendAllStats = true;
 }

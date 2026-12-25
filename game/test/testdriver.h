@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ftl/weaponsystem.h"
 #include "subspacegame.h"
 
 // Control commands that let a script drive the game without a user. Debug builds only.
@@ -12,4 +13,5 @@
 #ifdef SUBSPACE_TEST
 void testDriverInit(void);   // finds the symbols, which only works before the game starts
 void registerTestCmds(void);
+void testWeaponFrame(WeaponSystem* ws, bool after);   // around WeaponSystem::OnLoop
 #endif

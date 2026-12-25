@@ -135,6 +135,7 @@ add_executable(subspacegame
     feature/screenshot.c
     feature/timewarp.c
     feature/tweaks.c
+    feature/weapontraining.c
     ftl/graphics/colors.c
     ftl/ftl.c
     ftl/struct.c

@@ -6,9 +6,13 @@
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
 #include "ftl/completeship.h"
+#include "ftl/projectilefactory.h"
 #include "ftl/scorekeeper.h"
 #include "ftl/shipmanager.h"
+#include "ftl/shipsystem.h"
 #include "ftl/starmap.h"
+#include "ftl/stdlib.h"
+#include "ftl/weaponsystem.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
 #include "control.h"
@@ -50,6 +54,66 @@ static void cmdTestPause(ControlMsg* msg, hashtable fields)
         CommandGui_SetPaused(gui, paused, false);
 }
 
+// ---- Weapons ----------------
+
+static int shotsLaunched;
+static int volleys;
+
+static int queued(ProjectileFactory* pf)
+{
+    vector* v = ProjectileFactory_queuedProjectiles(pf);
+    return (int)((void**)v->finish - (void**)v->start);
+}
+
+void testWeaponFrame(WeaponSystem* ws, bool after)
+{
+    static int before[8];
+    static int charge[8];
+    vector* v              = WeaponSystem_weapons(ws);
+    ProjectileFactory** pf = v->start;
+
+    for (int i = 0; i < 8 && pf != v->finish; i++, pf++) {
+        // projectiles leave between one update of the weapon system and the next
+        if (!after && queued(*pf) < before[i])
+            shotsLaunched += before[i] - queued(*pf);
+        // and a complete volley uses up the charge of a weapon with power
+        if (!after)
+            charge[i] = ProjectileFactory_powered(*pf) ? ProjectileFactory_chargeLevel(*pf) : 0;
+        else if (charge[i] > 0 && ProjectileFactory_powered(*pf) &&
+                 ProjectileFactory_chargeLevel(*pf) == 0)
+            volleys++;
+        before[i] = queued(*pf);
+    }
+}
+
+static void weaponState(ControlMsg* rmsg, ShipManager* sm)
+{
+    WeaponSystem* ws = ShipManager_weaponSystem(sm);
+    if (!ws)
+        return;
+
+    // power, Zoltan power, charges, targets, queued projectiles
+    char buf[256] = "";
+    int len       = 0;
+    vector* v     = WeaponSystem_weapons(ws);
+    for (ProjectileFactory** pf = v->start; pf != v->finish && len < 200; pf++) {
+        vector* t = ProjectileFactory_targets(*pf);
+        len += ftl_snprintf(buf + len,
+                            sizeof(buf) - len,
+                            "%d/%d/%d/%d/%d ",
+                            ProjectileFactory_powered(*pf),
+                            ProjectileFactory_iBonusPower(*pf),
+                            ProjectileFactory_chargeLevel(*pf),
+                            (int)((Pointf*)t->finish - (Pointf*)t->start),
+                            queued(*pf));
+    }
+    cfieldSet(rmsg, _S"weapons", strref, (strref)buf);
+    cfieldSet(rmsg, _S"manned", int32, ShipSystem_iActiveManned(ws));
+    cfieldSet(rmsg, _S"locked", bool, ShipSystem_GetLocked((ShipSystem*)ws));
+    cfieldSet(rmsg, _S"launched", int32, shotsLaunched);
+    cfieldSet(rmsg, _S"volleys", int32, volleys);
+}
+
 static void cmdTestState(ControlMsg* msg, hashtable fields)
 {
     CommandGui* gui  = gameGui();
@@ -70,6 +134,8 @@ static void cmdTestState(ControlMsg* msg, hashtable fields)
         cfieldSet(rmsg, _S"sector", int32, WorldManager_worldLevel(world) + 1);
         cfieldSet(rmsg, _S"beacons", int32, ScoreKeeper_stats(SKeeper)[1].current);
         cfieldSet(rmsg, _S"enemy", bool, !!CompleteShip_enemyShip(WorldManager_playerShip(world)));
+        cfieldSet(rmsg, _S"warp", float32, gs.timeWarpActive ? gs.warpFactor : 1);
+        weaponState(rmsg, sm);
     }
     controlClientQueue(rmsg);
 }

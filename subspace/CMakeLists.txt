@@ -47,6 +47,7 @@ set(SUBSPACE_AUTOGEN
     feature/timewarp/timewarppage.cxh
     feature/tweaks/tweaks.cxh
     feature/tweaks/tweakspage.cxh
+    feature/weapontraining/weapontraining.cxh
     gamedata/gamedata.cxh
     gamedata/loadtext.cxh
     gamemgr/gameinst.cxh
@@ -134,6 +135,7 @@ add_executable(subspace
     feature/timewarp/timewarppage.c
     feature/tweaks/tweaks.c
     feature/tweaks/tweakspage.c
+    feature/weapontraining/weapontraining.c
     gamedata/gamedata.c
     gamedata/loadtext.c
     gamemgr/gameinst.c

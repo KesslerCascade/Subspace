@@ -11,5 +11,6 @@
 #include "feature/screenshot/screenshot.h"
 #include "feature/timewarp/timewarp.h"
 #include "feature/tweaks/tweaks.h"
+#include "feature/weapontraining/weapontraining.h"
 
 void registerAllFeatures(FeatureRegistry *reg);

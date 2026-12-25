@@ -38,6 +38,7 @@ void registerAllFeatures()
     registerFeature(&SaveManager_feature);
     registerFeature(&Screenshot_feature);
     registerFeature(&Tweaks_feature);
+    registerFeature(&WeaponTraining_feature);
 }
 
 SubspaceFeature* getFeature(strref name)

@@ -26,6 +26,13 @@ DECLFUNC(BlueprintManager_GetAugmentBlueprint);
 #define BlueprintManager_GetAugmentBlueprint(self, name) \
     FCALL(ftlbase, BlueprintManager_GetAugmentBlueprint, self, name)
 
+DECLSYM(WeaponBlueprint_missiles_offset);
+#define WeaponBlueprint_missiles(bprint) MEMBER(ftlbase, WeaponBlueprint, bprint, int, missiles)
+
+DECLSYM(WeaponBlueprint_chargeLevels_offset);
+#define WeaponBlueprint_chargeLevels(bprint) \
+    MEMBER(ftlbase, WeaponBlueprint, bprint, int, chargeLevels)
+
 DECLSYM(Blueprint_cost_offset);
 #define Blueprint_cost(bprint) MEMBER(ftlbase, Blueprint, bprint, int, cost)
 

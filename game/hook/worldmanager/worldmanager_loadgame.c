@@ -1,5 +1,6 @@
 #include "control/controlclient.h"
 #include "feature/tweaks.h"
+#include "feature/weapontraining.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
 #include "ftl/completeship.h"
@@ -66,6 +67,8 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         systemScan();
         upgradeReset();
     }
+
+    weaponTrainingReset();
 
     gs.sendAllStats = true;
     gc.loadingGame  = false;

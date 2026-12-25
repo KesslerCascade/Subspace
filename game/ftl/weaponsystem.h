@@ -6,6 +6,8 @@
 
 extern DisasmTrace WeaponSystem_PowerWeapon_trace;
 extern DisasmTrace WeaponSystem_OnLoop_trace;
+extern DisasmTrace WeaponSystem_GetCooldownModifier_trace;
+extern DisasmTrace WeaponSystem_Jump_trace;
 
 typedef void (*FUNCTYPE(WeaponSystem_OnLoop))(WeaponSystem* self);
 DECLFUNC(WeaponSystem_OnLoop);

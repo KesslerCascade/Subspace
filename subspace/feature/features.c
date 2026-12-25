@@ -30,4 +30,5 @@ void registerAllFeatures(FeatureRegistry *reg)
     registerFeature(reg, screenshotCreate(ss));
     registerFeature(reg, timewarpCreate(ss));
     registerFeature(reg, tweaksCreate(ss));
+    registerFeature(reg, weapontrainingCreate(ss));
 }

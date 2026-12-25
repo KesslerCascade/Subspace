@@ -10,6 +10,7 @@ extern SubspaceFeature SaveManager_feature;
 extern SubspaceFeature Screenshot_feature;
 extern SubspaceFeature TimeWarp_feature;
 extern SubspaceFeature Tweaks_feature;
+extern SubspaceFeature WeaponTraining_feature;
 typedef struct ControlField ControlField;
 
 void registerFeature(SubspaceFeature* feature);

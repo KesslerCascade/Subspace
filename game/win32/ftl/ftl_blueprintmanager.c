@@ -1,7 +1,9 @@
 #include "ftl/blueprintmanager.h"
 #include "ftl/misc.h"
+#include "ftl/projectilefactory.h"
 #include "ftl/shipmanager.h"
 #include "ftl/struct.h"
+#include "ftl/weaponsystem.h"
 #include "ftl/worldmanager.h"
 #include "hook/disasmtrace.h"
 
@@ -103,4 +105,14 @@ FuncInfo FUNCINFO(BlueprintManager_GetShipBlueprint) = {
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_INT, 0, true } },
     .rettype = RET_PTR
+};
+
+Symbol SYM(WeaponBlueprint_missiles_offset) = {
+    SYMNAME("WeaponBlueprint->missiles"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WeaponSystem_PowerWeapon_trace }, { 0 } }
+};
+
+Symbol SYM(WeaponBlueprint_chargeLevels_offset) = {
+    SYMNAME("WeaponBlueprint->chargeLevels"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ProjectileFactory_ClearAiming_trace }, { 0 } }
 };
