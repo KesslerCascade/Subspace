@@ -134,6 +134,7 @@ typedef struct GameGlobalState {
 typedef struct GameGlobalContext {
     bool loadingGame;
     bool creatingGame;
+    bool replacingShip;   // the world's player ship may already be deleted, don't look at it
     bool loadingBossShip;
     bool inGameOverLoop;
     string curScrapSource;

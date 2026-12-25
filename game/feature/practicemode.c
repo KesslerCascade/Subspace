@@ -45,7 +45,10 @@ void practiceLoad()
 
         basic_string fname;
         basic_string_set_str(&fname, gs.practiceSave);
+        // this call doesn't go through our hook, which would do the same
+        gc.replacingShip = true;
         WorldManager_LoadGame(world, &fname);
+        gc.replacingShip = false;
         basic_string_destroy(&fname);
 
         // without this the game stays at the menu after loading

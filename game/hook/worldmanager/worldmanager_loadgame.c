@@ -22,7 +22,8 @@
 
 int subspace_WorldManager_LoadGame_pre(WorldManager* self, basic_string* file)
 {
-    gc.loadingGame = true;
+    gc.loadingGame   = true;
+    gc.replacingShip = true;
 
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = true;
@@ -32,6 +33,8 @@ int subspace_WorldManager_LoadGame_pre(WorldManager* self, basic_string* file)
 
 void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
 {
+    gc.replacingShip = false;
+
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = false;
 

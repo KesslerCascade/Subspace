@@ -22,6 +22,9 @@ void systemReset(void)
 
 void systemScan(void)
 {
+    if (gc.replacingShip)
+        return;
+
     WorldManager* world      = CApp_world(theApp);
     CompleteShip* playerShip = world ? WorldManager_playerShip(world) : NULL;
     ShipManager* sm          = playerShip ? CompleteShip_shipManager(playerShip) : NULL;

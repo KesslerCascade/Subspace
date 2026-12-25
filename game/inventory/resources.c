@@ -19,7 +19,7 @@ void resourceReset(void)
 void resourceScan(void)
 {
     // the ship already runs for a moment before the starting inventory is recorded
-    if (gc.creatingGame)
+    if (gc.creatingGame || gc.replacingShip)
         return;
 
     WorldManager* world      = CApp_world(theApp);

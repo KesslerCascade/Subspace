@@ -183,6 +183,9 @@ void invScanProcessItem(InvItem* item)
 
 void invScan(void)
 {
+    if (gc.replacingShip)
+        return;
+
     invScanReset();
 
     // Phase 1: populate scan list from actual ship inventory
