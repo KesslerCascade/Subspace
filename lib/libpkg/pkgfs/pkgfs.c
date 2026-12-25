@@ -28,7 +28,7 @@ flags_t PkgFS_flags(_In_ PkgFS* self)
     return VFS_ReadOnly;
 }
 
-_Ret_opt_valid_ ObjInst* PkgFS_open(_In_ PkgFS* self, _In_opt_ strref path, flags_t flags)
+_Ret_opt_valid_ File* PkgFS_open(_In_ PkgFS* self, _In_opt_ strref path, flags_t flags)
 {
     PkgFSFile* ret = NULL;
     PkgDirEnt* ent;
@@ -38,7 +38,7 @@ _Ret_opt_valid_ ObjInst* PkgFS_open(_In_ PkgFS* self, _In_opt_ strref path, flag
         objRelease(&ent);
     }
 
-    return ObjInst(ret);
+    return File(ret);
 }
 
 FSPathStat PkgFS_stat(_In_ PkgFS* self, _In_opt_ strref path, _When_(return != FS_Nonexistent, _Out_opt_) FSStat* stat)
@@ -111,7 +111,7 @@ void PkgFS_searchFinish(_In_ PkgFS* self, _Inout_ FSSearchIter* iter)
     strDestroy(&search->path);
     saDestroy(&search->files);
     strDestroy(&iter->name);
-    xaRelease(&iter->_search);
+    xaDestroy(&iter->_search);
 }
 
 bool PkgFS_searchNext(_In_ PkgFS* self, _Inout_ FSSearchIter* iter)

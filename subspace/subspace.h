@@ -30,7 +30,7 @@
 #define FTLNS _S "ftl:/"
 
 extern VFS* filesys;
-extern LogCategory* gamecat;
+extern LogChannel* gamechan;
 
 typedef struct ControlServer ControlServer;
 typedef struct GameMgr GameMgr;
@@ -94,7 +94,7 @@ bool subspaceIsRun(Subspace* ss, RunInfo* run);
 void subspaceClearRun(Subspace* ss, RunInfo* ifrun);
 GameData* subspaceData(Subspace* ss);
 bool subspaceLoadData(Subspace* ss, strref ftldir);
-bool logOpen(VFS* vfs, string filename, LogDest** defer);
+bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
 int64 toLocalTime(int64 time);

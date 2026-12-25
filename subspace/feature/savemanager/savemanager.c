@@ -24,18 +24,18 @@ static hashtable savefilevars;
 static void savefilevars_init(void* dummy)
 {
     htInit(&savefilevars, string, string, 20);
-    htInsert(&savefilevars, string, _S"year", string, _S"${0uint(4):year;0000}");
-    htInsert(&savefilevars, string, _S"month", string, _S"${0uint(2):month;00}");
-    htInsert(&savefilevars, string, _S"day", string, _S"${0uint(2):day;00}");
-    htInsert(&savefilevars, string, _S"hour", string, _S"${0uint(2):hour;00}");
-    htInsert(&savefilevars, string, _S"minute", string, _S"${0uint(2):minute;00}");
-    htInsert(&savefilevars, string, _S"second", string, _S"${0uint(2):second;00}");
-    htInsert(&savefilevars, string, _S"shipname", string, _S"${string:shipname;The Nameless One}");
-    htInsert(&savefilevars, string, _S"shiptype", string, _S"${string:shiptype;Unknown A}");
-    htInsert(&savefilevars, string, _S"beacon", string, _S"${string:beacon;0}");
-    htInsert(&savefilevars, string, _S"sector", string, _S"${string:sector;0}");
-    htInsert(&savefilevars, string, _S"event", string, _S"${string:event;}");
-    htInsert(&savefilevars, string, _S"othership", string, _S"${string:othership;}");
+    htInsert(&savefilevars, string, _S"year", string, _S"${0uint[year](4);0000}");
+    htInsert(&savefilevars, string, _S"month", string, _S"${0uint[month](2);00}");
+    htInsert(&savefilevars, string, _S"day", string, _S"${0uint[day](2);00}");
+    htInsert(&savefilevars, string, _S"hour", string, _S"${0uint[hour](2);00}");
+    htInsert(&savefilevars, string, _S"minute", string, _S"${0uint[minute](2);00}");
+    htInsert(&savefilevars, string, _S"second", string, _S"${0uint[second](2);00}");
+    htInsert(&savefilevars, string, _S"shipname", string, _S"${string[shipname];The Nameless One}");
+    htInsert(&savefilevars, string, _S"shiptype", string, _S"${string[shiptype];Unknown A}");
+    htInsert(&savefilevars, string, _S"beacon", string, _S"${string[beacon];0}");
+    htInsert(&savefilevars, string, _S"sector", string, _S"${string[sector];0}");
+    htInsert(&savefilevars, string, _S"event", string, _S"${string[event];}");
+    htInsert(&savefilevars, string, _S"othership", string, _S"${string[othership];}");
 }
 
 _objfactory_guaranteed SaveManager* SaveManager_create(Subspace* ss)

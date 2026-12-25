@@ -2,7 +2,7 @@
 #include "control/controlclient.h"
 
 class KeyBind {
-    weak:SubspaceFeature owner;
+    weak[SubspaceFeature] owner;
     string name;
     int iupkey;
     int ftlkey;

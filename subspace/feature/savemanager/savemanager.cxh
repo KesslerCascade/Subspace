@@ -11,8 +11,8 @@ class SaveManager extends SubspaceFeature {
 }
 
 class SaveManagerCopy extends ComplexTask {
-    object:SaveManager smgr;
-    object:RunInfo run;
+    object[SaveManager] smgr;
+    object[RunInfo] run;
     int64 runid;
     int64 savepoint;
     int64 timestamp;

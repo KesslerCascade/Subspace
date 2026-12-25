@@ -2,7 +2,7 @@
 
 class LoadText extends ComplexTask {
     Subspace* ss;
-    object:GameData data;
+    object[GameData] data;
 
     factory Create(Subspace* ss, GameData* data);
 }

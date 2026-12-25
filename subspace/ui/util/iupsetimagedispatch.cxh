@@ -4,7 +4,7 @@
 
 class IupSetImageDispatch extends Task {
     string iupname;
-    object:Image img;
+    object[Image] img;
 
     factory create(strref iupname, Image *img);
 }

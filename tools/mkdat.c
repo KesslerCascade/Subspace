@@ -96,18 +96,18 @@ static void makePkg(VFS* vfs, strref filename, strref path)
     hdr.namesz = BSWAPU32(namesz);
 
     // write out the file contents       
-    vfsWrite(out, &hdr, sizeof(hdr), &didwrite);
+    fileWrite(out, &hdr, sizeof(hdr), &didwrite);
 
     // skip ahead to name table
-    vfsSeek(out, hdrsz + entsz * nent, FS_Set);
+    fileSeek(out, hdrsz + entsz * nent, FS_Set);
     for (int i = 0; i < saSize(ents); i++) {
         const char* buf = strC(ents.a[i]->name);
-        vfsWrite(out, (void*)buf, strLen(ents.a[i]->name) + 1, &didwrite);
+        fileWrite(out, (void*)buf, strLen(ents.a[i]->name) + 1, &didwrite);
     }
 
     string srcname = 0;
     pos            = hdrsz + namesz + entsz * nent;
-    vfsSeek(out, pos, FS_Set);
+    fileSeek(out, pos, FS_Set);
 
     for (int i = 0; i < saSize(ents); i++) {
         PkgDirEnt* ent = ents.a[i];
@@ -120,21 +120,21 @@ static void makePkg(VFS* vfs, strref filename, strref path)
             uint32 left    = ent->size;
 
             while (left > 0) {
-                if (!vfsRead(in, buf, min(left, BLOCKSZ), &didread) || didread == 0)
+                if (!fileRead(in, buf, min(left, BLOCKSZ), &didread) || didread == 0)
                     break;
 
-                vfsWrite(out, buf, didread, &didwrite);
+                fileWrite(out, buf, didread, &didwrite);
 
                 left -= didread;
                 pos += (uint32)didread;
             }
 
-            vfsClose(in);
+            fileClose(&in);
         }
     }
 
     // go back and write directory
-    vfsSeek(out, hdrsz, FS_Set);
+    fileSeek(out, hdrsz, FS_Set);
     for (int i = 0; i < saSize(ents); i++) {
         PkgDirEntDisk dd = { 0 };
         PkgDirEnt* ent   = ents.a[i];
@@ -144,10 +144,10 @@ static void makePkg(VFS* vfs, strref filename, strref path)
         dd.csz           = BSWAPU32(ent->csize);
         uint32 hash      = pkgHash(ent->name);
         dd.hash          = BSWAPU32(hash);
-        vfsWrite(out, &dd, sizeof(dd), &didwrite);
+        fileWrite(out, &dd, sizeof(dd), &didwrite);
     }
 
-    vfsClose(out);
+    fileClose(&out);
     strDestroy(&srcname);
     saDestroy(&nameoff);
     saDestroy(&ents);

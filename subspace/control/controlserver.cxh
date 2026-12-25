@@ -10,8 +10,8 @@ typedef void (*controlservercb_t)(GameInst *inst, ControlClient *client, Control
 
 [methodprefix cserver] class ControlServer {
     Subspace* ss;
-    object:Thread thread;
-    sarray:object:ControlClient clients;
+    object[Thread] thread;
+    sarray[object[ControlClient]] clients;
 
     socket_t svrsock;
     int port;
@@ -20,10 +20,10 @@ typedef void (*controlservercb_t)(GameInst *inst, ControlClient *client, Control
     int notifyport;
 
     RWLock handler_lock;
-    hashtable:string:object handlers;
-    object:TRFifo logs;     // keep logs in order received
-    object:TRFifo preGameReady;
-    object:TRFifo gameEvents;   // game events that should be processed in order
+    hashtable[string,object] handlers;
+    object[TRFifo] logs;     // keep logs in order received
+    object[TRFifo] preGameReady;
+    object[TRFifo] gameEvents;   // game events that should be processed in order
 
     factory create(Subspace* subspace);
     bool start();
@@ -37,7 +37,7 @@ typedef void (*controlservercb_t)(GameInst *inst, ControlClient *client, Control
 
 class ControlHandler {
     controlservercb_t cb;
-    object:TaskResource require;
+    object[TaskResource] require;
     bool needinst;
 
     factory create(controlservercb_t cb, bool needinst, TaskResource* require);

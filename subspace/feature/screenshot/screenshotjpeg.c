@@ -39,7 +39,7 @@ bool Screenshot_writeJpeg(_In_ Screenshot* self, VFSFile* out, uint8* data, int 
     jpeg_finish_compress(&info);
 
     size_t didwrite;
-    vfsWrite(out, outbuf, outsz, &didwrite);
+    fileWrite(out, outbuf, outsz, &didwrite);
     ret = (didwrite == outsz);
 
 out:

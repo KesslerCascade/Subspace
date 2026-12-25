@@ -6,7 +6,7 @@ class ImageResample extends Task {
     int targetHeight;
     int targetDPI;
 
-    object:Image image;
+    object[Image] image;
 
     [canfail] factory toSize(Image *image, int width, int height);
     [canfail] factory toDPI(Image *image, int dpi);

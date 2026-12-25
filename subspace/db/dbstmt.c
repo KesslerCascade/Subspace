@@ -53,12 +53,13 @@ bool DbStmt_bind(_In_ DbStmt* self, int ncol, stvar val)
                               strLen(val.data.st_string),
                               SQLITE_TRANSIENT) == SQLITE_OK)
             ret = true;
-    } else if (STYPE_CLASS(val.type) == STCLASS_INT || STYPE_CLASS(val.type) == STCLASS_UINT) {
+    } else if (STYPE_SUBTYPE(stvarTypeId(&val)) == STST_INT ||
+               STYPE_SUBTYPE(stvarTypeId(&val)) == STST_UINT) {
         int64 ival = 0;
         if (stConvert(int64, &ival, stvar, val, ST_Lossless) &&
             sqlite3_bind_int64(self->stmt, ncol, ival) == SQLITE_OK)
             ret = true;
-    } else if (STYPE_CLASS(val.type) == STCLASS_FLOAT) {
+    } else if (STYPE_SUBTYPE(stvarTypeId(&val)) == STST_FLOAT) {
         float64 dval = 0;
         if (stConvert(float64, &dval, stvar, val, ST_Lossless) &&
             sqlite3_bind_double(self->stmt, ncol, dval) == SQLITE_OK)

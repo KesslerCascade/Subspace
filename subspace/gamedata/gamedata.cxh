@@ -10,12 +10,12 @@ typedef enum GameDataState {
 } GameDataState;
 
 class GameData {
-    object:VFS ftldat;
+    object[VFS] ftldat;
     RWLock lock;
 
     GameDataState _state;
-    object:TRGate loaded;
-    hashtable:string:string text;       // language translations
+    object[TRGate] loaded;
+    hashtable[string,string] text;       // language translations
 
     factory create();
     bool load(Subspace* ss, VFS* parentvfs, strref ftldir);
@@ -27,7 +27,7 @@ class GameData {
 
 class GameDataLoader extends ComplexTask {
     Subspace* ss;
-    object:GameData data;
+    object[GameData] data;
 
     factory create(Subspace* ss, GameData *data);
 }

@@ -55,9 +55,19 @@ void ListenerInfo_copy(stype st, stgeneric* dest, stgeneric src, flags_t flags)
     d->cb  = s->cb;
 }
 
-STypeOps ListenerInfo_ops = { .dtor = ListenerInfo_dtor,
-                              .cmp  = ListenerInfo_cmp,
-                              .copy = ListenerInfo_copy };
+static stDefine(ListenerInfo) {
+    .id    = stTypeId(opaque),
+    .size  = sizeof(ListenerInfo),
+    .flags = stFlag(PassPtr),
+    .ops   = { .dtor = ListenerInfo_dtor, .cmp = ListenerInfo_cmp, .copy = ListenerInfo_copy },
+};
+
+#define SType_ListenerInfo                         ListenerInfo*
+#define STStorageType_ListenerInfo                 ListenerInfo
+#define STypeArg_ListenerInfo(type, val)           stgeneric(opaque, &(val))
+#define STypeArgPtr_ListenerInfo(type, val)        &stgeneric(opaque, val)
+#define STypeCheckedArg_ListenerInfo(type, val)    stType(type), stArg(type, val)
+#define STypeCheckedPtrArg_ListenerInfo(type, val) stType(type), stArgPtr(type, val)
 saDeclare(ListenerInfo);
 
 static bool uicb(TaskQueue* tq)
@@ -73,9 +83,9 @@ static bool uicb(TaskQueue* tq)
     return true;
 }
 
-static bool uiThreadInit(TaskQueue* tq, void* data)
+static bool uiThreadInit(stvlist* cvars, stvlist* args)
 {
-    SubspaceUI* ui = (SubspaceUI*)data;
+    SubspaceUI* ui = stvlNextObj(cvars, SubspaceUI);
 
     IupOpen(NULL, NULL);
     IupSetGlobal("LOCKLOOP", "YES");
@@ -126,14 +136,14 @@ bool SubspaceUI_initialize(_In_ SubspaceUI* self)
     SubspaceUI*
         uithreadref = objAcquire(self);   // the UI thread owns a reference to ensure that the UI
                                           // object isn't destroyed so long as it's running
-    tqCall(self->uiq, uiThreadInit, (void*)uithreadref);
+    tqCall(self->uiq, closureCreate(uiThreadInit, stvar(object, uithreadref)));
 
     return true;
 }
 
-static bool uiThreadShutdown(TaskQueue* tq, void* data)
+static bool uiThreadShutdown(stvlist* cvars, stvlist* args)
 {
-    SharedEvent* e = (SharedEvent*)data;
+    SharedEvent* e = (SharedEvent*)stvlNextPtr(cvars);
     SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
     IupClose();
 
@@ -155,7 +165,7 @@ bool SubspaceUI_shutdown(_In_ SubspaceUI* self)
     SharedEvent* callEvent = sheventCreate(0);
 
     // Tear down UI from inside the UI thread itself
-    tqCall(self->uiq, uiThreadShutdown, (void*)sheventAcquire(callEvent));
+    tqCall(self->uiq, closureCreate(uiThreadShutdown, stvar(ptr, sheventAcquire(callEvent))));
     eventWaitTimeout(&callEvent->ev, timeS(10));
 
     tqShutdown(self->uiq, true);
@@ -164,7 +174,7 @@ bool SubspaceUI_shutdown(_In_ SubspaceUI* self)
     return true;
 }
 
-static bool uiStartFunc(TaskQueue* tq, void* data)
+static bool uiStartFunc(stvlist* cvars, stvlist* args)
 {
     SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
     if (!ui)
@@ -193,11 +203,11 @@ void SubspaceUI_start(_In_ SubspaceUI* self)
     strDestroy(&lang);
 
     // Need to run the function to create the UI from the UI thread itself
-    tqCall(self->uiq, uiStartFunc, NULL);
+    tqCall(self->uiq, closureCreate(uiStartFunc, stvNone));
     self->started = true;
 }
 
-static bool uiStopFunc(TaskQueue* tq, void* data)
+static bool uiStopFunc(stvlist* cvars, stvlist* args)
 {
     SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
     if (!ui)
@@ -217,7 +227,7 @@ void SubspaceUI_stop(_In_ SubspaceUI* self)
         return;
 
     // Notify the UI thread that it should start shutting things down
-    tqCall(self->uiq, uiStopFunc, self);
+    tqCall(self->uiq, closureCreate(uiStopFunc, stvNone));
     self->started = false;
 
     objRelease(&self->ss->lang);
@@ -261,14 +271,14 @@ bool SubspaceUI_listen(_In_ SubspaceUI* self, ObjInst* listener, uiNotifyCallbac
         htelem elem = htFind(self->listeners, strref, event, none, NULL);
         if (!elem) {
             sa_ListenerInfo newlist;
-            saInit(&newlist, custom(opaque(ListenerInfo), ListenerInfo_ops), 1);
+            saInit(&newlist, ListenerInfo, 1);
             elem = htInsertC(&self->listeners, strref, event, sarray, &newlist);
         }
         sa_ListenerInfo* list = (sa_ListenerInfo*)hteValPtr(self->listeners, sarray, elem);
         ListenerInfo ninfo    = { 0 };
         ninfo.obj             = objGetWeak(ObjInst, listener);
         ninfo.cb              = func;
-        saPushC(list, opaque, &ninfo);
+        saPushC(list, ListenerInfo, &ninfo);
     }
 
     return true;
@@ -310,7 +320,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
     SubspaceUI* ui = self->ui;
 
     sa_ListenerInfo removed;
-    saInit(&removed, custom(opaque(ListenerInfo), ListenerInfo_ops), 1);
+    saInit(&removed, ListenerInfo, 1);
 
     withReadLock (&ui->listenerlock) {
         htelem elem = htFind(ui->listeners, strref, self->event, none, NULL);
@@ -327,7 +337,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
                     lent->cb(sub, self->event, &params);
                     objRelease(&sub);
                 } else {
-                    saPush(&removed, opaque, *lent);
+                    saPush(&removed, ListenerInfo, *lent);
                 }
             }
         }
@@ -342,7 +352,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
                     sa_ListenerInfo* list = (sa_ListenerInfo*)
                         hteValPtr(ui->listeners, sarray, elem);
 
-                    saFindRemove(list, opaque, removed.a[i]);
+                    saFindRemove(list, ListenerInfo, removed.a[i]);
                 }
             }
         }

@@ -22,7 +22,7 @@ static bool sitems_init = false;
 static void invScanReset(void)
 {
     if (!sitems_init) {
-        saInit(&sitems, custom(opaque(InvItem), InvItem_ops), 13);
+        saInit(&sitems, InvItem, 13);
         sitems_init = true;
     }
     saClear(&sitems);
@@ -31,8 +31,8 @@ static void invScanReset(void)
 static void invScanAdd(InventoryType typ, const char* name, InventoryLocation loc, void* bprint)
 {
     InvItem nitem = { .typ = typ, .loc = loc, .bprint = (Blueprint*)bprint };
-    strDup(&nitem.name, name);
-    saPushC(&sitems, opaque, &nitem);
+    strDup(&nitem.name, (strref)name);
+    saPushC(&sitems, InvItem, &nitem);
 }
 
 static void invScanPopulateWeapons(ShipManager* sm)

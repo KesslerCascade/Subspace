@@ -2,7 +2,7 @@
 #include "ui/subspaceui.cxh"
 
 class UIUpdateDispatch extends Task {
-    object:SubspaceUI ui;
+    object[SubspaceUI] ui;
     string panelname;
     bool settings;
     bool all;

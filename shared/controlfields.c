@@ -45,7 +45,7 @@ strref cfieldString(hashtable fields, strref name)
     if (!hte)
         return NULL;
     stvar* val = hteValPtr(fields, stvar, hte);
-    if (stEq(val->type, stType(string)))
+    if (stvarIs(val, string))
         return val->data.st_strref;
     return NULL;
 }

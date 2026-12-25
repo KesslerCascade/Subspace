@@ -59,14 +59,14 @@ class RunInfo {
 
     string runDir;
 
-    [sorted] sarray:object:SectorInfo sectors;
+    [sorted] sarray[object[SectorInfo]] sectors;
 
     bool recording;     // is this run being currently recorded (i.e. not a historical run)
     bool focused;       // is focused by the UI
 
     // Trackers
-    object:HullTracker hull;
-    object:ScrapTracker scrap;
+    object[HullTracker] hull;
+    object[ScrapTracker] scrap;
 
     factory create(Subspace *ss);
     void newGame(int seed, strref shipType, strref shipName, int difficulty);
@@ -102,7 +102,7 @@ class RunInfo {
 class LogReplay extends ComplexTask
 {
     Subspace *ss;
-    object:RunInfo run;
+    object[RunInfo] run;
     bool combat;
     int64 savepoint;
     int64 sectorpoint;

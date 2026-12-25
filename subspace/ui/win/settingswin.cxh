@@ -14,8 +14,8 @@ class SettingsWin {
     Ihandle *pagelist;
     Ihandle *pagezbox;
 
-    sarray:object:SettingsPage pages;
-    sarray:int32 zboxmap;
+    sarray[object[SettingsPage]] pages;
+    sarray[int32] zboxmap;
     void showPage(int num);
     void showPageByList(int listid);
 

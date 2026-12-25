@@ -27,18 +27,18 @@ static hashtable ssfilevars;
 static void ssfilevars_init(void* dummy)
 {
     htInit(&ssfilevars, string, string, 20);
-    htInsert(&ssfilevars, string, _S"year", string, _S"${0uint(4):year;0000}");
-    htInsert(&ssfilevars, string, _S"month", string, _S"${0uint(2):month;00}");
-    htInsert(&ssfilevars, string, _S"day", string, _S"${0uint(2):day;00}");
-    htInsert(&ssfilevars, string, _S"hour", string, _S"${0uint(2):hour;00}");
-    htInsert(&ssfilevars, string, _S"minute", string, _S"${0uint(2):minute;00}");
-    htInsert(&ssfilevars, string, _S"second", string, _S"${0uint(2):second;00}");
-    htInsert(&ssfilevars, string, _S"shipname", string, _S"${string:shipname;The Nameless One}");
-    htInsert(&ssfilevars, string, _S"shiptype", string, _S"${string:shiptype;Unknown A}");
-    htInsert(&ssfilevars, string, _S"beacon", string, _S"${string:beacon;0}");
-    htInsert(&ssfilevars, string, _S"sector", string, _S"${string:sector;0}");
-    htInsert(&ssfilevars, string, _S"difficulty", string, _S"${string:difficulty;0}");
-    htInsert(&ssfilevars, string, _S"seed", string, _S"${uint:seed;0}");
+    htInsert(&ssfilevars, string, _S"year", string, _S"${0uint[year](4);0000}");
+    htInsert(&ssfilevars, string, _S"month", string, _S"${0uint[month](2);00}");
+    htInsert(&ssfilevars, string, _S"day", string, _S"${0uint[day](2);00}");
+    htInsert(&ssfilevars, string, _S"hour", string, _S"${0uint[hour](2);00}");
+    htInsert(&ssfilevars, string, _S"minute", string, _S"${0uint[minute](2);00}");
+    htInsert(&ssfilevars, string, _S"second", string, _S"${0uint[second](2);00}");
+    htInsert(&ssfilevars, string, _S"shipname", string, _S"${string[shipname];The Nameless One}");
+    htInsert(&ssfilevars, string, _S"shiptype", string, _S"${string[shiptype];Unknown A}");
+    htInsert(&ssfilevars, string, _S"beacon", string, _S"${string[beacon];0}");
+    htInsert(&ssfilevars, string, _S"sector", string, _S"${string[sector];0}");
+    htInsert(&ssfilevars, string, _S"difficulty", string, _S"${string[difficulty];0}");
+    htInsert(&ssfilevars, string, _S"seed", string, _S"${uint[seed];0}");
 }
 
 _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
@@ -302,7 +302,7 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     size_t imgsz = w * h * 3;
     size_t didread;
     data = xaAlloc(imgsz);
-    if (!vfsRead(inf, data, imgsz, &didread) || didread != imgsz)
+    if (!fileRead(inf, data, imgsz, &didread) || didread != imgsz)
         goto out;
 
     outf = ssCreateFile(self, outvfs, &outpath);
@@ -326,8 +326,8 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
 out:
     xaFree(exifbuf);
     xaFree(data);
-    vfsClose(inf);
-    vfsClose(outf);
+    fileClose(&inf);
+    fileClose(&outf);
     vfsDelete(self->ss->rootfs, fn);
     strDestroy(&outdir);
     strDestroy(&outfn);

@@ -10,7 +10,7 @@ class KeybindsPage extends SettingsPage {
     int bindrow;
     bool binding;
 
-    sarray:object:KeyBind binds;
+    sarray[object[KeyBind]] binds;
 
     factory create(SubspaceUI *ui);
     unbound void populateGrid();

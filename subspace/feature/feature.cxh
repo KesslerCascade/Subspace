@@ -15,7 +15,7 @@ class SubspaceUI;
     bool optional;   // Features that are expected to be unavailable, e.g. version-specific
     bool locked;     // cannot be enabled or disabled currently
 
-    object:SSDNode settings;    // Settings that are synchronized with the game client
+    object[SSDNode] settings;    // Settings that are synchronized with the game client
 
     SettingsPage *createSettingsPage(SubspaceUI *ui);
     bool isEnabled();

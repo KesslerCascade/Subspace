@@ -14,16 +14,16 @@ static void rundirvars_init(void* dummy)
     //${year}, ${month}, ${day}, ${hour}, ${minute}, ${second}, ${shipname}, ${shiptype},
     //${difficulty}. and ${seed}."
     htInit(&rundirvars, string, string, 20);
-    htInsert(&rundirvars, string, _S"year", string, _S"${0uint(4):year;0000}");
-    htInsert(&rundirvars, string, _S"month", string, _S"${0uint(2):month;00}");
-    htInsert(&rundirvars, string, _S"day", string, _S"${0uint(2):day;00}");
-    htInsert(&rundirvars, string, _S"hour", string, _S"${0uint(2):hour;00}");
-    htInsert(&rundirvars, string, _S"minute", string, _S"${0uint(2):minute;00}");
-    htInsert(&rundirvars, string, _S"second", string, _S"${0uint(2):second;00}");
-    htInsert(&rundirvars, string, _S"shipname", string, _S"${string:shipname;The Nameless One}");
-    htInsert(&rundirvars, string, _S"shiptype", string, _S"${string:shiptype;Unknown A}");
-    htInsert(&rundirvars, string, _S"difficulty", string, _S"${string:difficulty;Impossible}");
-    htInsert(&rundirvars, string, _S"seed", string, _S"${uint:seed;0}");
+    htInsert(&rundirvars, string, _S"year", string, _S"${0uint[year](4);0000}");
+    htInsert(&rundirvars, string, _S"month", string, _S"${0uint[month](2);00}");
+    htInsert(&rundirvars, string, _S"day", string, _S"${0uint[day](2);00}");
+    htInsert(&rundirvars, string, _S"hour", string, _S"${0uint[hour](2);00}");
+    htInsert(&rundirvars, string, _S"minute", string, _S"${0uint[minute](2);00}");
+    htInsert(&rundirvars, string, _S"second", string, _S"${0uint[second](2);00}");
+    htInsert(&rundirvars, string, _S"shipname", string, _S"${string[shipname];The Nameless One}");
+    htInsert(&rundirvars, string, _S"shiptype", string, _S"${string[shiptype];Unknown A}");
+    htInsert(&rundirvars, string, _S"difficulty", string, _S"${string[difficulty];Impossible}");
+    htInsert(&rundirvars, string, _S"seed", string, _S"${uint[seed];0}");
 }
 
 bool RunInfo_getRunDir(_In_ RunInfo* self, string* out)

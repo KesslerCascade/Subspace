@@ -14,8 +14,8 @@ class ScreenshotPage extends SettingsPage {
     Ihandle *nameextlabel;
 
     Ihandle *manlbl;
-    object:SSLocControls mloc;
-    object:SSLocControls aloc;
+    object[SSLocControls] mloc;
+    object[SSLocControls] aloc;
 
     Ihandle *sound;
     Ihandle *hidemouse;

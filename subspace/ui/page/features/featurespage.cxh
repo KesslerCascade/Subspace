@@ -2,7 +2,7 @@
 #include "gamemgr/gameinst.cxh"
 
 class FeaturesPage extends SettingsPage {
-    [noinit] sarray:Ihandle featpanels;
+    [noinit] sarray[Ihandle] featpanels;
 
     factory create(SubspaceUI *ui);
     override make;

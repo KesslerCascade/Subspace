@@ -10,7 +10,7 @@ class SettingsPage {
     Subspace *ss;
     SubspaceUI *ui;
 
-    weak:SubspaceFeature owner;
+    weak[SubspaceFeature] owner;
 
     Ihandle *h;
     Ihandle *parent;

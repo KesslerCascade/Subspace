@@ -85,7 +85,7 @@ out:
         }
 
         if (datfile)
-            vfsClose(datfile);
+            fileClose(&datfile);
     }
     objRelease(&pkgfs);
     objRelease(&pkg);

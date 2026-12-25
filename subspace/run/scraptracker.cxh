@@ -37,13 +37,13 @@ class ScrapItem {
 
 class ScrapTracker implements LogSubscriber {
     Subspace *ss;
-    weak:RunInfo run;
+    weak[RunInfo] run;
     RWLock lock;
 
     ScrapTotals total;      // total scrap over the run
-    [noinit] hashtable:int64:opaque sectors;    // per-sector totals
-    [noinit] hashtable:int64:opaque beacons;    // per-beacon totals
-    sarray:object:ScrapItem items;
+    [noinit] hashtable[int64,opaque] sectors;    // per-sector totals
+    [noinit] hashtable[int64,opaque] beacons;    // per-beacon totals
+    sarray[object[ScrapItem]] items;
 
     bool getTotal(ScrapTotals* out);
     bool getBeacon(int64 savepoint, ScrapTotals* out);

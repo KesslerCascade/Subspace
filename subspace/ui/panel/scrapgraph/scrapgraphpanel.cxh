@@ -5,7 +5,7 @@ class ScrapGraphPanel extends Panel {
     Ihandle *plot;
     int ds;
     int ds2;
-    [sorted] sarray:int64 sectoridx;
+    [sorted] sarray[int64] sectoridx;
 
     void clear();
 

@@ -24,10 +24,10 @@ typedef enum GameInstState {
 [methodprefix ginst] class GameInst
 {
     Subspace *ss;
-    weak:GameMgr mgr;
+    weak[GameMgr] mgr;
 
     uint32 cookie;      // unique cookie for game comms
-    weak:ControlClient client;
+    weak[ControlClient] client;
     ProcessHandle process;
 
     RWLock lock;
@@ -35,13 +35,13 @@ typedef enum GameInstState {
     string exepath;
     LaunchMode mode;
     GameInstState state;
-    hashtable:string:object features;
+    hashtable[string,object] features;
     int32 ver[3];
 
     float loadPct;
     int failReason;
 
-    object:RunInfo activeRun;   // run that is being updated by this instance
+    object[RunInfo] activeRun;   // run that is being updated by this instance
 
     factory create(GameMgr *mgr, strref exepath, LaunchMode mode);
     factory createForClient(GameMgr *mgr, ControlClient *client, uint32 cookie); // for dev mode clients

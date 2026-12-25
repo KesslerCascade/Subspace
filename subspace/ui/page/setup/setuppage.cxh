@@ -2,8 +2,8 @@
 #include "gamemgr/gameinst.cxh"
 
 class SetupPage extends SettingsPage {
-    sarray:string langids;
-    [sorted] sarray:string langnames;
+    sarray[string] langids;
+    [sorted] sarray[string] langnames;
 
     Ihandle *langselect;
     Ihandle *ftlloctext;

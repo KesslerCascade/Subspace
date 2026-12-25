@@ -107,18 +107,6 @@ bool procGetID(ProcessHandle* h, uint32* id)
     return true;
 }
 
-bool procRunning(ProcessHandle* h)
-{
-    DWORD code = 0;
-
-    if (!GetExitCodeProcess(*h, &code))
-        return false;
-
-    if (code == STILL_ACTIVE)
-        return true;
-    return false;
-}
-
 typedef struct ProcWatchEntry {
     HANDLE proc;
     uint32 pid;

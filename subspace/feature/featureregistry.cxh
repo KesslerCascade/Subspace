@@ -8,7 +8,7 @@
 
     // This doesn't need to be locked because it's populated during
     // program load and never changes.
-    hashtable:string:object features;
+    hashtable[string,object] features;
 
     SubspaceFeature *find(strref name);
     bool isEnabled(strref name);

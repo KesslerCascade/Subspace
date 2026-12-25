@@ -1,5 +1,8 @@
 set(SKIP_INSTALL_ALL 1)
 
+set(CX_HTTP OFF CACHE INTERNAL "Build HTTP client library" FORCE)
+set(CX_QUIC OFF CACHE INTERNAL "Build QUIC transport library" FORCE)
+
 if (BUILD_GAME)
     add_subdirectory(disasm)
 

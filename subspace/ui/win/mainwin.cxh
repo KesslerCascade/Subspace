@@ -31,8 +31,8 @@ class MainWin {
 
     Ihandle *layoutmenu;    // right-click context menu for tabs / placeholders
 
-    hashtable:string:object panels;  // all panels (except welcome)
-    object:Panel welcomepanel;
+    hashtable[string,object] panels;  // all panels (except welcome)
+    object[Panel] welcomepanel;
 
     bool make();
     [extern] void makeMenu();

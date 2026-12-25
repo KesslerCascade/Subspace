@@ -44,7 +44,7 @@ class RunHistoryWin {
     RunHistoryColumn sort;
     bool sortdesc;
 
-    sarray:sarray rows;
+    sarray[sarray[stvar]] rows;
     int selectrow;
 
     bool make();

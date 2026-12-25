@@ -8,7 +8,7 @@
 
     RWLock gmgrlock;
     ProcWatchState *pws;
-    hashtable:uint32:object insts;      // hashed by cookie
+    hashtable[uint32,object] insts;      // hashed by cookie
     PcgState pcg;
 
     factory create(Subspace *subspace);

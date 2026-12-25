@@ -283,7 +283,7 @@ static void _cxml__read(_cxml_lexer *cxlexer){
             _cxml__adjust_stream_buffer(cxlexer);
         }
 
-        if (!vfsRead(stream_obj->_vfsfile, stream_obj->_stream_buff + stream_obj->_nbytes_read_into_sbuff, byte_count, &actual_byte_count)){
+        if (!fileRead(stream_obj->_vfsfile, stream_obj->_stream_buff + stream_obj->_nbytes_read_into_sbuff, byte_count, &actual_byte_count)){
             //cxml_error("CXML Error: Error occurred while streaming file\n");
             // TODO: Set some kind of error state?
             return;

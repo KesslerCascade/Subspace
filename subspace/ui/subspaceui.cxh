@@ -11,15 +11,15 @@ class SettingsWin;
 class RunHistoryWin;
 [methodprefix ssui] class SubspaceUI {
     Subspace *ss;
-    object:TaskQueue uiq;
+    object[TaskQueue] uiq;
     bool started;
 
-    object:MainWin mainw;
-    object:SettingsWin settingsw;
-    object:RunHistoryWin runhistw;
+    object[MainWin] mainw;
+    object[SettingsWin] settingsw;
+    object[RunHistoryWin] runhistw;
 
     RWLock listenerlock;
-    hashtable:string:sarray listeners;
+    hashtable[string,sarray] listeners;
 
     factory create(Subspace *subspace);
     bool initialize();
@@ -38,8 +38,8 @@ class RunHistoryWin;
 
 class UINotifyDispatch extends ComplexTask
 {
-    object:SubspaceUI ui;
+    object[SubspaceUI] ui;
     string event;
-    [noinit] sarray:stvar params;
+    [noinit] sarray[stvar] params;
     factory create(SubspaceUI* ui, strref event, int n, stvar params[]);
 }

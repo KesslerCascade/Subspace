@@ -209,7 +209,7 @@ static upgradeSettings(SSDNode* settings)
     strDestroy(&tmpstr);
 }
 
-static void subspaceStartup(LogDest** pdeferredlogs)
+static void subspaceStartup(void)
 {
     // Basic prerequisites
     rwlockInit(&subspace.lock);
@@ -237,11 +237,12 @@ static void subspaceStartup(LogDest** pdeferredlogs)
     upgradeSettings(subspace.settings);
 
     // 05 -------- Log file setup
-    if (!logOpen(subspace.fs, LOG_FILENAME, pdeferredlogs)) {
+    if (!logOpen(subspace.fs, LOG_FILENAME)) {
         fatalError(
             _S"Could not open log file. Please ensure there is only one copy of Subspace running.",
             false);
     }
+    logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
     logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.basedir));
     if (subspace.devmode)
@@ -372,9 +373,8 @@ int entryPoint()
     // do memory logging for crash dumps
     dbgLogEnable(LOG_Info);
 
-    // create defer buffer to capture any early log messages
-    LogDeferData* dd  = logDeferCreate();
-    LogDest* deferbuf = logDeferRegister(LOG_Debug, NULL, dd);
+    // capture early log messages for the log file, however long it takes to open it
+    logBootWindowBegin(LOG_Debug, 0, 0, -1);
 
     filesys = vfsCreateFromFS();
     if (!filesys)
@@ -395,7 +395,7 @@ int entryPoint()
         }
     }
 
-    subspaceStartup(&deferbuf);
+    subspaceStartup();
 
     do {
         subspace.reloadui = false;
