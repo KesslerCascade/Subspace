@@ -68,20 +68,9 @@ _objinit_guaranteed bool HullGraphPanel_init(_In_ HullGraphPanel* self)
     // Autogen ends -------
 }
 
-void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
+static void updateSector(HullGraphPanel* self, RunInfo* run, int64 sectorpoint)
 {
-    int64 savepoint = 0, sectorpoint = 0;
-    bool replay = false;
-
-    stvlNext(params, int64, &savepoint);
-    stvlNext(params, int64, &sectorpoint);
-    stvlNext(params, bool, &replay);
-
     string temp = 0;
-
-    RunInfo* run = subspaceRun(self->ss);
-    if (!run)
-        return;
 
     spointFormat(&temp, sectorpoint);
 
@@ -123,18 +112,55 @@ void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref even
         objRelease(&tracker);
     }
 
-    if (!replay)
-        barchartRedraw(self->chart);
-
 out:
     strDestroy(&temp);
     objRelease(&sec);
+}
+
+// Fills a new chart with what the loaded run has so far
+static void loadRun(HullGraphPanel* self)
+{
+    RunInfo* run = subspaceRun(self->ss);
+    if (!run)
+        return;
+
+    sa_int64 sectors;
+    saInit(&sectors, int64, 8);
+    runinfoListSectors(run, &sectors);
+
+    hullgraphpanelClear(self);
+    foreach (sarray, idx, int64, sectorpoint, sectors) {
+        updateSector(self, run, sectorpoint);
+    }
+
+    saDestroy(&sectors);
+    objRelease(&run);
+}
+
+void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    bool replay = false;
+
+    stvlNext(params, int64, &savepoint);
+    stvlNext(params, int64, &sectorpoint);
+    stvlNext(params, bool, &replay);
+
+    RunInfo* run = subspaceRun(self->ss);
+    if (!run)
+        return;
+
+    updateSector(self, run, sectorpoint);
+    if (!replay)
+        barchartRedraw(self->chart);
+
     objRelease(&run);
 }
 
 void HullGraphPanel_onHullReset(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
 {
     hullgraphpanelClear(self);
+    barchartRedraw(self->chart);
 }
 
 void HullGraphPanel_onHullRefresh(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
@@ -154,6 +180,7 @@ bool HullGraphPanel_make(_In_ HullGraphPanel* self)
     ssuiListen(self->ui, self, HullGraphPanel_onHullReset, _S"Hull_Reset");
     ssuiListen(self->ui, self, HullGraphPanel_onHullRefresh, _S"Hull_Refresh");
 
+    loadRun(self);
     return parent_make();
 }
 

@@ -387,6 +387,16 @@ SectorInfo* RunInfo_getSector(_In_ RunInfo* self, int64 sectorpoint)
     return ret;
 }
 
+void RunInfo_listSectors(_In_ RunInfo* self, sa_int64* out)
+{
+    saClear(out);
+    withReadLock (&self->lock) {
+        foreach (sarray, i, SectorInfo*, sec, self->sectors) {
+            saPush(out, int64, sec->sectorpoint);
+        }
+    }
+}
+
 HullTracker* RunInfo_getHull(_In_ RunInfo* self)
 {
     HullTracker* ret = NULL;

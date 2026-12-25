@@ -91,6 +91,8 @@ class RunInfo {
     
     [extern] bool getRunDir(string* out);
     SectorInfo *getSector(int64 sectorpoint);
+    // Gets the sectorpoint of every sector so far
+    void listSectors(sa_int64* out);
     HullTracker *getHull();
     ScrapTracker *getScrap();
 
