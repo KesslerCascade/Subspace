@@ -152,7 +152,7 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     VFS* outvfs   = NULL;
     string outdir = 0, outfn = 0, outpath = 0, temp = 0, fmt = 0;
     bool usemeta = ssdVal(bool, self->settings, _S"metadata", true);
-    uint8* data;
+    uint8* data    = NULL;
     bool jpeg      = false;
     VFSFile* inf   = NULL;
     VFSFile* outf  = NULL;
@@ -165,15 +165,15 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
         jpeg = true;
 
     int32 loc = ssdVal(int32, self->settings, automatic ? _S"auto/loc" : _S"manual/loc", SSLOC_Global);
+    if (loc == SSLOC_Rundir && !run)
+        loc = SSLOC_Global;   // in the menus or practice mode
+
     switch (loc) {
     case SSLOC_Custom:
         outvfs = self->ss->rootfs;
         ssdStringOut(self->settings, automatic ? _S"auto/custom" : _S"manual/custom", &outdir);
         break;
     case SSLOC_Rundir:
-        if (!run)
-            goto out;
-
         outvfs = self->ss->fs;
         runinfoGetRunDir(run, &outdir);
         pathJoin(&outdir, RUNDIR_FILENAME, outdir);
