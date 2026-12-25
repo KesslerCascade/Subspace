@@ -276,11 +276,6 @@ FuncInfo FUNCINFO(CApp_OnLoop) = { .nargs   = 1,
                                    .args    = { { 4, ARG_PTR, REG_ECX, false } },
                                    .rettype = RET_VOID };
 
-Symbol SYM(CApp_vtable) = {
-    SYMNAME("CApp[vtable]"),
-    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &sil_main_trace }, { 0 } }
-};
-
 Symbol SYM(CApp_vtable_OnKeyDown_offset) = {
     SYMNAME("CApp->OnKeyDown"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CEvent_OnEvent_InputEvent_trace }, { 0 } }
@@ -289,7 +284,7 @@ Symbol SYM(CApp_vtable_OnKeyDown_offset) = {
 Symbol(SYM(CApp_OnKeyDown)) = {
     SYMNAME("CApp::OnKeyDown"),
     .find = { { .type   = SYMBOL_FIND_VIRTUAL,
-                .vtable = &SYM(CApp_vtable),
+                .cls    = "4CApp",
                 .offset = &SYM(CApp_vtable_OnKeyDown_offset) },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN4CApp9OnKeyDownEi" },
              { 0 } }

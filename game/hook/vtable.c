@@ -59,6 +59,20 @@ bool vtableFunctions(addr_t base, const char* classname, sa_uintptr* out)
     return true;
 }
 
+addr_t vtableFunction(addr_t base, const char* classname, addr_t offset)
+{
+    addr_t ret = 0;
+    sa_uintptr funcs;
+    saInit(&funcs, uintptr, 16);
+
+    if (offset % sizeof(addr_t) == 0 && vtableFunctions(base, classname, &funcs) &&
+        offset / sizeof(addr_t) < (addr_t)saSize(funcs))
+        ret = funcs.a[offset / sizeof(addr_t)];
+
+    saDestroy(&funcs);
+    return ret;
+}
+
 addr_t vtableOverride(addr_t base, const char* classname, const char* basename, addr_t basefunc)
 {
     addr_t ret = 0;
@@ -68,13 +82,16 @@ addr_t vtableOverride(addr_t base, const char* classname, const char* basename, 
 
     if (basefunc && vtableFunctions(base, basename, &basefuncs) &&
         vtableFunctions(base, classname, &funcs)) {
+        int slot  = -1;
+        int found = 0;
         for (int i = 0; i < saSize(basefuncs) && i < saSize(funcs); i++) {
             if (basefuncs.a[i] == basefunc) {
-                if (funcs.a[i] != basefunc)
-                    ret = funcs.a[i];
-                break;
+                slot = i;
+                found++;
             }
         }
+        if (found == 1 && funcs.a[slot] != basefunc)
+            ret = funcs.a[slot];
     }
 
     saDestroy(&funcs);

@@ -8,22 +8,6 @@
 #include "log/gamelog.h"
 #endif
 
-static void symFindVirtual(addr_t base, Symbol* sym, SymbolFind* find)
-{
-    if (!(_symResolve(base, find->vtable) && _symResolve(base, find->offset)))
-        return;
-
-    SegInfo code;
-    if (!getCodeSeg(base, &code))
-        return;
-
-    addr_t ret = *(addr_t*)(find->vtable->addr + find->offset->addr);
-    if (ret >= code.start && ret < code.end) {
-        sym->addr     = ret;
-        sym->resolved = true;
-    }
-}
-
 static bool symFindOne(addr_t base, Symbol* sym, SymbolFind* find)
 {
     addr_t addr;
@@ -49,10 +33,12 @@ static bool symFindOne(addr_t base, Symbol* sym, SymbolFind* find)
         disasmTrace(base, find->disasm);
         break;
     case SYMBOL_FIND_VIRTUAL:
-        symFindVirtual(base, sym, find);
-        break;
-    case SYMBOL_FIND_OVERRIDE:
-        addr = vtableOverride(base, find->cls, find->basecls, _symAddr(base, find->basefunc));
+        if (find->offset)
+            addr = _symResolve(base, find->offset) ?
+                vtableFunction(base, find->cls, find->offset->addr) :
+                0;
+        else
+            addr = vtableOverride(base, find->cls, find->basecls, _symAddr(base, find->basefunc));
         if (addr != 0) {
             sym->addr     = addr;
             sym->resolved = true;

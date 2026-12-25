@@ -64,7 +64,6 @@ DECLSYM(CApp_y_bar_offset);
 DECLSYM(CApp_modifier_x_offset);
 DECLSYM(CApp_modifier_y_offset);
 
-DECLSYM(CApp_vtable);
 DECLSYM(CApp_vtable_OnKeyDown_offset);
 
 #define CApp_gui(capp) MEMBER(ftlbase, CApp, capp, CommandGui*, gui)

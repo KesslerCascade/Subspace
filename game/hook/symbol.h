@@ -15,9 +15,8 @@ enum SymbolFindEnum {
     SYMBOL_FIND_IMPORT,              // imported from a DLL
     SYMBOL_FIND_STRING,              // find in string table
     SYMBOL_FIND_DISASM,              // use a dissaembly trace to find the symbol
-    SYMBOL_FIND_VIRTUAL,             // for C++, provide the vtable and offset symbols
+    SYMBOL_FIND_VIRTUAL,             // for C++, a virtual function of a class, by the class name
     SYMBOL_FIND_CUSTOM,              // run a custom function to resolve the name
-    SYMBOL_FIND_OVERRIDE,            // for C++, a class's override of a base class's function
 };
 
 typedef struct Symbol Symbol;
@@ -32,14 +31,13 @@ typedef struct SymbolFind {
     // For SYMBOL_FIND_STRING, the literal string to search for
     const char* str;
 
-    Symbol* vtable;   // vtable for SYMBOL_FIND_VIRTUAL
-    Symbol* offset;   // offset for SYMBOL_FIND_VIRTUAL
-
-    // for SYMBOL_FIND_OVERRIDE, the mangled names of the class and its base class (see
-    // hook/vtable.h), and the function in the base class
+    // For SYMBOL_FIND_VIRTUAL, the mangled name of the class (see hook/vtable.h), and which function:
+    // either the one that overrides basefunc in the class basecls, or the one at an offset in the
+    // virtual table. Use the offset if the base class has the same code for several functions.
     const char* cls;
     const char* basecls;
     Symbol* basefunc;
+    Symbol* offset;
 
     // for SYMBOL_FIND_DISASM, the trace to run. It shoould be set to output to this symbol
     DisasmTrace* disasm;

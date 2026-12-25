@@ -90,7 +90,7 @@ FuncInfo FUNCINFO(ItemStoreBox_Purchase) = {
 
 Symbol SYM(AugmentStoreBox_Purchase) = {
     SYMNAME("AugmentStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "15AugmentStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
@@ -106,7 +106,7 @@ FuncInfo FUNCINFO(AugmentStoreBox_Purchase) = {
 
 Symbol SYM(CrewStoreBox_Purchase) = {
     SYMNAME("CrewStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "12CrewStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
@@ -122,7 +122,7 @@ FuncInfo FUNCINFO(CrewStoreBox_Purchase) = {
 
 Symbol SYM(DroneStoreBox_Purchase) = {
     SYMNAME("DroneStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "13DroneStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
@@ -138,7 +138,7 @@ FuncInfo FUNCINFO(DroneStoreBox_Purchase) = {
 
 Symbol SYM(RepairStoreBox_Purchase) = {
     SYMNAME("RepairStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "14RepairStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
@@ -154,7 +154,7 @@ FuncInfo FUNCINFO(RepairStoreBox_Purchase) = {
 
 Symbol SYM(SystemStoreBox_Purchase) = {
     SYMNAME("SystemStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "14SystemStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
@@ -170,7 +170,7 @@ FuncInfo FUNCINFO(SystemStoreBox_Purchase) = {
 
 Symbol SYM(WeaponStoreBox_Purchase) = {
     SYMNAME("WeaponStoreBox::Purchase"),
-    .find = { { .type     = SYMBOL_FIND_OVERRIDE,
+    .find = { { .type     = SYMBOL_FIND_VIRTUAL,
                 .cls      = "14WeaponStoreBox",
                 .basecls  = "8StoreBox",
                 .basefunc = &SYM(StoreBox_Purchase) },
