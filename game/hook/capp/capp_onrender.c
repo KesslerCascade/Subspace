@@ -35,10 +35,10 @@ int subspace_CApp_OnRender_pre(CApp* self)
 
 void subspace_CApp_OnRender_post(CApp* self)
 {
-    if (Screenshot_feature.enabled && !gs.practiceMode) {
+    if (Screenshot_feature.enabled) {
         if (gs.screenshotNow)
             renderScreenshot(self, false);
-        else if (gs.screenshotNowAuto)
+        else if (gs.screenshotNowAuto && !gs.practiceMode)
             renderScreenshot(self, true);
     }
     gs.screenshotNow = false;
