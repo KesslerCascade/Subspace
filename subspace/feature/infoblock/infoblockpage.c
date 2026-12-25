@@ -238,6 +238,23 @@ void InfoBlockPage_save(_In_ InfoBlockPage* self)
     }
 }
 
+_objinit_guaranteed bool InfoBlockPage_init(_In_ InfoBlockPage* self)
+{
+    // Autogen begins -----
+    saInit(&self->order, string, 1);
+    saInit(&self->orderdisabled, string, 1);
+    return true;
+    // Autogen ends -------
+}
+
+void InfoBlockPage_destroy(_In_ InfoBlockPage* self)
+{
+    // Autogen begins -----
+    saDestroy(&self->order);
+    saDestroy(&self->orderdisabled);
+    // Autogen ends -------
+}
+
 // Autogen begins -----
 // clang-format off
 #include "feature/infoblock/infoblockpage.auto.inc"
