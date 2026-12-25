@@ -18,8 +18,8 @@ _objfactory_guaranteed LogRelay* LogRelay_create(Subspace* ss)
     LogRelay* self;
     self = objInstCreate(LogRelay);
 
-    self->ss          = ss;
-    self->replayqueue = trfifoCreate();
+    self->ss    = ss;
+    self->queue = trfifoCreate();
 
     objInstInit(self);
     return self;
@@ -38,7 +38,7 @@ _objinit_guaranteed bool LogRelay_init(_In_ LogRelay* self)
 void LogRelay_destroy(_In_ LogRelay* self)
 {
     // Autogen begins -----
-    objRelease(&self->replayqueue);
+    objRelease(&self->queue);
     rwlockDestroy(&self->lock);
     htDestroy(&self->logsubs);
     htDestroy(&self->subscribers);
@@ -101,10 +101,10 @@ bool LogRelay_send(_In_ LogRelay* self, LogEnt* ent, bool replay)
                 if (subscriber) {
                     LogDispatch* ndisp = logdispatchCreate(subscriber, ent, replay);
 
-                    // If we're replaying, can't depend on temporal separation of events. Put them
-                    // in a FIFO to ensure they're processed in order.
-                    if (replay)
-                        ctaskRequireResource(ndisp, self->replayqueue);
+                    // Can't depend on temporal separation of events, neither in a replay nor for
+                    // those sent in the same tick. Put them in a FIFO to ensure they're processed
+                    // in order.
+                    ctaskRequireResource(ndisp, self->queue);
 
                     // put it in the correct queue based on of it's a UI subscriber or not
                     if (sub->ui)
@@ -152,7 +152,7 @@ void LogRelay_reset(_In_ LogRelay* self)
             ObjInst* subscriber = objAcquireFromWeak(ObjInst, sub->subscriber);
             if (subscriber) {
                 LogDispatch* ndisp = logdispatchCreateReplay(subscriber, true, false);
-                ctaskRequireResource(ndisp, self->replayqueue);
+                ctaskRequireResource(ndisp, self->queue);
 
                 // put it in the correct queue based on of it's a UI subscriber or not
                 if (sub->ui)
@@ -175,7 +175,7 @@ void LogRelay_replayComplete(_In_ LogRelay* self)
             ObjInst* subscriber = objAcquireFromWeak(ObjInst, sub->subscriber);
             if (subscriber) {
                 LogDispatch* ndisp = logdispatchCreateReplay(subscriber, false, true);
-                ctaskRequireResource(ndisp, self->replayqueue);
+                ctaskRequireResource(ndisp, self->queue);
 
                 // put it in the correct queue based on of it's a UI subscriber or not
                 if (sub->ui)

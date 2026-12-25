@@ -98,7 +98,7 @@ LogEntSpec Log_Resource = {
     .paramNames = { "source",  "type",    "amount", "total" }
 };
 
-// What an item from an event would sell for, sent after its InvAdd
+// The full price of an item from an event, sent after its InvAdd. It sells for half of that.
 LogEntSpec Log_InvValue = {
     .id         = "InvValue",
     .numParams  = 3,
@@ -107,7 +107,7 @@ LogEntSpec Log_InvValue = {
     .paramNames = { "type",    "name",    "value" }
 };
 
-// Ship systems. The names are the ones FTL uses internally, plus "reactor" for upgrades.
+// Ship systems. The names are FTL's internal ones, capitalized, plus "Reactor" for upgrades.
 
 LogEntSpec Log_SystemAdd = {
     .id         = "SystemAdd",

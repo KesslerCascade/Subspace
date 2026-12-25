@@ -153,12 +153,11 @@ static void invScanLogValue(InvItem* item)
         basic_string_destroy(&name);
     }
 
-    // stores buy for half of the price
     if (bp)
         runLogSend(&Log_InvValue,
                    InventoryTypeNames[item->typ],
                    item->name,
-                   Blueprint_cost(bp) / 2);
+                   Blueprint_cost(bp));
 }
 
 void invScanProcessItem(InvItem* item)

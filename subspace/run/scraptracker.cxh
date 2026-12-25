@@ -9,8 +9,9 @@ typedef struct ScrapTotals {
     int32 rawrewards;       // raw rewards (without scrap recovery / repair arm)
     int32 eventloss;        // scrap spent or lost through events
 
-    int32 dropvalue;        // value of inventory drops (retroactively adjusted if the item is later sold, discarded, or placed in storage)
-    int32 rawdropvalue;     // raw value of inventory drops -- NOT retroactively adjusted
+    int32 dropvalue;        // value of inventory drops, retroactively adjusted to what became of the item:
+                            // full price if it was used, sale price if sold, nothing if it was neither
+    int32 rawdropvalue;     // full price of inventory drops -- NOT retroactively adjusted
 
     int32 storesold;        // scrap gotten from selling items to stores
     int32 storebought;      // scrap spent buying items from stores
@@ -24,11 +25,14 @@ typedef struct ScrapTotals {
 class ScrapItem {
     string type;
     string name;
-    int32 value;            // part of dropvalue, 0 if it didn't come from an event
+    string location;
+    int32 price;            // full price, 0 if it didn't come from an event
+    int32 counted;          // how much of it is currently part of dropvalue
+    bool used;              // was installed when the ship left a beacon
     int64 sectorpoint;      // where it was found
     int64 savepoint;
 
-    factory create(strref type, strref name, int64 sectorpoint, int64 savepoint);
+    factory create(strref type, strref name, strref location, int64 sectorpoint, int64 savepoint);
 }
 
 class ScrapTracker implements LogSubscriber {

@@ -210,6 +210,8 @@
     "damagesource_event": "Event",
     "damagesource_other": "Other",
     "damagesource_repair": "Hull Repairs",
+    "scrapsource_rewards": "Scrap",
+    "scrapsource_items": "Items",
     "quitconfirm_title": "Close Subspace?",
     "quitconfirm": "Warning! FTL is still running and a tracked run is in progress.\nClosing Subspace will disrupt run tracking and may result in missing data.\n\nAre you sure?",
     "quitconfirm_stay": "Cancel (Do Not Close)",

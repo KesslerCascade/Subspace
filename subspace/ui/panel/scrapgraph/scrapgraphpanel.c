@@ -79,10 +79,12 @@ void ScrapGraphPanel_onScrapUpdate(_In_ ScrapGraphPanel* self, _In_opt_ strref e
         int32 idx = saFind(self->sectoridx, int64, sectorpoint);
         if (idx >= 0) {
             IupPlotSetSampleStr(self->plot, self->ds, idx, strC(temp), total.rewards);
+            IupPlotSetSampleStr(self->plot, self->ds2, idx, "", total.dropvalue);
         } else {
             // new sector we haven't seen before, probably crystal
             idx = saPush(&self->sectoridx, int64, sectorpoint);
             IupPlotInsertStr(self->plot, self->ds, idx, strC(temp), total.rewards);
+            IupPlotInsertStr(self->plot, self->ds2, idx, "", total.dropvalue);
         }
         objRelease(&tracker);
     }
@@ -147,12 +149,27 @@ void ScrapGraphPanel_clear(_In_ ScrapGraphPanel* self)
         IupPlotAddStr(self->plot, strC(temp), 0);
     }
     self->ds = IupPlotEnd(self->plot);
-    IupSetAttribute(self->plot, "DS_NAME", "Scrap");
+    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "scrapsource_rewards"));
     IupSetAttribute(self->plot, "DS_COLOR", "200 40 40");
     IupSetAttribute(self->plot, "DS_MODE", "BAR");
     IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
     IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
     IupSetAttribute(self->plot, "DS_BARSPACING", "30");
+    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
+
+    // the value of items that were found, on top of the scrap
+    IupPlotBegin(self->plot, 1);
+    for (int i = 1; i <= 8; i++) {
+        IupPlotAddStr(self->plot, "", 0);
+    }
+    self->ds2 = IupPlotEnd(self->plot);
+    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "scrapsource_items"));
+    IupSetAttribute(self->plot, "DS_COLOR", "40 200 40");
+    IupSetAttribute(self->plot, "DS_MODE", "BAR");
+    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
+    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
+    IupSetAttribute(self->plot, "DS_BARSPACING", "30");
+    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
 
     strDestroy(&temp);
 }

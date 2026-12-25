@@ -13,13 +13,15 @@
 #include "run/runinfo.h"
 
 _objfactory_guaranteed ScrapItem*
-ScrapItem_create(_In_opt_ strref type, _In_opt_ strref name, int64 sectorpoint, int64 savepoint)
+ScrapItem_create(_In_opt_ strref type, _In_opt_ strref name, _In_opt_ strref location,
+                 int64 sectorpoint, int64 savepoint)
 {
     ScrapItem* self;
     self = objInstCreate(ScrapItem);
 
     strDup(&self->type, type);
     strDup(&self->name, name);
+    strDup(&self->location, location);
     self->sectorpoint = sectorpoint;
     self->savepoint   = savepoint;
 
@@ -45,8 +47,11 @@ _objfactory_guaranteed ScrapTracker* ScrapTracker_create(RunInfo* run)
     logrelaySubscribe(self->ss->runlog, self, _S"Scrap");
     logrelaySubscribe(self->ss->runlog, self, _S"InvAdd");
     logrelaySubscribe(self->ss->runlog, self, _S"InvValue");
+    logrelaySubscribe(self->ss->runlog, self, _S"InvMove");
     logrelaySubscribe(self->ss->runlog, self, _S"InvRemove");
     logrelaySubscribe(self->ss->runlog, self, _S"Sector");
+    logrelaySubscribe(self->ss->runlog, self, _S"Jump");
+    logrelaySubscribe(self->ss->runlog, self, _S"Wait");
 
     return self;
 }
@@ -142,15 +147,60 @@ static void addDelta(ScrapTracker* self, int64 sectorpoint, int64 savepoint, Scr
                stvar(bool, replay));
 }
 
-// Finds the most recently added item of that name, optionally only one without a value
-static int findItem(ScrapTracker* self, strref type, strref name, bool novalue)
+// Finds the most recently added item of that name and location, or anywhere if it isn't there. The
+// game process picks the one to move or remove in the same way.
+static int findItem(ScrapTracker* self, LogEnt* ent, strref location)
 {
+    strref type = cfieldString(ent->params, _S"type");
+    strref name = cfieldString(ent->params, _S"name");
+    int ret     = -1;
+
     for (int i = saSize(self->items) - 1; i >= 0; --i) {
         ScrapItem* item = self->items.a[i];
-        if (strEq(item->type, type) && strEq(item->name, name) && !(novalue && item->value != 0))
+        if (!strEq(item->type, type) || !strEq(item->name, name))
+            continue;
+        if (strEq(item->location, location))
+            return i;
+        if (ret < 0)
+            ret = i;
+    }
+    return ret;
+}
+
+// Finds the most recently added item of that name that doesn't have a price yet
+static int findUnpriced(ScrapTracker* self, LogEnt* ent)
+{
+    strref type = cfieldString(ent->params, _S"type");
+    strref name = cfieldString(ent->params, _S"name");
+
+    for (int i = saSize(self->items) - 1; i >= 0; --i) {
+        ScrapItem* item = self->items.a[i];
+        if (item->price == 0 && strEq(item->type, type) && strEq(item->name, name))
             return i;
     }
     return -1;
+}
+
+static bool itemInstalled(ScrapItem* item)
+{
+    return strEq(item->location, _S"Weapons") || strEq(item->location, _S"Drones") ||
+        strEq(item->location, _S"Augments");
+}
+
+// What an item that is still on the ship counts for
+static int32 itemValue(ScrapItem* item)
+{
+    return (item->used || itemInstalled(item)) ? item->price : 0;
+}
+
+// Changes what an item counts for, at the beacon where it was found
+static void countItem(ScrapTracker* self, ScrapItem* item, int32 value, bool replay)
+{
+    ScrapTotals delta = { .dropvalue = value - item->counted };
+    item->counted     = value;
+
+    if (delta.dropvalue != 0)
+        addDelta(self, item->sectorpoint, item->savepoint, &delta, replay);
 }
 
 void ScrapTracker_logNotify(_In_ ScrapTracker* self, LogEnt* ent, bool replay)
@@ -186,46 +236,45 @@ void ScrapTracker_logNotify(_In_ ScrapTracker* self, LogEnt* ent, bool replay)
     } else if (ent->spec == &Log_InvAdd) {
         ScrapItem* item = scrapitemCreate(cfieldString(ent->params, _S"type"),
                                           cfieldString(ent->params, _S"name"),
+                                          cfieldString(ent->params, _S"location"),
                                           ent->sectorpoint,
                                           ent->savepoint);
-        withWriteLock (&self->lock) {
-            saPushC(&self->items, object, &item);
-        }
+        saPushC(&self->items, object, &item);
     } else if (ent->spec == &Log_InvValue) {
-        int value = cfieldValD(int32, ent->params, _S"value", 0);
+        int idx = findUnpriced(self, ent);
+        if (idx >= 0) {
+            ScrapItem* item = self->items.a[idx];
+            item->price     = cfieldValD(int32, ent->params, _S"value", 0);
 
-        withWriteLock (&self->lock) {
-            int idx = findItem(self,
-                               cfieldString(ent->params, _S"type"),
-                               cfieldString(ent->params, _S"name"),
-                               true);
-            if (idx >= 0)
-                self->items.a[idx]->value = value;
+            ScrapTotals delta = { .rawdropvalue = item->price };
+            addDelta(self, item->sectorpoint, item->savepoint, &delta, replay);
+            countItem(self, item, itemValue(item), replay);
         }
-
-        ScrapTotals delta = { .dropvalue = value, .rawdropvalue = value };
-        addDelta(self, ent->sectorpoint, ent->savepoint, &delta, replay);
+    } else if (ent->spec == &Log_InvMove) {
+        int idx = findItem(self, ent, cfieldString(ent->params, _S"from"));
+        if (idx >= 0) {
+            ScrapItem* item = self->items.a[idx];
+            strDup(&item->location, cfieldString(ent->params, _S"to"));
+            countItem(self, item, itemValue(item), replay);
+        }
     } else if (ent->spec == &Log_InvRemove) {
-        ScrapTotals delta = { 0 };
-        int64 sectorpoint = 0, savepoint = 0;
-
-        withWriteLock (&self->lock) {
-            int idx = findItem(self,
-                               cfieldString(ent->params, _S"type"),
-                               cfieldString(ent->params, _S"name"),
-                               false);
-            if (idx >= 0) {
-                ScrapItem* item = self->items.a[idx];
-                delta.dropvalue = -item->value;
-                sectorpoint     = item->sectorpoint;
-                savepoint       = item->savepoint;
-                saRemove(&self->items, idx);
-            }
+        int idx = findItem(self, ent, cfieldString(ent->params, _S"location"));
+        if (idx >= 0) {
+            ScrapItem* item = self->items.a[idx];
+            // stores buy for half of the price
+            if (strEq(cfieldString(ent->params, _S"disp"), _S"Sell"))
+                countItem(self, item, item->price / 2, replay);
+            else
+                countItem(self, item, item->used ? item->price : 0, replay);
+            saRemove(&self->items, idx);
         }
-
-        // it no longer counts where it was found
-        if (delta.dropvalue != 0)
-            addDelta(self, sectorpoint, savepoint, &delta, replay);
+    } else if (ent->spec == &Log_Jump || ent->spec == &Log_Wait) {
+        // Items are often put in a free slot when they are found, so being installed only counts as
+        // use for good when the ship leaves with them.
+        foreach (sarray, idx, ScrapItem*, item, self->items) {
+            if (itemInstalled(item))
+                item->used = true;
+        }
     } else if (ent->spec == &Log_Sector) {
         // when entering a new sector, pre-create the aggregate entries in the hashes so they
         // already exist
@@ -269,6 +318,7 @@ void ScrapItem_destroy(_In_ ScrapItem* self)
     // Autogen begins -----
     strDestroy(&self->type);
     strDestroy(&self->name);
+    strDestroy(&self->location);
     // Autogen ends -------
 }
 
