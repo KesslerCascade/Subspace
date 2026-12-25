@@ -103,6 +103,7 @@ typedef struct ControlState {
 void controlInit(ControlState* cs, socket_t sock);
 
 bool controlSendBuffer(ControlState* cs);   // send pending bytes in the buffer
+bool controlFlush(ControlState* cs);        // send all pending bytes, waiting for the other side
 bool controlMsgReady(ControlState* cs);     // true if a message can be received from the buffer
 
 // add a message to the output buffer

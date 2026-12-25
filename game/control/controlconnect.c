@@ -44,7 +44,7 @@ void controlSendGameStart(ControlState* cs)
     cfieldSet(msg, _S"cookie", uint32, settings.cookie);
 
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }
 
@@ -131,7 +131,7 @@ void controlSendValidate(ControlState* cs, bool success, int failreason)
     }
 
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }
 
@@ -164,6 +164,6 @@ void controlSendLaunchFail(ControlState* cs, int failreason)
     ControlMsg* msg = controlMsgCreate(_S "LaunchFail");
     cfieldSet(msg, _S"reason", int32, failreason);
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }

@@ -103,6 +103,7 @@ int entryPoint()
     if (settings.mode == LAUNCH_SYMBOLS) {
         symbolReport(&control, ftlbase);
         gameLogSend();
+        controlFlush(&control);
         controlDisconnect(&sock);
         return 0;
     }

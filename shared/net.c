@@ -64,6 +64,6 @@ int netError(void)
 
 bool netSetBuffers(socket_t sock, int sendbuf, int rcvbuf)
 {
-    return setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (char*)(uintptr_t)sendbuf, sizeof(int)) == 0 &&
-        setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (char*)(uintptr_t)rcvbuf, sizeof(int)) == 0;
+    return setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (char*)&sendbuf, sizeof(sendbuf)) == 0 &&
+        setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (char*)&rcvbuf, sizeof(rcvbuf)) == 0;
 }
