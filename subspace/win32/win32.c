@@ -10,7 +10,6 @@
 #include <shellapi.h>
 
 #pragma comment(lib, "ws2_32.lib")
-#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
 
