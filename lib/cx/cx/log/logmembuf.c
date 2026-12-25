@@ -4,49 +4,41 @@
 #endif
 
 #include "logmembuf.h"
+#include "log_private.h"
 #include <cx/format.h>
-#include <cx/log/logdefer.h>
+#include <cx/string.h>
 #include <cx/time.h>
 
+// The ring is a transport like any other: it owns where bytes go and how records are separated,
+// and a serializer decides what they look like. The default text serializer is configured below
+// to match the ring's compact format.
+static const LogTextConfig kMembufDefaultText = {
+    .dateFormat = LOG_DateISOCompact,
+    .spacing    = 1,
+    .flags      = LOG_ShortLevel | LOG_IncludeChannel | LOG_BracketChannel | LOG_AddColon,
+};
+
 _Use_decl_annotations_
-LogMembufData* logmembufCreate(uint32 size)
+LogMembufData* logmembufCreate(uint32 size, LogSerializer* ser)
 {
     LogMembufData* ret = xaAlloc(sizeof(LogMembufData), XA_Zero);
     ret->size          = size;
     ret->buf           = xaAlloc(size, XA_Zero);
+    ret->ser           = ser ? ser : logTextSerializer((LogTextConfig*)&kMembufDefaultText);
     return ret;
 }
 
 // for use with logRegisterDest along with the userdata returned from logmembufCreate
 _Use_decl_annotations_
-void logmembufMsgFunc(int level, LogCategory* cat, int64 timestamp, strref msg, uint32 batchid,
-                      void* userdata)
+void logmembufMsgFunc(const LogRecord* rec, void* userdata)
 {
     LogMembufData* lmd = (LogMembufData*)userdata;
     if (!lmd)
         return;
 
-    TimeParts tp = { 0 };
-    timeDecompose(&tp, timestamp);
-
-    string logline = 0, logcat = 0;
-    if (cat && !strEmpty(cat->name)) {
-        strFormat(&logcat, _S" [${string}]", stvar(strref, cat->name));
-    }
-
-    strFormat(
-        &logline,
-        _S
-        "${0int(4)}${0uint(2)}${0uint(2)} ${0uint(2)}${0uint(2)}${0uint(2)} ${string}${string}: ${string}\n",
-        stvar(int32, tp.year),
-        stvar(uint8, tp.month),
-        stvar(uint8, tp.day),
-        stvar(uint8, tp.hour),
-        stvar(uint8, tp.minute),
-        stvar(uint8, tp.second),
-        stvar(strref, LogLevelAbbrev[level]),
-        stvar(string, logcat),
-        stvar(strref, msg));
+    string logline = 0;
+    logSerialize(&logline, lmd->ser, rec);
+    strAppendChar(&logline, '\n');
 
     uint32 len = strLen(logline);
     if (len < lmd->size) {
@@ -60,7 +52,6 @@ void logmembufMsgFunc(int level, LogCategory* cat, int64 timestamp, strref msg, 
         }
     }
 
-    strDestroy(&logcat);
     strDestroy(&logline);
 }
 
@@ -72,30 +63,38 @@ void logmembufCloseFunc(void* userdata)
         return;
 
     // closing log
+    logSerializerDestroy(&lmd->ser);
     xaFree(lmd->buf);
     xaFree(lmd);
 }
 
 _Use_decl_annotations_
-LogDest* logmembufRegister(int maxlevel, LogCategory* catfilter, LogMembufData* logfile)
+LogDest* logmembufRegister(int maxlevel, strref chanfilter, uint32 size, LogSerializer* ser)
 {
-    return logRegisterDest(maxlevel,
-                           catfilter,
-                           logmembufMsgFunc,
-                           NULL,
-                           logmembufCloseFunc,
-                           logfile);
+    LogMembufData* lmd = logmembufCreate(size, ser);
+
+    LogDest* ret = logRegisterDest(maxlevel,
+                                   chanfilter,
+                                   logmembufMsgFunc,
+                                   NULL,
+                                   logmembufCloseFunc,
+                                   lmd);
+
+    // the destination owns the buffer once it is registered; if registration failed, nothing ever
+    // will, so free it here rather than leaking it and the serializer with it
+    if (!ret)
+        logmembufCloseFunc(lmd);
+
+    return ret;
 }
 
 _Use_decl_annotations_
-LogDest* logmembufRegisterWithDefer(int maxlevel, LogCategory* catfilter, LogMembufData* membuf,
-                                    LogDest* deferdest)
+LogMembufData* logmembufData(LogDest* dest)
 {
-    return logRegisterDestWithDefer(maxlevel,
-                                    catfilter,
-                                    logmembufMsgFunc,
-                                    NULL,
-                                    logmembufCloseFunc,
-                                    membuf,
-                                    deferdest);
+    // the userdata of a destination is only a LogMembufData if this module put it there, and
+    // msgfunc is what says so
+    if (!dest || dest->msgfunc != logmembufMsgFunc)
+        return NULL;
+
+    return (LogMembufData*)dest->userdata;
 }

@@ -3,12 +3,21 @@
 
 // platform-agnostic path manipulation
 
-string fsPathSepStr = _S"/";
-string fsNSSepStr = _S":";
+STR_CONSTR(kPathSep, "/");
+STR_CONSTR(kNSSep, ":");
+STR_CONSTR(kCurrentDir, ".");
+STR_CONSTR(kParentDir, "..");
+STR_CONSTR(kExtensionSep, ".");
+
+strref fsPathSepStr      = _SR(kPathSep);
+strref fsNSSepStr        = _SR(kNSSep);
+strref fsCurrentDirStr   = _SR(kCurrentDir);
+strref fsParentDirStr    = _SR(kParentDir);
+strref fsExtensionSepStr = _SR(kExtensionSep);
 
 // Get parent directory
 _Use_decl_annotations_
-bool pathParent(string *out, strref path)
+bool pathParent(string* out, strref path)
 {
     int32 len = strLen(path);
     int32 sep = strFindR(path, len - 1, fsPathSepStr);
@@ -23,7 +32,7 @@ bool pathParent(string *out, strref path)
 }
 
 _Use_decl_annotations_
-bool pathFilename(string *out, strref path)
+bool pathFilename(string* out, strref path)
 {
     int sep = strFindR(path, strEnd, fsPathSepStr);
     if (sep != -1)
@@ -34,11 +43,11 @@ bool pathFilename(string *out, strref path)
 }
 
 _Use_decl_annotations_
-bool _pathJoin(string *out, int n, strref* elements)
+bool _pathJoin(string* out, int n, strref* elements)
 {
-    string npath = 0;
+    string npath   = 0;
     bool donefirst = false;
-    bool lastroot = false;
+    bool lastroot  = false;
 
     for (int i = 0; i < n; i++) {
         if (!strEmpty(elements[i])) {
@@ -58,7 +67,7 @@ bool _pathJoin(string *out, int n, strref* elements)
             } else {
                 strDup(&npath, elements[i]);
                 if (strFindR(npath, strEnd, fsPathSepStr) == strLen(npath) - strLen(fsPathSepStr))
-                    lastroot = true;        // this is a root that ends with the path separator
+                    lastroot = true;   // this is a root that ends with the path separator
                 donefirst = true;
             }
         }
@@ -70,18 +79,18 @@ bool _pathJoin(string *out, int n, strref* elements)
 }
 
 _Use_decl_annotations_
-void pathAddExt(string *out, strref path, strref ext)
+void pathAddExt(string* out, strref path, strref ext)
 {
-    strNConcat(out, path, _S".", ext);
+    strNConcat(out, path, fsExtensionSepStr, ext);
 }
 
 _Use_decl_annotations_
-bool pathRemoveExt(string *out, strref path)
+bool pathRemoveExt(string* out, strref path)
 {
     if (strEmpty(path))
         return false;
 
-    int32 dot = strFindR(path, strEnd, _S".");
+    int32 dot = strFindR(path, strEnd, fsExtensionSepStr);
     int32 sep = strFindR(path, strEnd, fsPathSepStr);
     if (dot < clamplow(sep, 1))
         return false;
@@ -91,12 +100,12 @@ bool pathRemoveExt(string *out, strref path)
 }
 
 _Use_decl_annotations_
-bool pathGetExt(string *out, strref path)
+bool pathGetExt(string* out, strref path)
 {
     if (!path)
         return false;
 
-    int32 dot = strFindR(path, strEnd, _S".");
+    int32 dot = strFindR(path, strEnd, fsExtensionSepStr);
     int32 sep = strFindR(path, strEnd, fsPathSepStr);
     if (dot < clamplow(sep, 1))
         return false;
@@ -106,7 +115,7 @@ bool pathGetExt(string *out, strref path)
 }
 
 _Use_decl_annotations_
-void pathSetExt(string *out, strref path, strref ext)
+void pathSetExt(string* out, strref path, strref ext)
 {
     pathRemoveExt(out, path);
     pathAddExt(out, *out, ext);
@@ -124,7 +133,7 @@ bool pathIsAbsolute(strref path)
 }
 
 _Use_decl_annotations_
-bool pathSplitNS(string *nspart, string *pathpart, strref path)
+bool pathSplitNS(string* nspart, string* pathpart, strref path)
 {
     int32 idx = strFind(path, 0, fsNSSepStr);
 
@@ -158,7 +167,7 @@ static bool pathNormalized(_In_opt_ strref path)
             char ch = pi.bytes[i];
 
             if (ch == '\\')
-                return false;       // backslash needs converting
+                return false;   // backslash needs converting
 
             if (nscheck) {
                 if (ch != '/')
@@ -167,7 +176,7 @@ static bool pathNormalized(_In_opt_ strref path)
             }
 
             if (!nsdone && ch == ':') {
-                nsdone = true;
+                nsdone  = true;
                 nscheck = true;
             }
 
@@ -185,7 +194,7 @@ static bool pathNormalized(_In_opt_ strref path)
 
             // cheesy but fast 4-byte copy
             *(uint32*)backbuf = *(uint32*)(backbuf + 1);
-            backbuf[4] = ch;
+            backbuf[4]        = ch;
         }
         striNext(&pi);
     }
@@ -201,15 +210,13 @@ static bool pathNormalized(_In_opt_ strref path)
 }
 
 _Use_decl_annotations_
-bool pathDecompose(string *ns, sa_string *components, strref pathin)
+bool pathDecompose(string* ns, sa_string* components, strref pathin)
 {
     string rpath = 0;
 
     pathSplitNS(ns, &rpath, pathin);
     // if there are any backslashes, turn them to forward slashes
-    int32 idx = 0;
-    while ((idx = strFind(rpath, idx, _S"\\")) != -1)
-        strSetChar(&rpath, idx, '/');
+    strReplaceChar(&rpath, rpath, '\\', '/');
 
     bool absolute = pathIsAbsolute(rpath);
     strSplit(components, rpath, fsPathSepStr, true);
@@ -219,7 +226,7 @@ bool pathDecompose(string *ns, sa_string *components, strref pathin)
             // remove empty components, but not from position 0 (absolute path)
             saRemove(components, i--);
             csz--;
-        } else if (i > 0 && strEq(components->a[i], _S"..")) {
+        } else if (i > 0 && strEq(components->a[i], fsParentDirStr)) {
             // eat previous component
             // only allowed work in position 1 or later to avoid breaking relative paths
             saRemove(components, i--);
@@ -229,7 +236,7 @@ bool pathDecompose(string *ns, sa_string *components, strref pathin)
                 saRemove(components, i--);
                 csz--;
             }
-        } else if (strEq(components->a[i], _S".")) {
+        } else if (strEq(components->a[i], fsCurrentDirStr)) {
             // does nothing, just delete this component
             saRemove(components, i--);
             csz--;
@@ -246,13 +253,13 @@ bool pathDecompose(string *ns, sa_string *components, strref pathin)
 }
 
 _Use_decl_annotations_
-bool pathCompose(string *out, strref ns, sa_string components)
+bool pathCompose(string* out, strref ns, sa_string components)
 {
     string rpath = 0;
 
     strJoin(&rpath, components, fsPathSepStr);
     if (saSize(components) == 1 && strEmpty(components.a[0]))
-        strAppend(&rpath, fsPathSepStr);                // this was absolute with only a root
+        strAppend(&rpath, fsPathSepStr);   // this was absolute with only a root
 
     if (!strEmpty(ns))
         strNConcat(out, ns, fsNSSepStr, rpath);
@@ -264,7 +271,7 @@ bool pathCompose(string *out, strref ns, sa_string components)
 }
 
 _Use_decl_annotations_
-void pathNormalize(string *path)
+void pathNormalize(string* path)
 {
     string nspace = 0;
 

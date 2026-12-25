@@ -1,0 +1,5 @@
+// expect: hashtable takes a key type and a value type, got 1
+class TypeFail {
+    hashtable[object[none]] x;
+    factory create();
+}

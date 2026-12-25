@@ -7,15 +7,19 @@
 #include "cx/platform/os.h"
 #include "cx/string.h"
 
-#include <unistd.h>
-#include <fcntl.h>
-#include <ctype.h>
 #include <sys/stat.h>
+#include <ctype.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+// string constants
+STR_CONST(kHostIdUserDir, "/.cx");
+STR_CONST(kHostIdUserFile, "/hostid");
 
 static bool readIdFile(const char* name, Digest* shactx, bool exact)
 {
     bool ret = false;
-    int fd = open(name, O_RDONLY);
+    int fd   = open(name, O_RDONLY);
     if (fd < 0)
         return false;
 
@@ -27,8 +31,7 @@ static bool readIdFile(const char* name, Digest* shactx, bool exact)
         if (sz != sizeof(buf))
             goto out;
     } else {
-        while(sz > 0 && isspace(buf[sz-1]))
-            sz--;       // eat trailing line feed
+        while (sz > 0 && isspace(buf[sz - 1])) sz--;   // eat trailing line feed
     }
 
     if (sz == 0)
@@ -44,16 +47,16 @@ out:
 
 static bool getPerUserId(Digest* shactx)
 {
-    bool ret = false;
-    const char *home = getenv("HOME");
+    bool ret         = false;
+    const char* home = getenv("HOME");
 
     if (!home)
         return false;
 
-    string cxdir = 0;
+    string cxdir    = 0;
     string userfile = 0;
-    strConcat(&cxdir, (string)home, _S"/.cx");
-    strConcat(&userfile, cxdir, _S"/hostid");
+    strConcat(&cxdir, (string)home, kHostIdUserDir);
+    strConcat(&userfile, cxdir, kHostIdUserFile);
 
     if (readIdFile(strC(userfile), shactx, true)) {
         ret = true;
@@ -84,6 +87,16 @@ static bool getPerUserId(Digest* shactx)
 
 int32 hostIdPlatformInit(Digest* shactx)
 {
+#if defined(_PLATFORM_MACOS)
+    // The machine's hardware UUID; macOS has neither of the id files below.
+    uuid_t uuid;
+    struct timespec wait = { 1, 0 };
+    if (gethostuuid(uuid, &wait) == 0) {
+        digestUpdate(shactx, uuid, sizeof(uuid));
+        return HID_SourceHardwareUUID;
+    }
+#endif
+
     if (readIdFile("/etc/hostid", shactx, false))
         return HID_SourceMachineFile;
     else if (readIdFile("/etc/machine-id", shactx, false))
@@ -99,7 +112,7 @@ int32 hostIdPlatformInitFallback(Digest* shactx)
     // ultimate panic fallback
     char buf[256];
     gethostname(buf, 255);
-    buf[255] = 0;           // just in case it's exactly 255
+    buf[255] = 0;   // just in case it's exactly 255
     digestUpdate(shactx, (uint8*)buf, cstrLen(buf));
     return HID_SourceComputerName;
 }

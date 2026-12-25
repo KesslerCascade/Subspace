@@ -1,0 +1,384 @@
+#include <cx/buffer/buffer.h>
+#include <cx/net/net_shared.h>
+#include <cx/thread/mutex.h>
+#include <cxhttp/http_shared.h>
+
+/// @addtogroup http_client
+/// @{
+/// One HTTP transaction, from the method and URL that describe it to the status, headers and body
+/// that come back.
+///
+/// A request is a refcounted object rather than a call, because it outlives the call that starts
+/// it: the response arrives on a worker some time later, and the code that wants it is rarely the
+/// code that is on the stack when it does. Acquire one and it is still valid whenever the answer
+/// turns up.
+///
+/// The same object serves both client levels. HttpClient takes a whole URL, dials it, and applies
+/// redirect, cookie and pooling policy; HttpConn takes an already-connected socket and only speaks
+/// the protocol over it. What a request *is* does not change between them.
+
+/// @brief A request and the response it is waiting for
+class HttpRequest
+{
+    HttpMethod method;        ///< Method to send
+    string methodName;        ///< Verb as it goes on the wire, for HTTP_MethodOther
+
+    /// @brief Target URL, parsed
+    ///
+    /// Held even at the low level, where the host and scheme are not used for dialing, because the
+    /// Host header and the request target both come from it.
+    HttpUrl url;
+
+    /// @brief Headers to send
+    ///
+    /// Host, Content-Length and Transfer-Encoding are added by the writer if the application has
+    /// not set them, so the common case needs none of them here.
+    HttpHeaders reqHeaders;
+
+    /// @brief Request body held in memory, for the string form
+    string reqBody;
+
+    // Request body held in memory, for the two binary forms, and whether destroying it is ours to
+    // do. An in-memory body is kept in the form it arrived in rather than only as the stream built
+    // from it, because a redirect has to be able to send the same bytes a second time.
+    Buffer reqBodyBuf;
+    bool reqBodyOwn;
+
+    // The body came from httprequestSetBodyStream(), so its bytes are the caller's producer's and
+    // are gone once sent. This is what a redirect cannot replay.
+    bool reqBodyExternal;
+
+    /// @brief The body as it is being written, or NULL when nothing is being written
+    ///
+    /// Every body is a stream: the in-memory forms are wrapped in a buffer of their own when the
+    /// request goes out, so there is one thing to write and one place a refused send is handled.
+    /// cxhttp is the *consumer*; a body set with httprequestSetBodyStream() has the caller's own
+    /// producer on the other end.
+    StreamBuffer *reqBodyStream;
+
+    /// @brief Declared length of a streamed body, or -1 for chunked
+    ///
+    /// -1 means the length is not known up front, so the request is sent with chunked encoding
+    /// instead of a Content-Length.
+    int64 reqBodyLen;
+
+    flags_t flags;            ///< HttpRequestFlags to send with
+
+    /// @brief Bytes between HTTPEV_Progress events, or 0 for one per slice written or read
+    ///
+    /// 64 KB by default, because a per-slice event on a large body is thousands of callbacks that
+    /// no progress bar can use. A final event still fires when a body ends, whatever this is set
+    /// to, so the count always reaches its total.
+    size_t progressInterval;
+
+    // Progress counters, and the counts as of the last event delivered for each direction. Written
+    // only on the flow's worker; the accessors read them with a relaxed load, so polling one from
+    // another thread never touches the body's StreamBuffer.
+    atomic[uint64] progSent;
+    atomic[uint64] progRecv;
+    atomic[int64] progSendTotal;
+    atomic[int64] progRecvTotal;
+    uint64 progSentSeen;
+    uint64 progRecvSeen;
+
+    // Connection currently writing the body, borrowed, plus the running result of one pass of its
+    // pump. Set while the body is being written and owned by that connection's worker for as long
+    // as it is; the body's StreamBuffer carries this request as its consumer context, and this is
+    // how the send callback gets from here to the socket.
+    HttpConn *bodyConn;
+    size_t bodySent;
+    bool bodyRefused;
+
+    // Set when a connection accepted this request from another thread and its worker then found the
+    // connection closed. Nothing reached the peer, so sending it again elsewhere is safe whatever
+    // the method. Cleared by whoever acts on it.
+    bool neverSent;
+
+    /// @brief Response status, valid once the headers have arrived
+    uint16 status;
+    string reason;            ///< Response reason phrase, which may legitimately be empty
+    HttpVersion version;      ///< Version the peer answered in
+
+    HttpHeaders respHeaders;  ///< Response headers, valid once the headers have arrived
+
+    /// @brief Buffered response body, when no sink and no data handler were set
+    ///
+    /// Empty in the streaming dispositions -- the body went to the caller instead of here.
+    string respBody;
+
+    /// @brief StreamBuffer the response body is written into, or NULL
+    ///
+    /// cxhttp is the *producer* here, the mirror of reqBodyStream.
+    StreamBuffer *respSink;
+
+    /// @brief Cap on the buffered response body, 0 for the parser's default
+    ///
+    /// Only applies to the default disposition. A response over the cap fails the request rather
+    /// than growing without limit -- which is the point, since the peer chooses the size.
+    size_t maxBody;
+
+    HttpError err;            ///< Why the request failed, or HTTPERR_None
+    NetErrorCode neterr;      ///< Transport cause when err is HTTPERR_Network
+
+    uint32 redirects;         ///< Redirects followed so far, against the client's limit
+
+    // ------------------------------------------------------------------------------------------
+    // Orchestration state, meaningful only while an HttpClient is running the request. A request
+    // driven directly through HttpConn never touches any of it.
+    // ------------------------------------------------------------------------------------------
+
+    /// @brief Client running this request, borrowed
+    ///
+    /// Not a reference. A client outlives every request it is running.
+    HttpClient *client;
+
+    /// @brief Connection currently carrying the request over HTTP/1.1
+    object[HttpConn] conn;
+
+    // The HTTP/3 connection carrying the request, weak because the client's pool owns it -- an
+    // HTTP/3 connection is borrowed rather than taken, so it goes on serving whatever else is on
+    // it while this request runs. Exactly one of `conn` and `h3conn` is ever set.
+    //
+    // Typed as ObjInst rather than as the HTTP/3 connection class, which is what keeps that class
+    // out of the public headers: only the HTTP/3 sources resolve it.
+    weak[ObjInst] h3conn;
+
+    // The QUIC stream carrying the request, held strongly so that a body producer on another
+    // thread still has something to hand back to a worker.
+    object[NetFlow] h3flow;
+
+    // Which worker is dispatching on this request. Under HTTP/1.1 the connection owns this,
+    // because it carries one request at a time; under HTTP/3 each request is a stream with a
+    // worker of its own, so it lives here instead.
+    HttpDispatch dispatch;
+
+    /// @brief Socket being dialed, held until a connection exists to own it
+    ///
+    /// Separate from conn->sock because it exists first: between netqueueConnect() returning and
+    /// the handshake finishing there is a socket but no HttpConn, and something has to hold it.
+    object[NetSocket] dialSock;
+
+    // The QUIC socket being dialed, held for the same reason and separately from `dialSock`
+    // because under HTTPV_Any both are in flight at once and the loser has to be told apart from
+    // the winner.
+    object[NetSocket] dialQuic;
+
+    // Which protocols this request may use, overriding the client's policy. HTTPV_Default here
+    // means "whatever the client says" rather than the policy of that name.
+    flags_t versions;
+
+    // Both transports are being dialled at once for this hop. Set before either dial starts, and
+    // cleared again only if the QUIC half could not be started at all -- so it says how the hop
+    // was started rather than whether the race is still open, and a winner does not clear it.
+    // Read under exLock alongside the two sockets, because "which of these is still live" and
+    // "has one won" are one decision rather than two.
+    bool racing;
+    bool raced;      // one of them has won; the other's socket is closed rather than used
+    bool racedQuic;  // which one that was, so the winner claiming again still wins
+
+    // Set while this hop is setting up a transport that has nothing in the field beside it yet:
+    // between deciding to dial and the socket existing, and (for HTTP/1.1) across the pool lookup
+    // and the write that may follow it. Everything that asks "is this request still waiting on a
+    // transport" counts these as well, or the other half finishing first looks like the last one
+    // out and fails a request that is still getting started.
+    bool dialSockPending;
+    bool dialQuicPending;
+
+    // Nonzero while this hop's QUIC half is somebody else's dial: the request is parked behind it
+    // and has no socket of its own to show for that. Counted alongside the pending flags, for the
+    // same reason -- a parked request whose TCP dial fails still has an answer coming.
+    //
+    // The value names the wait, and quicParkSeq is where the names come from. The end of a dial
+    // reaches every request that was parked behind it, including ones that have long since moved
+    // on -- answered over TCP, or redirected and parked again behind a different dial -- and only
+    // a request still in the same wait may be started or failed by it. Whatever ends the wait
+    // clears this in the same breath as it acts, under exLock.
+    uint32 quicPark;
+    uint32 quicParkSeq;
+
+    // The peer's GOAWAY said this request's stream was never processed, so it has been started
+    // again on a fresh connection. Once only: a server that keeps saying goodbye is not a server
+    // to keep retrying against.
+    bool h3Retried;
+
+    HttpHandlers *appHandlers;   // the application's callbacks, borrowed like a NetHandlers set
+    void *appCtx;
+
+    /// @brief Target of a redirect that is about to be followed
+    ///
+    /// Set when the header block of a 3xx names a Location worth following, and consumed when the
+    /// response finishes. Empty at every other moment.
+    string redirectTo;
+
+    /// @brief Discard the response body instead of delivering it anywhere
+    ///
+    /// True while reading a 3xx that is being followed. Without it the body of every redirect in a
+    /// chain would be concatenated ahead of the real one, in the buffer or in the caller's sink.
+    bool discardBody;
+
+    /// @brief Guards the exchange binding: client, conn, dialSock and cancelled
+    ///
+    /// Everything else on a request belongs to one thread at a time -- the application's before it
+    /// is sent, the flow's worker afterwards. These four do not, because cancel() reaches them from
+    /// whichever thread decided to give up, and it has to see the same answer the worker would.
+    ///
+    /// Held only across pointer swaps, never across a call that reaches the socket layer. The
+    /// client's own lock is a separate region: the two are never nested, in either order.
+    Mutex exLock;
+
+    /// @brief A cancel has been requested
+    ///
+    /// Read under exLock alongside the connection it applies to, because "is this request still on
+    /// that connection" and "has it been cancelled" are one decision, not two.
+    bool cancelled;
+
+    /// Create a request
+    ///
+    /// @param method Method to send; use HTTP_MethodOther with httprequestSetMethodName() for a verb
+    ///               this enum does not name
+    /// @param url Absolute URL to request
+    /// @return The new request, or NULL if the URL could not be parsed
+    [canfail] factory create(HttpMethod method, strref url);
+    init();
+    destroy();
+
+    /// Choose which protocol versions this one request may use
+    ///
+    /// Overrides the client's own policy for this request alone. HTTPV_Default means "whatever the
+    /// client says" rather than the policy of that name.
+    ///
+    /// @param v What to allow, and how to choose
+    /// @return true if the policy was accepted; false means this build has no HTTP/3 in it
+    bool setVersions(HttpVersionPolicy v);
+
+    /// Set the verb for an extension method
+    ///
+    /// Only meaningful with HTTP_MethodOther; the named methods send their own spelling.
+    ///
+    /// @param name Method token, which must be a valid HTTP token
+    /// @return true if the name is a usable method token
+    bool setMethodName(strref name);
+
+    /// Add or replace a request header
+    ///
+    /// @param name Field name, matched case-insensitively
+    /// @param value Field value
+    /// @return true on success
+    bool setHeader(strref name, strref value);
+
+    /// Append a request header, keeping any existing field of the same name
+    ///
+    /// @param name Field name
+    /// @param value Field value
+    /// @return true on success
+    bool addHeader(strref name, strref value);
+
+    /// Set a request body held in memory
+    ///
+    /// @param body Body text, copied
+    /// @param contentType Value for the Content-Type header, or empty to leave it unset
+    /// @return true on success
+    bool setBody(strref body, strref contentType);
+
+    /// Set a binary request body held in memory
+    ///
+    /// @param data Body bytes, copied
+    /// @param len Length in bytes
+    /// @param contentType Value for the Content-Type header, or empty to leave it unset
+    /// @return true on success
+    bool setBodyBytes([in] const uint8 *data, size_t len, strref contentType);
+
+    /// Set a binary request body from a Buffer, without copying it
+    ///
+    /// The cheapest of the in-memory forms: nothing is copied, and with `own` set the request
+    /// takes the Buffer over and destroys it when the body has been sent.
+    ///
+    /// @param buf Buffer holding the body
+    /// @param own If true, the request takes ownership of buf. The caller must not use or destroy
+    ///            it afterwards, even if this call returns false.
+    /// @param contentType Value for the Content-Type header, or empty to leave it unset
+    /// @return true on success
+    bool setBodyBuffer([in] Buffer buf, bool own, strref contentType);
+
+    /// Stream the request body from a StreamBuffer
+    ///
+    /// cxhttp takes the buffer's *consumer* side; the caller supplies the producer, so an upload
+    /// from a file is sbufFilePRegisterPull() and nothing more. In pull mode that means cxhttp
+    /// drives the buffer and registers nothing; in push mode it registers a notify callback.
+    ///
+    /// The request acquires its own reference, so release yours whenever you are done with it.
+    ///
+    /// @param sb StreamBuffer to read the body from; a reference is held until the request finishes
+    /// @param len Body length, or -1 to send it chunked because the length is not known up front
+    /// @param contentType Value for the Content-Type header, or empty to leave it unset
+    /// @return true on success
+    bool setBodyStream([in] StreamBuffer *sb, int64 len, strref contentType);
+
+    /// Stream the response body into a StreamBuffer instead of buffering it
+    ///
+    /// cxhttp is the *producer* here; the caller registers the consumer, so a download to a file is
+    /// sbufFileCRegisterPush() and nothing more. Note the push-mode call rather than sbufFileOut():
+    /// that one drains the buffer synchronously on the calling thread, which does not work for a
+    /// transfer that arrives over time. Mutually exclusive with a data handler; setting both is a
+    /// programming error and the sink wins.
+    ///
+    /// cxhttp ends the stream once the response is complete, so a consumer waiting on it is always
+    /// released. The request acquires its own reference, so release yours when you are done.
+    ///
+    /// @param sb StreamBuffer to write the body into; a reference is held until the request finishes
+    /// @return true on success
+    bool setSink([in] StreamBuffer *sb);
+
+    /// Request body bytes handed to the socket so far
+    ///
+    /// "Handed to the socket" is as much as HTTP/1.1 can tell you: the protocol has no
+    /// acknowledgement, and over TLS even leaving the machine happens to different bytes. It does
+    /// not mean the server received them.
+    ///
+    /// Safe to call from any thread. Restarts from zero when a redirect is followed, because the
+    /// next hop sends the body again.
+    ///
+    /// @return Bytes of request body written
+    uint64 sentBytes();
+
+    /// Response body bytes received so far
+    ///
+    /// Safe to call from any thread. The body of a redirect that is being followed is not counted.
+    ///
+    /// @return Bytes of response body received
+    uint64 recvBytes();
+
+    /// How large the request body is
+    ///
+    /// @return Bytes the body will be, or -1 when it is being sent chunked with no length known up
+    ///         front
+    int64 sentTotal();
+
+    /// How large the response body is
+    ///
+    /// @return Bytes the body will be, or -1 when the response carries no Content-Length. Zero
+    ///         until the response headers arrive.
+    int64 recvTotal();
+
+    /// Abandon a request that is in flight
+    ///
+    /// Cancellation is a request, not a guarantee. This claims the request, closes the transport
+    /// underneath it, and returns; the terminal event still arrives on a netqueue worker like every
+    /// other outcome, as HTTPEV_Error with HTTPERR_Aborted. A response that completed before the
+    /// cancel landed is delivered normally and this answers false -- the race is real and pretending
+    /// otherwise would mean delivering a callback on whichever thread happened to call cancel.
+    ///
+    /// Safe to call from any thread, including from inside the request's own handlers.
+    ///
+    /// @return true if the request was in flight and its transport was closed
+    ///
+    /// Example:
+    /// @code
+    ///   // give up on a download the user navigated away from
+    ///   httprequestCancel(req);
+    ///   // ... the error handler still runs, on a worker, with HTTPERR_Aborted
+    /// @endcode
+    bool cancel();
+}
+
+/// @}

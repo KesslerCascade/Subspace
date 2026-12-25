@@ -1,10 +1,28 @@
 set(SYS_SRCS
+    sys/dynlib.c
+    sys/dynlibobj.c
     sys/entry.c
-    sys/hostid.c)
+    sys/hostid.c
+    sys/process.c
+    sys/processobj.c
+    sys/procwatch.c
+    sys/quit.c
+    sys/sysinfo.c)
 set(SYS_INCLUDES
+    sys/dynlib.h
+    sys/dynlib_private.h
     sys/entry.h
+    sys/env.h
     sys/hostid.h
-    sys/hostid_private.h)
+    sys/hostid_private.h
+    sys/process.h
+    sys/process_private.h
+    sys/quit.h
+    sys/sysinfo.h
+    sys/sysinfo_private.h)
+set(SYS_AUTOGEN
+    sys/dynlibobj.cxh
+    sys/processobj.cxh)
 
 set(CX_SRCS
     ${CX_SRCS}
@@ -13,6 +31,10 @@ set(CX_SRCS
 set(CX_INCLUDES
     ${CX_INCLUDES}
     ${SYS_INCLUDES}
+    PARENT_SCOPE)
+set(CX_AUTOGEN
+    ${CX_AUTOGEN}
+    ${SYS_AUTOGEN}
     PARENT_SCOPE)
 
 set(CX_CMAKE_FILES

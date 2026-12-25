@@ -4,15 +4,21 @@ set(STRING_SRCS
     string/strcase.c
     string/strcompare.c
     string/strconcat.c
+    string/strempty.c
     string/strencoding.c
     string/strfind.c
+    string/strhex.c
     string/striter.c
     string/strjoin.c
     string/strnum_fp.c
     string/strnum_int.c
+    string/strreplace.c
     string/strrope.c
+    string/strscan.c
     string/strsplit.c
     string/strsubstr.c
+    string/strtrim.c
+    string/strutf8.c
     string/stype_string.c)
 set(STRING_INCLUDES
     string/strbase.h
@@ -24,6 +30,7 @@ set(STRING_INCLUDES
     string/striter.h
     string/strmanip.h
     string/strnum.h
+    string/strscan.h
     string/strtest.h
     string/stype_string.h)
 

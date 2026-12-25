@@ -3,11 +3,21 @@
 // Do not make changes to this file or they will be overwritten.
 // clang-format off
 #include <cx/obj.h>
+#include <cx/struct.h>
+
+CX_C_BEGIN
 
 typedef struct Iterator Iterator;
 typedef struct Iterator_WeakRef Iterator_WeakRef;
 saDeclarePtr(Iterator);
 saDeclarePtr(Iterator_WeakRef);
+#define _sti_Iterator _sti_object
+#define SType_Iterator Iterator*
+#define STStorageType_Iterator Iterator*
+#define STypeArg_Iterator(type, val) stgeneric(object, (ObjInst*)objInstCheckClass(Iterator, val))
+#define STypeArgPtr_Iterator(type, val) (stgeneric*)objInstCheckClassPtr(Iterator, val)
+#define STypeCheckedArg_Iterator(type, val)    stType(type), stArg(type, val)
+#define STypeCheckedPtrArg_Iterator(type, val) stType(type), stArgPtr(type, val)
 
 typedef struct Sortable {
     ObjIface* _implements;
@@ -41,6 +51,16 @@ typedef struct Convertible {
     bool (*convert)(_In_ void* self, stype st, stgeneric* dest, uint32 flags);
 } Convertible;
 extern Convertible Convertible_tmpl;
+
+typedef struct Serializable {
+    ObjIface* _implements;
+    ObjIface* _parent;
+    size_t _size;
+
+    bool (*serialize)(_In_ void* self, SerWriter* w);
+    bool (*deserialize)(_In_ void* self, SerReader* r);
+} Serializable;
+extern Serializable Serializable_tmpl;
 
 typedef struct IteratorIf {
     ObjIface* _implements;
@@ -86,7 +106,7 @@ typedef struct Iterator {
 
 } Iterator;
 extern ObjClassInfo Iterator_clsinfo;
-#define Iterator(inst) ((Iterator*)(unused_noeval((inst) && &((inst)->_is_Iterator)), (inst)))
+#define Iterator(inst) objInstCheckClass(Iterator, inst)
 #define IteratorNone ((Iterator*)NULL)
 
 typedef struct Iterator_WeakRef {
@@ -98,7 +118,7 @@ typedef struct Iterator_WeakRef {
     atomic(uintptr) _ref;
     RWLock _lock;
 } Iterator_WeakRef;
-#define Iterator_WeakRef(inst) ((Iterator_WeakRef*)(unused_noeval((inst) && &((inst)->_is_Iterator_WeakRef)), (inst)))
+#define Iterator_WeakRef(inst) objWeakRefCheckClass(Iterator, inst)
 
 // bool iteratorValid(Iterator* self);
 #define iteratorValid(self) (self)->_->valid(Iterator(self))
@@ -107,3 +127,4 @@ typedef struct Iterator_WeakRef {
 // bool iteratorGet(Iterator* self, stvar* out);
 #define iteratorGet(self, out) (self)->_->get(Iterator(self), out)
 
+CX_C_END

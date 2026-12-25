@@ -1,0 +1,4 @@
+// expect: hashtable takes a key type and a value type, got 3
+struct TypeFail {
+    sarray[hashtable[string,int32,int32]] x;
+}

@@ -54,7 +54,7 @@ class TQTestS1 extends TQTestSched
 
 class TQTestS2 extends TQTestSched
 {
-    object:Task waitfor;
+    object[Task] waitfor;
     factory create(Task *waitfor, Event *notify);
 }
 
@@ -150,4 +150,20 @@ class TQTimeoutTest2 extends ComplexTask {
     ReqTestState *rts;
 
     factory create(ReqTestState *rts);
+}
+
+typedef struct WakeTestState {
+    atomic(int32) wakes;
+    atomic(bool) done;
+    Event wakeev;
+} WakeTestState;
+
+// Runs target times, rescheduling itself delay apart, then sets wts->done
+class TQWakeResched extends ComplexTask {
+    WakeTestState *wts;
+    int runs;
+    int target;
+    int64 delay;
+
+    factory create(WakeTestState *wts, int target, int64 delay);
 }

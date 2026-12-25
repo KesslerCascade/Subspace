@@ -6,7 +6,7 @@
 [subrepo]
 	remote = https://github.com/lua/lua.git
 	branch = v5.4
-	commit = 1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3
-	parent = 27753f701d4831c7b7b9639bd888125fd131e651
+	commit = 312b9efaa1061c2c4cad08554dbc1351c3270eef
+	parent = 20912c6f5653e18c2ac347c1e22964fa620fdfbe
 	method = merge
 	cmdver = 0.4.7

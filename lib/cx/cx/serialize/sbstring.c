@@ -1,53 +1,67 @@
 #include "sbstring.h"
+#include <cx/debug/assert.h>
 #include <cx/string.h>
 #include <cx/utils/compare.h>
 
-typedef struct SbufStrInCtx {
+// A pull producer walks through the string as it is asked for data, so the iterator is state that
+// changes on every call. That lives in a context the closure points at, and the closure's destroy
+// function finishes the iterator and frees it.
+typedef struct SbufProviderCtx {
     striter iter;
-} SbufStrInCtx;
+} SbufProviderCtx;
 
-static void sbufStrInCleanup(_Pre_opt_valid_ void *ctx)
+static void sbufProviderDestroy(stvlist* cvars)
 {
-    if (!ctx)
-        return;
-
-    SbufStrInCtx *sbc = (SbufStrInCtx *)ctx;
+    SbufProviderCtx* sbc = stvlAtPtr(cvars, 0);
     striFinish(&sbc->iter);
     xaFree(sbc);
 }
 
 _Use_decl_annotations_
-bool sbufStrIn(StreamBuffer *sb, strref str)
+bool sbufStrIn(StreamBuffer* sb, strref str)
 {
     striter si;
 
-    if (!sbufPRegisterPush(sb, NULL, NULL))
-        return false;
+    // This does not return until the source is exhausted, so waiting out the high watermark is the
+    // only way to honor flow control.
+    devAssertMsg(sb->high == 0 || sbufIsLocked(sb),
+                 "Flow control needs a stream buffer that can block the producer");
 
     striBorrow(&si, str);
 
+    // a buffer created for direct push mode has no target size, so it all goes in one write
+    size_t chunksz = sb->targetsz > 0 ? sb->targetsz : (size_t)-1;
+    bool ok        = true;
+
     // iterate entire string
-    while (si.len > 0) {
-        while (si.cursor < si.len) {
+    while (ok && si.len > 0) {
+        while (ok && si.cursor < si.len) {
             // push at most the target buffer size
-            uint32 nbytes = min(si.len - si.cursor, (uint32)sb->targetsz);
-            sbufPWrite(sb, si.bytes + si.cursor, nbytes);
-            si.cursor += nbytes;
+            uint32 nbytes = (uint32)min((size_t)(si.len - si.cursor), chunksz);
+            ok            = sbufPWrite(sb, si.bytes + si.cursor, nbytes, SBUF_Wait);
+            if (ok)
+                si.cursor += nbytes;
         }
-        striNext(&si);
+        if (ok)
+            striNext(&si);
     }
 
     striFinish(&si);
-    bool ret = !sbufIsError(sb);
-    sbufPFinish(sb);
-    return ret;
+    return !sbufIsError(sb);
 }
 
-static size_t sbufStrPullCB(_Pre_valid_ StreamBuffer *sb, _Out_writes_bytes_(sz) uint8 *buf, size_t sz, _Pre_opt_valid_ void *ctx)
+static size_t sbufStrPullCB(stvlist* cvars, _Pre_valid_ StreamBuffer* sb,
+                            _Out_writes_bytes_(sz) uint8* buf, size_t sz)
 {
-    SbufStrInCtx *sbc = (SbufStrInCtx *)ctx;
-    if (!sbc)
+    SbufProviderCtx* sbc = stvlAtPtr(cvars, 0);
+
+    if (sz == 0) {
+        // A status check rather than a request for data. Once the stream is over there is nothing
+        // left to feed it, so hand the slot back.
+        if (sbufIsClosed(sb))
+            sbufPUnregister(sb);
         return 0;
+    }
 
     uint32 nbytes = min(sbc->iter.len - sbc->iter.cursor, (uint32)sz);
     if (nbytes > 0) {
@@ -55,101 +69,78 @@ static size_t sbufStrPullCB(_Pre_valid_ StreamBuffer *sb, _Out_writes_bytes_(sz)
         striAdvance(&sbc->iter, nbytes);
     }
 
+    // out of string: leave the slot open for another producer rather than ending the stream
     if (sbc->iter.len == 0)
-        sbufPFinish(sb);
+        sbufPUnregister(sb);
 
     return nbytes;
 }
 
 _Use_decl_annotations_
-bool sbufStrPRegisterPull(StreamBuffer *sb, strref str)
+bool sbufStrPRegisterPull(StreamBuffer* sb, strref str)
 {
-    SbufStrInCtx *sbc = xaAlloc(sizeof(SbufStrInCtx));
-
+    SbufProviderCtx* sbc = xaAllocStruct(SbufProviderCtx);
     striInit(&sbc->iter, str);
 
-    if (!sbufPRegisterPull(sb, sbufStrPullCB, sbufStrInCleanup, sbc))
-        return false;
-
-    return true;
+    closure cls = closureCreateAs(sbufPullCB, sbufStrPullCB, stvar(ptr, sbc));
+    closureSetDestroy(cls, sbufProviderDestroy);
+    return sbufPRegisterPull(sb, cls);
 }
 
-typedef struct SbufStrOutCtx {
-    string *out;
-} SbufStrOutCtx;
-
-static void sbufStrOutCleanup(_Pre_opt_valid_ void *ctx)
+static void sbufStrNotifyCB(stvlist* cvars, _Pre_valid_ StreamBuffer* sb, size_t sz)
 {
-    SbufStrOutCtx *sbc = (SbufStrOutCtx *)ctx;
-    xaFree(sbc);
-}
-
-static void sbufStrNotifyCB(_Pre_valid_ StreamBuffer *sb, size_t sz, _Pre_opt_valid_ void *ctx)
-{
-    SbufStrOutCtx *sbc = (SbufStrOutCtx *)ctx;
-    if (!sbc)
-        return;
-
-    string temp = 0;
-    uint8 *tbuf = strBuffer(&temp, (uint32)sz);
-    if (sbufCRead(sb, tbuf, sz, &sz)) {
-        strSetLen(&temp, (uint32)sz);
-        strAppend(sbc->out, temp);
+    if (sz > 0) {
+        string temp   = 0;
+        size_t didread;
+        uint8* tbuf   = strBuffer(&temp, (uint32)sz);
+        if (sbufCRead(sb, tbuf, sz, &didread)) {
+            strSetLen(&temp, (uint32)didread);
+            strAppend((string*)stvlAtPtr(cvars, 0), temp);
+        }
+        strDestroy(&temp);
     }
-    strDestroy(&temp);
+
+    // nothing more is coming, so hand the slot back
+    if (sbufIsClosed(sb))
+        sbufCUnregister(sb);
 }
 
 _Use_decl_annotations_
-bool sbufStrOut(StreamBuffer *sb, string *strout)
+bool sbufStrOut(StreamBuffer* sb, string* strout)
 {
-    if (!sbufCRegisterPull(sb, NULL, NULL))
-        return false;
-
     string temp = 0;
     size_t sz;
     do {
         // grab targetsz at a time from the buffer
         strClear(&temp);
-        uint8 *tbuf = strBuffer(&temp, (uint32)sb->targetsz);
+        uint8* tbuf = strBuffer(&temp, (uint32)sb->targetsz);
 
         if (sbufCRead(sb, tbuf, sb->targetsz, &sz)) {
             strSetLen(&temp, (uint32)sz);
             strAppend(strout, temp);
         }
-    } while (sz > 0 || !sbufIsPFinished(sb));
+    } while (sz > 0 || sbufCMore(sb));
 
     strDestroy(&temp);
 
-    bool ret = !sbufIsError(sb);
-    sbufCFinish(sb);
-    return ret;
+    return !sbufIsError(sb);
 }
 
 _Use_decl_annotations_
-bool sbufStrCRegisterPush(StreamBuffer *sb, string *strout)
+bool sbufStrCRegisterPush(StreamBuffer* sb, string* strout)
 {
-    SbufStrOutCtx *sbc = xaAlloc(sizeof(SbufStrOutCtx));
-    sbc->out = strout;
-
-    if (!sbufCRegisterPush(sb, sbufStrNotifyCB, sbufStrOutCleanup, sbc))
-        return false;
-
-    return true;
+    return sbufCRegisterPush(sb,
+                             closureCreateAs(sbufNotifyCB, sbufStrNotifyCB, stvar(ptr, strout)));
 }
 
 _Use_decl_annotations_
-StreamBuffer *sbufStrCreatePush(string *strout, size_t targetsz)
+StreamBuffer* sbufStrCreatePush(string* strout, size_t targetsz)
 {
     StreamBuffer* ret = sbufCreate(targetsz);
     if (!ret)
         return NULL;
 
-    if(!sbufPRegisterPush(ret, NULL, NULL)) {
-        sbufRelease(&ret);
-        return NULL;
-    }
-
-    if(!sbufStrCRegisterPush(ret, strout)) {
+    if (!sbufStrCRegisterPush(ret, strout)) {
         sbufRelease(&ret);
         return NULL;
     }

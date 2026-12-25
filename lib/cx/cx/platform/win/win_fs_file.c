@@ -1,22 +1,28 @@
-#include "win_fs.h"
-#include "cx/utils/compare.h"
+// ==================== Auto-generated section begins ====================
+// clang-format off
+// Do not modify the contents of this section; any changes will be lost!
+#include <cx/obj.h>
+#include <cx/debug/assert.h>
+#include <cx/obj/objstdif.h>
+#include <cx/container.h>
+#include <cx/string.h>
+#include "platform/win/win_fs_file.h"
+// clang-format on
+// ==================== Auto-generated section ends ======================
 #include "cx/platform/win.h"
+#include "cx/platform/win/win_fs.h"
+#include "cx/utils/compare.h"
 
 // biggest I/O request the OS will let us do
 // using a safe value for XP
-#define MAX_TRANSFER_SIZE (16*1024*1024)
-
-typedef struct FSFile {
-    HANDLE h;
-} FSFile;
+#define MAX_TRANSFER_SIZE (16 * 1024 * 1024)
 
 _Use_decl_annotations_
-FSFile *fsOpen(strref path, flags_t flags)
+FSFile* fsOpen(strref path, flags_t flags)
 {
-    FSFile *ret;
     DWORD access = 0;
-    DWORD share = 0;
-    DWORD disp = 0;
+    DWORD share  = 0;
+    DWORD disp   = 0;
 
     if (flags & FS_Read)
         access |= GENERIC_READ;
@@ -37,35 +43,57 @@ FSFile *fsOpen(strref path, flags_t flags)
     else
         share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 
-    HANDLE handle = CreateFileW(fsPathToNT(path), access, share, NULL, disp, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE handle = CreateFileW(fsPathToNT(path),
+                                access,
+                                share,
+                                NULL,
+                                disp,
+                                FILE_ATTRIBUTE_NORMAL,
+                                NULL);
     if (handle == INVALID_HANDLE_VALUE) {
         winMapLastError();
         return NULL;
     }
 
-    ret = xaAlloc(sizeof(FSFile));
-    ret->h = handle;
-    return ret;
+    return File(fsfilewinCreate(handle));
 }
 
-_Use_decl_annotations_
-bool fsClose(FSFile *file)
+_objfactory_guaranteed FSFileWin* FSFileWin_create(HANDLE h)
 {
-    int ret = true;
-    if (!CloseHandle(file->h))
+    FSFileWin* self;
+    self = objInstCreate(FSFileWin);
+
+    self->h = h;
+
+    objInstInit(self);
+    return self;
+}
+
+bool FSFileWin_closeHandle(_In_ FSFileWin* self)
+{
+    if (!self->h)
+        return true;   // already closed
+
+    bool ret = true;
+    if (!CloseHandle(self->h))
         ret = winMapLastError();
-    xaFree(file);
+    self->h = NULL;
     return ret;
 }
 
-_Use_decl_annotations_
-bool fsRead(FSFile *file, void *buf, size_t sz, size_t *bytesread)
+bool FSFileWin_read(_In_ FSFileWin* self, _Out_writes_bytes_to_(sz, *bytesread) void* buf,
+                    size_t sz, _Out_ _Deref_out_range_(0, sz) size_t* bytesread)
 {
     DWORD didread = 0;
 
+    if (!self->h) {
+        *bytesread = 0;
+        return false;
+    }
+
     if (sz < MAX_TRANSFER_SIZE) {
         // fast path, can do it in a single call
-        if (!ReadFile(file->h, buf, (DWORD)sz, &didread, NULL)) {
+        if (!ReadFile(self->h, buf, (DWORD)sz, &didread, NULL)) {
             *bytesread = 0;
             return winMapLastError();
         }
@@ -76,13 +104,13 @@ bool fsRead(FSFile *file, void *buf, size_t sz, size_t *bytesread)
 
     // have to break it up into smaller chunks
     size_t actuallyread = 0;
-    uint8 *bufp = (uint8*)buf;
+    uint8* bufp         = (uint8*)buf;
     while (sz > 0) {
-        if (!ReadFile(file->h, bufp, (DWORD)clamphigh(sz, MAX_TRANSFER_SIZE), &didread, NULL)) {
+        if (!ReadFile(self->h, bufp, (DWORD)clamphigh(sz, MAX_TRANSFER_SIZE), &didread, NULL)) {
             *bytesread = 0;
             return winMapLastError();
         }
-        if (didread == 0)       // EOF
+        if (didread == 0)   // EOF
             break;
 
         bufp += didread;
@@ -94,14 +122,20 @@ bool fsRead(FSFile *file, void *buf, size_t sz, size_t *bytesread)
     return true;
 }
 
-_Use_decl_annotations_
-bool fsWrite(FSFile *file, void *buf, size_t sz, size_t *byteswritten)
+bool FSFileWin_write(_In_ FSFileWin* self, _In_reads_bytes_(sz) const void* buf, size_t sz,
+                     _Out_opt_ _Deref_out_range_(0, sz) size_t* byteswritten)
 {
     DWORD didwrite = 0;
 
+    if (!self->h) {
+        if (byteswritten)
+            *byteswritten = 0;
+        return false;
+    }
+
     if (sz < MAX_TRANSFER_SIZE) {
         // fast path, can do it in a single call
-        if (!WriteFile(file->h, buf, (DWORD)sz, &didwrite, NULL)) {
+        if (!WriteFile(self->h, buf, (DWORD)sz, &didwrite, NULL)) {
             if (byteswritten)
                 *byteswritten = 0;
             return winMapLastError();
@@ -114,9 +148,9 @@ bool fsWrite(FSFile *file, void *buf, size_t sz, size_t *byteswritten)
 
     // have to break it up into smaller chunks
     size_t actuallywrote = 0;
-    uint8 *bufp = (uint8*)buf;
+    const uint8* bufp    = (const uint8*)buf;
     while (sz > 0) {
-        if (!WriteFile(file->h, bufp, (DWORD)clamphigh(sz, MAX_TRANSFER_SIZE), &didwrite, NULL)) {
+        if (!WriteFile(self->h, bufp, (DWORD)clamphigh(sz, MAX_TRANSFER_SIZE), &didwrite, NULL)) {
             if (byteswritten)
                 *byteswritten = 0;
             return winMapLastError();
@@ -132,13 +166,15 @@ bool fsWrite(FSFile *file, void *buf, size_t sz, size_t *byteswritten)
     return true;
 }
 
-_Use_decl_annotations_
-int64 fsTell(FSFile *file)
+int64 FSFileWin_tell(_In_ FSFileWin* self)
 {
     LARGE_INTEGER zero = { 0 };
     LARGE_INTEGER out;
 
-    if (!SetFilePointerEx(file->h, zero, &out, FILE_CURRENT)) {
+    if (!self->h)
+        return -1;
+
+    if (!SetFilePointerEx(self->h, zero, &out, FILE_CURRENT)) {
         winMapLastError();
         return -1;
     }
@@ -146,12 +182,14 @@ int64 fsTell(FSFile *file)
     return out.QuadPart;
 }
 
-_Use_decl_annotations_
-int64 fsSeek(FSFile *file, int64 off, FSSeekType seektype)
+int64 FSFileWin_seek(_In_ FSFileWin* self, int64 off, FSSeekType seektype)
 {
     LARGE_INTEGER move;
     LARGE_INTEGER out;
     DWORD method;
+
+    if (!self->h)
+        return -1;
 
     move.QuadPart = off;
     switch (seektype) {
@@ -168,7 +206,7 @@ int64 fsSeek(FSFile *file, int64 off, FSSeekType seektype)
         return -1;
     }
 
-    if (!SetFilePointerEx(file->h, move, &out, method)) {
+    if (!SetFilePointerEx(self->h, move, &out, method)) {
         winMapLastError();
         return -1;
     }
@@ -176,11 +214,24 @@ int64 fsSeek(FSFile *file, int64 off, FSSeekType seektype)
     return out.QuadPart;
 }
 
-_Use_decl_annotations_
-bool fsFlush(FSFile *file)
+bool FSFileWin_flush(_In_ FSFileWin* self)
 {
-    if (!FlushFileBuffers(file->h))
+    if (!self->h)
+        return false;
+
+    if (!FlushFileBuffers(self->h))
         return winMapLastError();
 
     return true;
 }
+
+void FSFileWin_destroy(_In_ FSFileWin* self)
+{
+    FSFileWin_closeHandle(self);
+}
+
+// Autogen begins -----
+// clang-format off
+#include "platform/win/win_fs_file.auto.inc"
+// clang-format on
+// Autogen ends -------

@@ -1,0 +1,47 @@
+set(NETSRCS
+    net/addr.c
+    net/connect.c
+    net/dataplane.c
+    net/dispatch.c
+    net/filter.c
+    net/flow.c
+    net/net.c
+    net/pool.c
+    net/queue.c
+    net/queue_select.c
+    net/resolver.c
+    net/socket.c
+    net/timer.c
+)
+set(NETINCLUDES
+    net/addr.h
+    net/net_private.h
+    net/net_shared.h
+    net/net.h
+)
+set(NETCXH
+    net/filter.cxh
+    net/flow.cxh
+    net/pool.cxh
+    net/queue.cxh
+    net/queue_select.cxh
+    net/socket.cxh
+)
+
+set(CX_SRCS
+    ${CX_SRCS}
+    ${NETSRCS}
+    PARENT_SCOPE)
+set(CX_INCLUDES
+    ${CX_INCLUDES}
+    ${NETINCLUDES}
+    PARENT_SCOPE)
+set(CX_AUTOGEN
+    ${CX_AUTOGEN}
+    ${NETCXH}
+    PARENT_SCOPE)
+
+set(CX_CMAKE_FILES
+    ${CX_CMAKE_FILES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt
+    PARENT_SCOPE)

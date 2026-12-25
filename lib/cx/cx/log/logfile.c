@@ -7,35 +7,42 @@
 #include <cx/container.h>
 #include <cx/format.h>
 #include <cx/fs/path.h>
-#include <cx/log/logdefer.h>
 #include <cx/string.h>
 #include <cx/time.h>
 #include <cx/utils.h>
 
+// string constants
+STR_CONST(kLogExtDefault, "log");
+STR_CONST(kLogRotatePattern, ".*.");
+STR_CONST(kLogSplitDelim, ".");
+STR_CONST(kLogRotateFmt, "${string}/${string}.${int}.${string}");
+
 typedef struct LogFileData {
     LogFileConfig config;
-    VFS *vfs;
+    LogSerializer* ser;   // owned; how a record becomes the bytes this file stores
+    VFS* vfs;
     string fname;
     string pathname;
     string basename;
     string ext;
-    VFSFile *curfile;
+    VFSFile* curfile;
     int numseen;
     int64 lastrotate;
     int64 cursize;
 } LogFileData;
 
 #ifdef _PLATFORM_WIN
-static strref loglineend = (strref)"\xE1\xC1\x02""\r\n";
+STR_CONST(loglineend, "\r\n");
 #else
-static strref loglineend = (strref)"\xE1\xC1\x01""\n";
+STR_CONST(loglineend, "\n");
 #endif
 
-static void deleteOldFiles(_Inout_ LogFileData *lfd);
+static void deleteOldFiles(_Inout_ LogFileData* lfd);
 
-static void logfileDestroy(_Pre_valid_ _Post_invalid_ LogFileData *data)
+static void logfileDestroy(_Pre_valid_ _Post_invalid_ LogFileData* data)
 {
-    vfsClose(data->curfile);
+    logSerializerDestroy(&data->ser);
+    fileClose(&data->curfile);
     objRelease(&data->vfs);
     strDestroy(&data->fname);
     strDestroy(&data->pathname);
@@ -44,39 +51,44 @@ static void logfileDestroy(_Pre_valid_ _Post_invalid_ LogFileData *data)
     xaFree(data);
 }
 
-static bool logfileOpen(_Inout_ LogFileData *data)
+static bool logfileOpen(_Inout_ LogFileData* data)
 {
     devAssert(!data->curfile);
     data->curfile = vfsOpen(data->vfs, data->fname, FS_Create | FS_Write);
     if (!data->curfile)
         return false;
-    vfsSeek(data->curfile, 0, FS_End);
-    data->cursize = vfsTell(data->curfile);
+    fileSeek(data->curfile, 0, FS_End);
+    data->cursize = fileTell(data->curfile);
 
     return true;
 }
 
-static bool logfileClose(_Inout_ LogFileData *data)
+static bool logfileClose(_Inout_ LogFileData* data)
 {
     devAssert(data->curfile);
-    vfsClose(data->curfile);
-    data->curfile = NULL;
+    fileClose(&data->curfile);
 
     return true;
 }
 
 _Use_decl_annotations_
-LogFileData *logfileCreate(VFS *vfs, strref filename, LogFileConfig *config)
+LogFileData* logfileCreate(VFS* vfs, strref filename, const LogFileConfig* config,
+                           LogSerializer* ser)
 {
-    LogFileData *ret = xaAlloc(sizeof(LogFileData), XA_Zero);
-    string realfile = 0;
-    if (!ret)
+    LogFileData* ret = xaAlloc(sizeof(LogFileData), XA_Zero);
+    string realfile  = 0;
+    if (!ret) {
+        logSerializerDestroy(&ser);
         return NULL;
+    }
 
     vfsAbsolutePath(vfs, &realfile, filename);
 
     ret->config = *config;
-    ret->vfs = objAcquire(vfs);
+    // ownership transfers here, including on the failure paths below, so that a caller can
+    // always write logfileCreate(..., logTextSerializer(&tcfg)) without leaking on failure
+    ret->ser    = ser ? ser : logTextSerializer(NULL);
+    ret->vfs    = objAcquire(vfs);
     strDup(&ret->fname, realfile);
 
     // save path breakdown to make rotation easier
@@ -87,8 +99,8 @@ LogFileData *logfileCreate(VFS *vfs, strref filename, LogFileConfig *config)
     strDestroy(&realfile);
 
     if (strEmpty(ret->ext)) {
-        pathAddExt(&ret->fname, ret->fname, _S"log");
-        strDup(&ret->ext, _S"log");
+        pathAddExt(&ret->fname, ret->fname, kLogExtDefault);
+        strDup(&ret->ext, kLogExtDefault);
     }
 
     // for time-based rotation need to figure out the last rotate date based on
@@ -101,12 +113,13 @@ LogFileData *logfileCreate(VFS *vfs, strref filename, LogFileConfig *config)
         // calculate the last rotation time before the file's modify timestamp
         TimeParts tp;
         timeDecompose(&tp, stat.modified);
-        tp.hour = config->rotateHour;
-        tp.minute = config->rotateMinute;
-        tp.second = config->rotateSecond;
+        tp.hour         = config->rotateHour;
+        tp.minute       = config->rotateMinute;
+        tp.second       = config->rotateSecond;
         ret->lastrotate = timeCompose(&tp);
 
-        // if the file was modified before the rotation time, assume it must have been rotated the previous day
+        // if the file was modified before the rotation time, assume it must have been rotated the
+        // previous day
         if (stat.modified < ret->lastrotate)
             ret->lastrotate -= timeS(86400);
     }
@@ -123,7 +136,7 @@ LogFileData *logfileCreate(VFS *vfs, strref filename, LogFileConfig *config)
 }
 
 _Use_decl_annotations_
-static void deleteOldFiles(LogFileData *lfd)
+static void deleteOldFiles(LogFileData* lfd)
 {
     FSSearchIter fsi;
     string pattern = 0, temp = 0;
@@ -132,7 +145,7 @@ static void deleteOldFiles(LogFileData *lfd)
     // now must be in UTC because it's being compared to the file timestamps
     int64 now = clockWall();
 
-    strNConcat(&pattern, lfd->basename, _S".*.", lfd->ext);
+    strNConcat(&pattern, lfd->basename, kLogRotatePattern, lfd->ext);
     saInit(&todelete, string, 4);
     saInit(&splits, string, 4);
 
@@ -145,9 +158,9 @@ static void deleteOldFiles(LogFileData *lfd)
         if (lfd->config.rotateKeepTime > 0 &&
             (now - fsi.stat.modified) > lfd->config.rotateKeepTime) {
             saPush(&todelete, string, fsi.name);
-        } else if (strSplit(&splits, fsi.name, _S".", false) == 3) {
+        } else if (strSplit(&splits, fsi.name, kLogSplitDelim, false) == 3) {
             int num;
-            if (strToInt32(&num, splits.a[1], 10, true) && num < 10000) {
+            if (strToInt32(&num, splits.a[1], 10, STRNUM_NoTrailing) && num < 10000) {
                 // this is a numbered file, not one with a date
                 // deletion is usually handled at rotation time, but check anyway in case
                 // the config changed
@@ -162,7 +175,7 @@ static void deleteOldFiles(LogFileData *lfd)
     }
     vfsSearchFinish(&fsi);
 
-    foreach(sarray, idx, string, fn, todelete) {
+    foreach (sarray, idx, string, fn, todelete) {
         pathJoin(&temp, lfd->pathname, fn);
         vfsDelete(lfd->vfs, temp);
     }
@@ -173,10 +186,10 @@ static void deleteOldFiles(LogFileData *lfd)
     strDestroy(&temp);
 }
 
-static void doSizeRotation(_Inout_ LogFileData *lfd)
+static void doSizeRotation(_Inout_ LogFileData* lfd)
 {
     if (lfd->config.rotateSize == 0 || lfd->cursize < lfd->config.rotateSize)
-        return;         // file isn't big enough yet
+        return;   // file isn't big enough yet
 
     logfileClose(lfd);
     deleteOldFiles(lfd);
@@ -185,13 +198,15 @@ static void doSizeRotation(_Inout_ LogFileData *lfd)
 
     string namei = 0, nameimo = 0;
     for (int i = nfiles; i >= 1; --i) {
-        strFormat(&namei, _S"${string}/${string}.${int}.${string}",
+        strFormat(&namei,
+                  kLogRotateFmt,
                   stvar(string, lfd->pathname),
                   stvar(string, lfd->basename),
                   stvar(int32, i),
                   stvar(string, lfd->ext));
         if (i > 1) {
-            strFormat(&nameimo, _S"${string}/${string}.${int}.${string}",
+            strFormat(&nameimo,
+                      kLogRotateFmt,
                       stvar(string, lfd->pathname),
                       stvar(string, lfd->basename),
                       stvar(int32, i - 1),
@@ -211,11 +226,12 @@ static void doSizeRotation(_Inout_ LogFileData *lfd)
     strDestroy(&nameimo);
 }
 
-static void doTimeRotation(_Inout_ LogFileData *lfd)
+static void doTimeRotation(_Inout_ LogFileData* lfd)
 {
     int64 lastrotate = lfd->lastrotate;
 
-    // now must be in local time because that's how rotateTime is specified when LOG_LocalTime is set
+    // now must be in local time because that's how rotateTime is specified when LOG_LocalTime is
+    // set
     int64 now = (lfd->config.flags & LOG_LocalTime) ? clockWallLocal() : clockWall();
 
     // figure out next rotation time, which will time from the config
@@ -223,13 +239,13 @@ static void doTimeRotation(_Inout_ LogFileData *lfd)
     TimeParts tp;
     timeDecompose(&tp, lastrotate + timeS(86400));
 
-    tp.hour = lfd->config.rotateHour;
-    tp.minute = lfd->config.rotateMinute;
-    tp.second = lfd->config.rotateSecond;
+    tp.hour          = lfd->config.rotateHour;
+    tp.minute        = lfd->config.rotateMinute;
+    tp.second        = lfd->config.rotateSecond;
     int64 nextrotate = timeCompose(&tp);
 
     if (now < nextrotate)
-        return;         // not time to rotate yet
+        return;   // not time to rotate yet
 
     logfileClose(lfd);
 
@@ -239,7 +255,8 @@ static void doTimeRotation(_Inout_ LogFileData *lfd)
     lfd->lastrotate = now;
 
     string rfname = 0;
-    strFormat(&rfname, _S"${string}/${string}.${int}.${string}",
+    strFormat(&rfname,
+              kLogRotateFmt,
               stvar(string, lfd->pathname),
               stvar(string, lfd->basename),
               stvar(int32, tp.year * 10000 + tp.month * 100 + tp.day),
@@ -250,7 +267,7 @@ static void doTimeRotation(_Inout_ LogFileData *lfd)
     logfileOpen(lfd);
 }
 
-static void checkRotate(_Inout_ LogFileData *lfd)
+static void checkRotate(_Inout_ LogFileData* lfd)
 {
     if (lfd->config.rotateMode == LOG_RotateSize)
         doSizeRotation(lfd);
@@ -258,152 +275,21 @@ static void checkRotate(_Inout_ LogFileData *lfd)
         doTimeRotation(lfd);
 }
 
-static void formatDate(_In_ LogFileData *lfd, _Inout_ string *out, int64 timestamp)
-{
-    int64 toffsetraw = 0;
-    TimeParts tp = { 0 };
-    if (lfd->config.flags & LOG_LocalTime) {
-        timestamp = timeLocal(timestamp, &toffsetraw);
-    }
-
-    int toffset = (int32)timeToSeconds(toffsetraw) / 60;        // need offset in minutes for formatting
-    timeDecompose(&tp, timestamp);
-
-    switch (lfd->config.dateFormat) {
-    case LOG_DateISO:
-        if (toffset != 0) {
-            // ISO8601 with time zone
-            strFormat(out, _S"${0int(4)}-${0uint(2)}-${0uint(2)}T${0uint(2)}:${0uint(2)}:${0uint(2)}${+int(min:2)}:${0int(2)}",
-                      stvar(int32, tp.year),
-                      stvar(uint8, tp.month),
-                      stvar(uint8, tp.day),
-                      stvar(uint8, tp.hour),
-                      stvar(uint8, tp.minute),
-                      stvar(uint8, tp.second),
-                      stvar(int32, toffset / 60),
-                      stvar(int32, (toffset >= 0 ? toffset : -toffset) % 60));
-        } else {
-            // ISO8601 with zulu time
-            strFormat(out, _S"${0int(4)}-${0uint(2)}-${0uint(2)}T${0uint(2)}:${0uint(2)}:${0uint(2)}Z",
-                      stvar(int32, tp.year),
-                      stvar(uint8, tp.month),
-                      stvar(uint8, tp.day),
-                      stvar(uint8, tp.hour),
-                      stvar(uint8, tp.minute),
-                      stvar(uint8, tp.second));
-        }
-        break;
-    case LOG_DateISOCompact:
-        // simplifed ISO-like format with no time zone
-        strFormat(out, _S"${0int(4)}-${0uint(2)}-${0uint(2)} ${0uint(2)}:${0uint(2)}:${0uint(2)}",
-                  stvar(int32, tp.year),
-                  stvar(uint8, tp.month),
-                  stvar(uint8, tp.day),
-                  stvar(uint8, tp.hour),
-                  stvar(uint8, tp.minute),
-                  stvar(uint8, tp.second));
-        break;
-    case LOG_DateNCSA:
-        // NCSA common log date format
-        strFormat(out, _S"${0uint(2)}/${string(3)}/${0int(4)}:${0uint(2)}:${0uint(2)}:${0uint(2)} ${+int(min:2)}${0int(2)}",
-                  stvar(uint8, tp.day),
-                  stvar(strref, timeMonthAbbrev[tp.month]),
-                  stvar(int32, tp.year),
-                  stvar(uint8, tp.hour),
-                  stvar(uint8, tp.minute),
-                  stvar(uint8, tp.second),
-                  stvar(int32, toffset / 60),
-                  stvar(int32, (toffset >= 0 ? toffset : -toffset) % 60));
-        break;
-    case LOG_DateSyslog:
-        // BSD-style syslog format (without year)
-        strFormat(out, _S"${string(3)} ${uint(2)} ${0uint(2)}:${0uint(2)}:${0uint(2)}",
-                  stvar(strref, timeMonthAbbrev[tp.month]),
-                  stvar(uint8, tp.day),
-                  stvar(uint8, tp.hour),
-                  stvar(uint8, tp.minute),
-                  stvar(uint8, tp.second));
-        break;
-    case LOG_DateISOCompactMsec:
-        // simplifed ISO-like format with no time zone and milliseconds
-        strFormat(out, _S"${0int(4)}-${0uint(2)}-${0uint(2)} ${0uint(2)}:${0uint(2)}:${0uint(2)}.${0uint(3)}",
-                  stvar(int32, tp.year),
-                  stvar(uint8, tp.month),
-                  stvar(uint8, tp.day),
-                  stvar(uint8, tp.hour),
-                  stvar(uint8, tp.minute),
-                  stvar(uint8, tp.second),
-                  stvar(uint32, tp.usec / 1000));
-        break;
-    }
-
-}
-
 // this function is always called from the log thread and does not need to worry about concurrency
 _Use_decl_annotations_
-void logfileMsgFunc(int level, LogCategory* cat, int64 timestamp, strref msg, uint32 batchid,
-                    void* userdata)
+void logfileMsgFunc(const LogRecord* rec, void* userdata)
 {
-    LogFileData *lfd = (LogFileData*)userdata;
+    LogFileData* lfd = (LogFileData*)userdata;
     if (!lfd)
         return;
 
+    // the serializer decides what a record looks like; this transport only decides where it goes
+    // and how records are separated
     string logline = 0;
-    string logdate = 0, loglevel = 0, logcat = 0, logspaces = 0;
+    logSerialize(&logline, lfd->ser, rec);
+    strAppend(&logline, loglineend);
 
-    int nspaces = lfd->config.spacing ? lfd->config.spacing : 2;
-    uint8 *sbuf = strBuffer(&logspaces, nspaces + (lfd->config.flags & LOG_AddColon ? 1 : 0));
-    memset(sbuf, ' ', nspaces);
-    if (lfd->config.flags & LOG_AddColon)
-        sbuf[0] = ':';
-
-    formatDate(lfd, &logdate, timestamp);
-
-    // add level prefix
-    if (!(lfd->config.flags & LOG_OmitLevel)) {
-        strref *lvarr = (lfd->config.flags & LOG_ShortLevel) ? LogLevelAbbrev : LogLevelNames;
-        int lvmaxlen = (lfd->config.flags & LOG_ShortLevel) ? 1 : 7;
-        if (lfd->config.flags & LOG_BracketLevel) {
-            if (lfd->config.flags & LOG_JustifyLevel) {
-                // justified with brackets... yuck
-                int llen = strLen(lvarr[level]);
-                uint8 *temp = strBuffer(&loglevel, lvmaxlen + 3);
-                memset(temp, ' ', (size_t)lvmaxlen + 3);
-                temp[1] = '[';
-                temp[llen + 2] = ']';
-                memcpy(temp + 2, strC(lvarr[level]), llen);
-            } else {
-                strFormat(&loglevel, _S" [${string}]", stvar(strref, lvarr[level]));
-            }
-        } else if (lfd->config.flags & LOG_JustifyLevel) {
-            if (lfd->config.flags & LOG_ShortLevel) {
-                strConcat(&loglevel, _S" ", lvarr[level]);
-            } else {
-                strFormat(&loglevel, _S" ${string(7)}", stvar(strref, lvarr[level]));
-            }
-        } else {
-            strConcat(&loglevel, _S" ", lvarr[level]);
-        }
-    }
-
-    if (lfd->config.flags & LOG_IncludeCategory && cat && !strEmpty(cat->name)) {
-        if (lfd->config.flags & LOG_BracketCategory) {
-            strFormat(&logcat, _S" [${string}]", stvar(strref, cat->name));
-        } else {
-            strConcat(&logcat, _S" ", cat->name);
-        }
-    }
-
-    if (lfd->config.flags & LOG_CategoryFirst)
-        strNConcat(&logline, logdate, logcat, loglevel, logspaces, msg, loglineend);
-    else
-        strNConcat(&logline, logdate, loglevel, logcat, logspaces, msg, loglineend);
-    strDestroy(&logdate);
-    strDestroy(&loglevel);
-    strDestroy(&logcat);
-    strDestroy(&logspaces);
-
-    vfsWrite(lfd->curfile, (void*)strC(logline), strLen(logline), NULL);
+    fileWrite(lfd->curfile, (void*)strC(logline), strLen(logline), NULL);
     lfd->cursize += strLen(logline);
     strDestroy(&logline);
 }
@@ -431,25 +317,26 @@ void logfileCloseFunc(void* userdata)
 }
 
 _Use_decl_annotations_
-LogDest* logfileRegister(int maxlevel, LogCategory* catfilter, LogFileData* logfile)
+LogDest* logfileRegister(int maxlevel, strref chanfilter, VFS* vfs, strref filename,
+                         const LogFileConfig* config, LogSerializer* ser)
 {
-    return logRegisterDest(maxlevel,
-                           catfilter,
-                           logfileMsgFunc,
-                           logfileBatchFunc,
-                           logfileCloseFunc,
-                           logfile);
-}
+    // logfileCreate consumes the serializer even when it fails, so there is nothing to clean up
+    // here on this path
+    LogFileData* lfd = logfileCreate(vfs, filename, config, ser);
+    if (!lfd)
+        return NULL;
 
-_Use_decl_annotations_
-LogDest* logfileRegisterWithDefer(int maxlevel, LogCategory* catfilter, LogFileData* logfile,
-                                  LogDest* deferdest)
-{
-    return logRegisterDestWithDefer(maxlevel,
-                                    catfilter,
-                                    logfileMsgFunc,
-                                    logfileBatchFunc,
-                                    logfileCloseFunc,
-                                    logfile,
-                                    deferdest);
+    LogDest* ret = logRegisterDest(maxlevel,
+                                   chanfilter,
+                                   logfileMsgFunc,
+                                   logfileBatchFunc,
+                                   logfileCloseFunc,
+                                   lfd);
+
+    // the destination owns the file once it is registered; if registration failed, nothing ever
+    // will, so close it here rather than leaving the handle open
+    if (!ret)
+        logfileCloseFunc(lfd);
+
+    return ret;
 }

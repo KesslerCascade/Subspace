@@ -9,9 +9,12 @@
 #include "taskqueue/queue/tqueue.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include <cx/log/logctx.h>
 #include "cx/taskqueue/taskqueue_private.h"
 
-_objfactory_guaranteed TaskQueue* TaskQueue_create(_In_opt_ strref name, uint32 flags, int64 gcinterval, _In_ TQRunner* runner, _In_ TQManager* manager, _In_opt_ TQMonitor* monitor)
+_objfactory_guaranteed TaskQueue*
+TaskQueue_create(_In_opt_ strref name, uint32 flags, int64 gcinterval, _In_ TQRunner* runner,
+                 _In_ TQManager* manager, _In_opt_ TQMonitor* monitor)
 {
     TaskQueue* self;
     self = objInstCreate(TaskQueue);
@@ -60,6 +63,12 @@ bool TaskQueue_add(_In_ TaskQueue* self, _In_ BasicTask* btask)
     if (!btask_setState(btask, TASK_Waiting))
         return false;
 
+    // The task inherits the submitting thread's log context, so records it writes on a worker
+    // thread still carry the request that caused them. Re-adding replaces it: a reset task
+    // submitted again belongs to whoever submitted it this time.
+    logCtxRelease((LogCtx**)&btask->logctx);
+    btask->logctx = logCtxAcquire(logCtxCurrent());
+
     // add a reference count which becomes owned by the queue
     objAcquire(btask);
 
@@ -72,9 +81,9 @@ bool TaskQueue_add(_In_ TaskQueue* self, _In_ BasicTask* btask)
         objRelease(&btask);
         return false;
     }
-    
+
     // Signal the runner to pick it up
-    eventSignal(&self->workev);
+    taskqueue_signalWork(self, 1);
     // let dedicated managers know they may need to check for thread pool expansion.
     // In-worker managers will be ticked anyway, so don't signal workev twice.
     tqmanagerNotify(self->manager, !self->manager->needsWorkerTick);
@@ -181,6 +190,8 @@ bool TaskQueue__runTask(_In_ TaskQueue* self, _Inout_ BasicTask** pbtask, _In_ T
 
     TaskControl tcon = { 0 };
     uint32 tresult;
+    // run the task under the context it was submitted with, and put the worker's own back after
+    LogCtx* prevctx = logCtxSwap((LogCtx*)(*pbtask)->logctx);
     if (!btaskCancelled(*pbtask)) {
         tresult = btaskRun(*pbtask, self, worker, &tcon);
     } else {
@@ -189,6 +200,7 @@ bool TaskQueue__runTask(_In_ TaskQueue* self, _Inout_ BasicTask** pbtask, _In_ T
         btaskRunCancelled(*pbtask, self, worker);
         tresult = TASK_Result_Failure;
     }
+    logCtxRestore(prevctx);
 
     switch (tresult) {
     case TASK_Result_Success:
@@ -200,9 +212,10 @@ bool TaskQueue__runTask(_In_ TaskQueue* self, _Inout_ BasicTask** pbtask, _In_ T
         btask_setState(*pbtask, TASK_Failed);
     }
 
-    // See if this is a full-fledged Task we need to do completion callbacks on
+    // See if this is a full-fledged Task we need to do completion callbacks on. The chain is
+    // consumed even when empty, so that a taskWait after this returns at once.
     Task* task = objDynCast(Task, *pbtask);
-    if (task && task->oncomplete)
+    if (task)
         cchainCallOnce(&task->oncomplete, stvar(object, task));
 
     if (tcon.notifyev) {
@@ -215,6 +228,13 @@ bool TaskQueue__runTask(_In_ TaskQueue* self, _Inout_ BasicTask** pbtask, _In_ T
     tqmanagerNotify(self->manager, !self->manager->needsWorkerTick);
 
     return true;
+}
+
+void TaskQueue__signalWork(_In_ TaskQueue* self, int32 count)
+{
+    eventSignalMany(&self->workev, count);
+    if (self->wake)
+        self->wake(self, self->wakeCtx);
 }
 
 void TaskQueue__clear(_In_ TaskQueue* self)
@@ -251,13 +271,13 @@ bool TaskQueue__queueMaint(_In_ TaskQueue* self)
 
     if (now - self->_lastgc > self->gcinterval) {
         self->_lastgc = now;
-        switch(self->_gccycle) {
-            case 0:
-                prqCollect(&self->runq);
-                break;
-            case 1:
-                prqCollect(&self->doneq);
-                break;
+        switch (self->_gccycle) {
+        case 0:
+            prqCollect(&self->runq);
+            break;
+        case 1:
+            prqCollect(&self->doneq);
+            break;
         }
 
         self->_gccycle = (self->_gccycle + 1) % 2;

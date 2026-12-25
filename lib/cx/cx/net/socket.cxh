@@ -1,0 +1,590 @@
+#include <cx/net/queue.cxh>
+#include <cx/net/filter.cxh>
+#include <cx/net/net_shared.h>
+#include <cx/buffer/bufchain.h>
+#include <cx/buffer/bufring.h>
+#include <cx/thread.h>
+
+class NetFlow;
+
+/// @addtogroup net_socket
+/// @{
+/// Class that encapsulates a network socket.
+
+/// Callback for receiving messages from a socket.
+///
+/// The callback receives ownership of the buffer in the NetMessage. To keep the buffer,
+/// set msg->buf to NULL before returning; otherwise it will be automatically destroyed.
+///
+/// @param sock Socket the message was received from
+/// @param msg Message containing data buffer and source address (for datagrams)
+/// @param ctx User-defined context pointer
+/// @return true to continue receiving more messages, false to stop
+typedef bool (*socketRecvCB)(NetSocket* sock, NetMessage* msg, void* ctx);
+
+/// Network Socket
+/// This is a base class; the actual socket implemention will be a derived class provided
+/// by the OS abstraction layer.
+abstract class NetSocket
+{
+    weak[NetQueue] queue;   ///< NetQueue this socket is registered to (may be NULL)
+    NetSocketType type;     ///< Connection or connectionless, immutable
+
+    // An unreachable report (NetErrorCode) a datagram send absorbed while holding sendLock, for
+    // whoever drops the lock to deliver. See dgramSendTo() in dataplane.c.
+    atomic[uint32] sendUnreach;
+
+    /// @brief Platform-neutral OS handle, set by the platform factory
+    ///
+    /// Lets shared code in cx/net/ read a socket's handle to add it to a select set or issue a
+    /// recv without knowing the derived platform type. NET_INVALID_HANDLE until the factory
+    /// assigns it.
+    // Stays open until the socket is destroyed, not just closed, except on a listener: anything that
+    // can use the handle holds a reference, so the number cannot be handed to another socket while
+    // it still might. See the platform socket's close().
+    NetSockHandle handle;
+
+    atomic[uint32] state;   ///< See NetSocketState enum
+    atomic[bool] canSend;   ///< Send buffer empty; can send immediately
+
+    /// @brief The OS is reporting per-datagram IP information; see setRecvInfo()
+    ///
+    /// Datagram sockets only. While set, the ingest path asks the OS for the local address and ECN
+    /// mark of every datagram and delivers them on NetMessage::info.
+    bool recvInfo;
+
+    // Whether setDontFragment() turned the bit on, so a replacement handle gets it too.
+    bool dontFragment;
+
+    // Address family (NetAddrType) of the current OS handle, set by the platform socket.
+    uint8 family;
+
+    // An accepted socket the application has not been handed yet. While it is set, no worker
+    // delivers anything of this socket's to the application: NET_Accepted travels on the
+    // *listener's* flow, so nothing orders it against events on the accepted socket's own flows,
+    // and a QUIC connection has streams opening on flows of their own the moment its handshake
+    // finishes. Without this, the NET_FlowOpen for a peer's first stream can be delivered before
+    // the application has seen the connection, and it goes to the handlers the socket inherited
+    // from the listener rather than the ones the application installs when it does. Cleared once
+    // NET_Accepted has been delivered, which is also when those flows are put back on the
+    // runqueue.
+    //
+    // A QUIC connection's control flow still runs while this is set, because it is what answers
+    // the handshake that raises the accept -- but only as far as its first application-facing
+    // message, which waits like everything else. See drainFlow().
+    atomic[uint32] awaitingAccept;
+
+    /// @brief Local end, filled in by bind()
+    ///
+    /// Read back from the socket rather than copied from what was asked for, so a socket bound to
+    /// port 0 reports the port the OS actually chose.
+    NetAddr local;
+    NetAddr remote;         ///< Remote address (for connected sockets only)
+
+    // There is deliberately no per-socket `user` array. flow->user needs no locking because the
+    // flow is the ordering domain -- only one worker is ever inside it at a time. A socket has
+    // no such guarantee: a single datagram socket can have thousands of flows running on every
+    // worker at once, so an array here would need its own synchronization. Per-socket state
+    // should go in the ctx captured at handler registration instead.
+
+    uint32 mru;             ///< Maximum size of received datagrams
+
+    /// @brief Type-specific send/receive buffers; which arm is live depends on `type`
+    ///
+    /// A stream socket has a receive ring and a send chain; a datagram socket has neither and
+    /// just a send queue (its packets are pooled buffers on flow inboxes instead). See
+    /// NetSocketBufs -- constructed and torn down by hand in NetSocket_init() / _destroy(),
+    /// since generated code cannot see into a union.
+    [noinit] NetSocketBufs bufs;
+
+    Mutex recvLock;         ///< Exclusive access to the socket's receive buffer
+    Mutex sendLock;         ///< Exclusive access to send data on this socket
+
+    /// @brief Send fails over this many bytes queued
+    ///
+    /// On a QUIC socket this is per stream rather than per socket: how much one stream will hold
+    /// for the application before netflowSend() starts refusing.
+    size_t sendHigh;
+
+    /// @brief NET_SendReady fires when the queue drains below this
+    ///
+    /// On a QUIC socket this reads the other way round, since a stream's backlog is bounded by
+    /// what the peer allows rather than by the queue: NET_SendReady fires once the stream has this
+    /// many bytes of room. A refused send always sets the bar at least as high as what it asked
+    /// for, so this only matters when it asked for less.
+    size_t sendLow;
+
+    /// @brief Bytes waiting in the datagram send queue, guarded by sendLock
+    ///
+    /// Unused for stream sockets, which track their backlog on the send chain itself.
+    size_t sendQueued;
+
+    /// @brief A send returned false at the high watermark and is waiting for NET_SendReady
+    ///
+    /// Set when netsocketSend() refuses because the backlog is over sendHigh, cleared once the
+    /// queue drains back below sendLow and the event fires. Guarded by sendLock.
+    bool sendBlocked;
+
+    /// @brief A completion backend has an overlapped send in flight for this socket
+    ///
+    /// Set by the IOCP backend while a WSASend/WSASendTo it posted is outstanding, cleared when
+    /// that completion arrives. While set, the normal synchronous flush is suppressed so it can't
+    /// touch bytes the in-flight send already owns -- doing so could send the same bytes twice
+    /// and corrupt the connection. Always false on readiness backends. Guarded by sendLock.
+    bool sendPending;
+
+    /// @brief Refuse to bind an address another socket already holds; set before bind()
+    ///
+    /// By default bind() lets the OS reuse an address where it can: two datagram sockets may share
+    /// a port, and on Windows a second listener may take a port in use. Set this when a failed
+    /// bind is how the program finds a free port, or no other program may take the address over.
+    bool exclusiveAddr;
+
+    // A completion backend's posted stream receive is (4 KB << recvScale) less 64 bytes. It grows
+    // while receives come back full and drops to the smallest on the first that does not, so a
+    // quiet connection holds only a small buffer. Unused on readiness backends.
+    uint8 recvScale;
+
+    // Datagram receives a completion backend has posted that have not completed yet. The IOCP
+    // backend tops this back up to its target on every completion, so a post that failed is made
+    // good by the next one instead of leaving the socket one receive short for good. Unused on
+    // readiness backends.
+    atomic[uint32] recvPosted;
+
+
+    /// @brief Per-socket handler overrides, optional
+    ///
+    /// Resolved per field between the flow's set and the queue-wide set; see @ref net_handlers.
+    NetHandlers *handlers;
+    void *handlerCtx;       ///< Context passed to per-socket handlers, set by setHandlers()
+
+    /// @brief Context passed to per-socket handlers, set by setHandlersObj() -- NULL when
+    /// handlerCtx is in use instead
+    weak[ObjInst] handlerWeak;
+
+    /// @brief Guards handlers/handlerCtx/handlerWeak against a concurrent setHandlers()/setHandlersObj()
+    RWLock handlerLock;
+
+    /// @brief Flows keyed by peer address (datagram) or stream id (QUIC). Not used by stream
+    /// sockets.
+    ///
+    /// Holds strong references -- the socket owns its flows, and the flow's back-pointer to the
+    /// socket is weak to avoid a reference cycle. Which key a socket's table uses is fixed by
+    /// `type`, so NetFlow::key is only meaningful on a QUIC socket's flows. NULL on a datagram
+    /// socket until its first flow is created.
+    [noinit] hashtable flows;
+
+    RWLock flowLock;        ///< Protects the datagram flow table
+
+    /// @brief Stream: the single flow for this connection. QUIC: the connection control flow.
+    /// Not used by datagram sockets.
+    ///
+    /// Created automatically during socket init, so stream consumers never construct a flow
+    /// themselves. A QUIC socket has this *and* a flow table: connection-level work -- packet
+    /// decryption, ACK generation, loss recovery, the handshake -- is ordered on this one flow,
+    /// while each of its streams gets a flow of its own that can run on another worker.
+    object[NetFlow] flow;
+
+    // Hook that takes arriving datagrams instead of the flow table, or NULL for the normal path.
+    // Installed by cxquic on the UDP endpoint socket behind a QUIC connection or listener; nothing
+    // else installs one. See NetDatagramRouteFn and _setRoute().
+    //
+    // Written only under flowLock, which the ingest path holds just long enough to copy the hook
+    // and turn the weak context into a reference. `route` alone is also read without it, as a hint
+    // of whether to take the lock at all.
+    NetDatagramRouteFn route;
+    weak[ObjInst] routeCtx;
+    // Who installed the hook, compared and never dereferenced -- the weak reference above cannot
+    // answer that once its object is being destroyed, which is one of the times it is asked.
+    void *routeOwner;
+
+    /// @brief Filters attached to this socket, ordered application -> wire, or empty for none
+    ///
+    /// These are factories, not data-plane stages: each one creates a NetFlowFilter for every flow
+    /// the socket owns, and the transform itself happens on the flow. See @ref net_filter.
+    [noinit] sarray[object[NetFilter]] filters;
+
+    /// @brief Per-socket address-family preference override; NCP_Default inherits the queue's
+    /// setting when the socket is added (see NetQueue::connectPref)
+    NetConnectPref connectPref;
+
+    // OS buffer sizes setOSBuffers() asked for (0 = never set), reapplied to a replacement handle.
+    // Each shares an 8-byte slot with a 4-byte connect field.
+    uint32 osRecvBuf;
+
+    /// @brief List of fallback addresses to try to connect to if pending connect fails
+    ///
+    /// Filled in by the resolver, then reordered by family per connectPref. The connect state
+    /// machine tries each address in turn, falling through to the next entry whenever an attempt
+    /// fails or times out. Not allocated until the socket's first connect.
+    [noinit] sarray[NetAddr] connQueue;
+
+    int32 connectIdx;        ///< Index of the next connQueue address to try
+    uint32 osSendBuf;        // see osRecvBuf
+
+    /// @brief Timer arming the in-flight connect attempt's deadline, or 0 when none is armed
+    ///
+    /// Three things can complete one connect attempt -- the backend, netsocketClose(), and the
+    /// attempt timing out -- and cancelling this timer is what arbitrates between them. A cancel
+    /// succeeds only if the timer had not already been popped for delivery, so exactly one of the
+    /// three wins and the losers see either a zeroed field or a failed cancel. Set when an attempt
+    /// begins, cleared when it resolves.
+    NetTimerId connectTimer;
+
+    /// @brief Attempt generation, bumped once per connect attempt
+    ///
+    /// Lets a completion whose attempt already timed out and was superseded recognize that and
+    /// just clean itself up instead of acting on a stale result.
+    atomic[uint32] connectGen;
+
+    /// @brief Serializes the connect-advance transition; see connectTimer
+    ///
+    /// Lock order is connectLock -> the queue's timerLock, never the reverse.
+    Mutex connectLock;
+
+    /// Read buffered stream data out of the socket receive buffer
+    ///
+    /// This does not actively try to receive; it only drains bytes already buffered in the
+    /// socket's receive ring by the queue's ingest thread (or by tick() in polled mode). With a
+    /// filter attached it drains decoded application bytes from the end of the flow's filter chain
+    /// instead -- the raw wire bytes in the receive ring were already consumed by the decode pass
+    /// that ran before NET_DataReceived was delivered.
+    ///
+    /// @note Stream sockets only. A datagram is delivered whole on the NET_DataReceived event as
+    /// `event->recv.msg` instead of being buffered here. Calling recv() on a datagram socket
+    /// returns 0.
+    ///
+    /// @param buf Buffer to store received data
+    /// @param bufsz Size of the buffer
+    /// @param src Unused; retained for signature compatibility. Datagram source addresses arrive
+    ///            on the event, not here.
+    /// @param flags Optional flags to control receive behavior
+    /// @return Amount of data actually received (0 on a datagram socket, or when the ring is empty)
+    size_t recv([out] uint8* buf, size_t bufsz, [out] [opt] NetAddr* src, flags_t flags);
+
+    /// Drain buffered stream data as a series of zero-copy messages
+    ///
+    /// Invokes the callback for each chunk of data available in the receive ring, repeatedly,
+    /// until it returns false or the ring is exhausted. More efficient than recv() when draining
+    /// a lot of data, since it hands out the ring's own segments instead of copying into a
+    /// caller-supplied buffer.
+    ///
+    /// @note Stream sockets only, for the same reason as recv(): datagrams arrive on the event
+    /// with their buffer attached, so there's nothing here to drain. Returns false on a datagram
+    /// socket.
+    ///
+    /// The callback receives ownership of the buffer in the NetMessage. It may keep the buffer by
+    /// setting msg->buf to NULL, otherwise the buffer is automatically destroyed after the
+    /// callback returns.
+    ///
+    /// @param cb Callback invoked for each message (return false to stop)
+    /// @param ctx User-defined context pointer passed to callback
+    /// @return true if at least one message was processed, false if the ring was empty or the
+    ///         socket is a datagram socket
+    bool recvMsgs(socketRecvCB cb, [in] [opt] void* ctx);
+
+    /// Send data on the socket
+    ///
+    /// Data the OS won't accept immediately is queued and flushed later when the socket becomes
+    /// writable. The same logic is shared by both socket types: a stream socket copies the data
+    /// into its outbound chain and sends it with scatter/gather; a datagram socket queues whole
+    /// messages, each with its own destination.
+    ///
+    /// @note Backpressure: once more than `sendHigh` bytes are already queued, the call returns
+    /// false and queues nothing; back off until NET_SendReady fires, which happens once the
+    /// backlog drains below `sendLow`. `NSO_Immediate` never queues -- it sends what the OS takes
+    /// right now and returns true only if the whole payload went out.
+    ///
+    /// For stream sockets, dest is ignored. For datagram sockets, dest must be a valid address --
+    /// unless the socket is connected (see connect()), in which case dest is NULL or the connected
+    /// peer, and any other address is refused.
+    ///
+    /// @note Filters: with a filter attached the payload is run through the destination flow's
+    /// filter chain on its way out, so what reaches the wire is whatever the chain produced -- which
+    /// may be nothing at all if a stage is still negotiating and chose to buffer the payload. A
+    /// datagram sent to a peer with no flow yet opens one (firing NET_FlowOpen) so the chain exists
+    /// to encode it; if the queue is at its flow cap the send is refused. Either way the call
+    /// returns true when the payload was accepted, not when bytes reached the wire. `NSO_Immediate`
+    /// is ignored on a filtered socket -- the filter owns the framing, and a payload jumping the
+    /// chain would land in the middle of whatever the chain is producing.
+    ///
+    /// @param data Pointer to data to send (copied; need not outlive the call)
+    /// @param len Length of data in bytes
+    /// @param dest Destination address (see above)
+    /// @param flags Optional flags to control send behavior
+    /// @return true if the data was sent or queued, false if it was refused (over the high watermark,
+    ///         not connected, or a fatal socket error)
+    [extern] bool send([in] const uint8* data, size_t len, [in] [opt] const NetAddr* dest,
+        flags_t flags);
+
+    /// Send a datagram, asking the IP layer for a specific local address and ECN mark
+    ///
+    /// Everything send() does, plus the two things a plain send cannot express: which of this
+    /// machine's addresses the datagram leaves from, and the ECN codepoint it carries. Both are
+    /// requests -- a platform that cannot honour one sends the datagram without it rather than
+    /// failing, so a caller that needs to know whether the mark survived has to ask the peer.
+    ///
+    /// Datagram sockets only, and unfiltered ones: a filter chain owns what reaches the wire, so
+    /// there is nothing here for one to attach per-datagram information to.
+    ///
+    /// @param data Pointer to data to send (copied; need not outlive the call)
+    /// @param len Length of data in bytes
+    /// @param dest Destination address, or NULL on a connected socket
+    /// @param info Local address and ECN mark to ask for, or NULL for neither
+    /// @param flags Optional flags to control send behavior
+    /// @return true if the data was sent or queued, false if it was refused
+    [extern] unbound bool sendEx([in] const uint8* data, size_t len, [in] [opt] const NetAddr* dest,
+        [in] [opt] const NetPktInfo* info, flags_t flags);
+
+    /// Ask the OS to report the local address and ECN mark of each received datagram
+    ///
+    /// While enabled, every NetMessage delivered from this socket carries them on NetMessage::info.
+    /// Call it after bind(): the options are per address family, and a socket has no family until
+    /// it is bound.
+    ///
+    /// @param enable true to start reporting, false to stop
+    /// @return true if the platform can report them, false if it cannot -- in which case
+    ///         NetMessage::info stays empty and a caller that needed ECN should not mark its sends
+    unbound bool setRecvInfo(bool enable);
+
+    /// Set the don't-fragment bit on datagrams leaving this socket
+    ///
+    /// A datagram larger than the path allows is then dropped instead of being fragmented, which
+    /// is what turns an oversized send into a measurement rather than a slow success. Call it after
+    /// bind(), for the same reason as setRecvInfo().
+    ///
+    /// @param enable true to set the bit, false to leave fragmentation to the OS
+    /// @return true if the platform could set it
+    unbound bool setDontFragment(bool enable);
+
+    /// Set the operating system's receive and send buffer sizes for this socket
+    ///
+    /// These are the kernel's buffers between the network and the queue. A larger receive buffer
+    /// lets a busy datagram socket ride out a burst without dropping, and a larger send buffer lets
+    /// more go out before data has to wait in the socket's own send queue. Pass 0 for either to
+    /// leave it as it is. For a stream socket, set them before connect() or listen() -- the receive
+    /// size decides the TCP window the connection opens with -- and accepted connections take the
+    /// listener's.
+    ///
+    /// The OS treats the sizes as requests: Linux doubles them for its own bookkeeping and caps them
+    /// at `net.core.rmem_max` / `net.core.wmem_max`, and other systems have caps of their own. Read
+    /// back what was applied with getOSBuffers().
+    ///
+    /// The sizes stay with the socket when it moves to a new OS handle, as connect() and binding to
+    /// the other address family do. NetQueueConfig::osRecvBuf and osSendBuf set them for every
+    /// socket on a queue.
+    ///
+    /// @param recvBytes Receive buffer size in bytes, or 0 to leave it unchanged
+    /// @param sendBytes Send buffer size in bytes, or 0 to leave it unchanged
+    /// @return true if the OS accepted the sizes, false if it refused or the socket has no OS handle
+    ///
+    /// Example:
+    /// @code
+    ///   netsocketSetOSBuffers(sock, 4 * 1024 * 1024, 0);
+    /// @endcode
+    unbound bool setOSBuffers(size_t recvBytes, size_t sendBytes);
+
+    /// Read the receive and send buffer sizes the operating system is using for this socket
+    ///
+    /// @param recvBytes Receives the receive buffer size in bytes
+    /// @param sendBytes Receives the send buffer size in bytes
+    /// @return true if the OS reported both, false if it could not or the socket has no OS handle
+    unbound bool getOSBuffers([out] size_t* recvBytes, [out] size_t* sendBytes);
+
+    /// Open an outbound connection to a host and port
+    ///
+    /// This call is asynchronous: it returns immediately after starting the process, and the
+    /// result arrives later as a NET_Connection event. The host is resolved on a dedicated resolver
+    /// thread, never on a net I/O thread, and the socket passes through NS_Resolving on the way.
+    ///
+    /// **Stream sockets** pass through NS_Connecting too. Each resolved address is tried in turn
+    /// with a fresh OS handle of the right family, falling through on failure or timeout, until one
+    /// connects or the list is exhausted. NET_Connection arrives on the socket's flow.
+    ///
+    /// **Datagram sockets** take the first resolved address the OS accepts. From then on the socket
+    /// exchanges datagrams with that one peer only: send() and sendEx() may pass NULL for the
+    /// destination, datagrams from anywhere else are discarded by the OS, and NET_PeerUnreachable
+    /// reports a dead peer on every platform. The peer's flow is opened (NET_FlowOpen) and
+    /// NET_Connection is delivered on it. A connect that fails is delivered to the socket-level
+    /// handlers, with no flow. An unbound socket takes a handle of the peer's address family; a
+    /// bound one can only connect to its own family.
+    ///
+    /// The socket must already be registered with a queue (that is where the resolver, backend,
+    /// and flow live). A literal address is accepted directly without a DNS lookup.
+    ///
+    /// @param host Hostname or literal address to connect to (NULL/empty means loopback)
+    /// @param port Port number, host byte order
+    /// @return true if the connect was started, false if it could not be (no queue, or already
+    ///         connecting/connected)
+    [extern] bool connect([in] strref host, uint16 port);
+
+    [abstract] bool bind(const NetAddr* addr);
+
+    // backlog 0 means use a platform-specific default
+    [abstract] bool listen(int backlog);
+
+    /// Close socket
+    ///
+    /// Will also remove from a NetQueue if it is registered to one. The socket cannot
+    /// be reused once closed.
+    ///
+    /// A connection is shut down at once, but its OS handle -- and the local address it is bound
+    /// to -- is only released when the last reference to the socket is. A listening socket is the
+    /// exception and releases its handle immediately, so its address can be listened on again.
+    ///
+    /// @return true if the socket was successfully disconnected, false otherwise.
+    bool close();
+
+    /// Register per-socket handler overrides
+    ///
+    /// Fields left NULL fall through to the queue-wide set. The handler struct is not copied --
+    /// it must outlive the socket, which is why it is usually `static const`.
+    ///
+    /// @param handlers Handler set, or NULL to clear
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    unbound void setHandlers([in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Register per-socket handler overrides, with an object as the context
+    ///
+    /// Same as setHandlers(), except ctx is held weakly rather than borrowed.
+    ///
+    /// @param handlers Handler set, or NULL to clear
+    /// @param ctx Object passed to these handlers on NetEvent.ctx, held weakly; NULL to clear
+    unbound void setHandlersObj([in] [opt] const NetHandlers *handlers, [in] [opt] ObjInst *ctx);
+
+    /// Attach a filter to the socket, applying it to every flow
+    ///
+    /// The filter is appended to the socket's list, so the first one attached is the stage closest
+    /// to the application and the last is the one nearest the wire. A per-flow NetFlowFilter is
+    /// created immediately for every flow the socket already has -- the single flow of a stream
+    /// socket, or every peer flow of a datagram socket -- and for every flow it opens afterwards.
+    ///
+    /// The socket acquires its own reference, so the caller keeps theirs and should release it when
+    /// done; the same filter may be attached to any number of sockets, which is how one filter
+    /// holding a certificate and key serves every accepted connection on a server.
+    ///
+    /// A filter attached to a **listening** socket is inherited by every connection it accepts, and
+    /// is installed on the accepted socket before that socket becomes reachable -- so no byte can
+    /// arrive on a new connection ahead of its chain. That is the way to secure a server: attach
+    /// once to the listener, not per connection from the NET_Accepted handler, which races the
+    /// worker already servicing the new socket.
+    ///
+    /// Install filters before data starts moving -- right after creating the socket, and before
+    /// connect or listen.
+    ///
+    /// @param filter Filter to attach
+    /// @return true if the filter was attached, false if it declined this socket type (see
+    ///         netfilterCanFilter) or the socket is closed
+    unbound bool addFilter([in] NetFilter *filter);
+
+    /// Detach and release every filter on the socket
+    ///
+    /// Drops the socket's filter list and tears down the corresponding chain on every flow it owns,
+    /// discarding anything those stages still had buffered. After this the socket's send/recv paths
+    /// are back on the unfiltered fast path.
+    unbound void removeFilters();
+
+    // -----------------------------------------------------------------------------------------
+    // PRIVATE IMPLEMENTATION DETAILS
+    //
+    // Everything below this point is internal plumbing between the net module's own translation
+    // units and the platform backends. It is not a stable API and carries no compatibility
+    // promise -- signatures and semantics change whenever the implementation needs them to.
+    // -----------------------------------------------------------------------------------------
+
+    // Send path (dataplane.c)
+    //
+    // The send logic is backend-independent and lives on the base socket; only the syscall differs
+    // and it is hidden behind netSockSendv/netSockSendTo. A readiness backend watches sockets that
+    // have queued data for write-readiness and flushes them from its ingest loop.
+
+    // True when the socket has outbound data queued and should be watched for write-readiness. A
+    // hint read without the send lock -- a stale value costs at most one empty flush or one poll
+    // cycle.
+    [extern] unbound bool _wantWrite();
+
+    // Flush as much queued outbound data as the OS will currently accept, updating canSend and
+    // firing NET_SendReady on the flow when the backlog drains back below the low watermark.
+    // Called by the backend on write-readiness; `q` may be NULL if the socket has no queue
+    // (nothing to deliver on).
+    [extern] unbound void _flushSend([in] [opt] NetQueue *q);
+
+    // Report a fatal error from the async send path: the call that queued the bytes already
+    // returned success, so an event is the only way the application can hear about the loss.
+    // Delivers NET_Error through the affected flow like everything else -- on a worker, ordered. A
+    // stream's byte stream is broken by bytes vanishing from the middle of it, so its flow is
+    // closed behind the event: NET_Error lands first carrying the code, and NET_FlowClosed
+    // (NCR_Error) follows. A datagram error cost only the one datagram, so the peer's flow (`peer`
+    // is the failed datagram's destination; ignored for streams) hears NET_Error and stays open --
+    // and since sending alone never creates a flow, an error for a peer that has no flow has
+    // nobody to tell and is dropped. Do not call with sendLock held.
+    [extern] unbound void _sendError([in] [opt] NetQueue *q, NetErrorCode err, [in] NetAddr *peer);
+
+    // Connect (connect.c)
+
+    // Report the outcome of the in-flight connect attempt and advance the state machine: on
+    // success the socket goes NS_Connected and its NET_Connection event is queued; on failure the
+    // next resolved address is tried, or a failing NET_Connection is delivered when the list is
+    // exhausted. Claims the per-attempt transition by cancelling connectTimer, so the backend
+    // completion and the attempt's own timeout cannot both advance it. Safe to call from either;
+    // the loser is a no-op.
+    [extern] unbound void _connectResult(NetErrorCode err);
+
+    // Shared readiness-backend connectBegin body: reset the handle to the address's family, issue
+    // a non-blocking connect(), and drive the immediate outcome through netsocket_connectResult().
+    // A pending connect is left for the select loop to complete on writability/except. Returns
+    // true once the attempt has been initiated (the state machine has been advanced or is now
+    // pending).
+    [extern] unbound bool _readinessConnect([inout] NetQueue *q, [in] const NetAddr *addr);
+
+    // Shared dgramConnect body: give an unbound datagram socket a fresh handle of the address's
+    // family, then connect() it to that one peer. A datagram connect completes at once, so the
+    // result is returned rather than driven through the connect state machine.
+    [extern] unbound NetErrorCode _dgramConnectHandle([in] const NetAddr *addr);
+
+    // Abort an in-flight connect when the socket is being closed. Claims the current attempt the
+    // same way the backend completion and the timeout do; if won, drops the connect's resources
+    // without starting a new attempt or delivering an event. A no-op if there is no armed attempt
+    // -- either nothing is connecting, or the completion/timeout already finished it, or the
+    // connect is still resolving (that window is handled in the resolver callback, which checks
+    // NS_Closed).
+    [extern] unbound void _connectCancel();
+
+    // Accept and listen (socket.c)
+
+    // Deliver a freshly accepted connection. `newSock` arrives owning one reference (the platform
+    // factory's), which this call takes: with NQ_AutoAccept the socket is first added to the
+    // listener's queue (which acquires its own reference), then an NMSG_Accept carrying the socket
+    // is queued on the listener's flow so NET_Accepted runs on a worker, ordered. If the listener
+    // has no queue or flow to deliver on, the socket is dropped (released, closing its handle).
+    // Called by both backends once they have pulled a connection off the backlog and wrapped it in
+    // a platform NetSocket. `peer` is the remote address, or NULL if it could not be determined.
+    unbound void _accepted([inout] NetSocket *newSock, [in] [opt] const NetAddr *peer);
+
+    // Kick the backend into servicing a socket that has just started listening. Resolves the
+    // socket's queue and calls its acceptArm hook (select wakes its loop to read-watch the
+    // listener; IOCP posts the initial AcceptEx batch). A no-op if the socket is not yet on a
+    // queue -- the backend's addSocket picks up an already-listening socket instead. Called by the
+    // platform listen() once the socket is in NS_Listening.
+    unbound void _listenArm();
+
+    // Install a datagram route hook, replacing whatever was installed before. `ctx` is held weakly
+    // and passed to the hook as a reference for the length of each call, so a datagram that
+    // arrives after it is gone is dropped instead of routed to freed memory.
+    unbound void _setRoute([in] NetDatagramRouteFn fn, [in] ObjInst *ctx);
+
+    // Remove the route hook, but only if `owner` is what installed it. Returns true if it did.
+    // Safe to call from `owner`'s destroy, when it can no longer be referenced.
+    unbound bool _clearRoute([in] ObjInst *owner);
+
+    // Flow table (flow.c)
+
+    // Remove a flow from this socket's table, releasing the socket's reference. Called once the
+    // terminal event has been delivered.
+    [extern] unbound void _dropFlow([inout] NetFlow *flow);
+
+    // Close every flow on this socket with the given reason.
+    [extern] unbound void _closeFlows(NetCloseReason reason);
+}
+
+/// @}

@@ -3,7 +3,7 @@
 static bool _strSubStr(_Inout_ strhandle o, _Inout_ strhandle ps, int32 b, int32 e, bool consume)
 {
     uint32 off, len, slen;
-    string s = STR_SAFE_DEREF(ps);
+    string s   = STR_SAFE_DEREF(ps);
     string ret = 0;
 
     if (!o || !s) {
@@ -12,19 +12,10 @@ static bool _strSubStr(_Inout_ strhandle o, _Inout_ strhandle ps, int32 b, int32
     }
     slen = _strFastLen(s);
 
-    // allow negative starting index to mean from the end of the string
-    if (b < 0)
-        off = max(0, slen + b);
-    else
-        off = min((uint32)b, slen);
-
-    // similarly, negative e indexes from the end of the string as well
-    if (e < 0)
-        len = (slen + e > off) ? (slen + e) - off : 0;
-    else if (e == strEnd)    // e == strEnd means the end of the string
-        len = slen - off;
-    else
-        len = ((uint32)e > off) ? min((uint32)e, slen) - off : 0;
+    // negative indices count back from the end and strEnd is the end of the string
+    off        = _strResolveOff(slen, b);
+    uint32 end = _strResolveOff(slen, e);
+    len        = (end > off) ? end - off : 0;
 
     if (len >= ROPE_SUBSTR_THRESH) {
         // this is a big substring, return a rope reference instead
@@ -35,14 +26,17 @@ static bool _strSubStr(_Inout_ strhandle o, _Inout_ strhandle ps, int32 b, int32
             _strFlatten(o, len);
             _strSetLen(*o, len);
             _strBuffer(*o)[len] = 0;
-            // TODO: Make sure we didn't slice in the middle of a UTF-8 sequence?
+            // b and e are byte offsets, so this can slice a UTF-8 sequence in half.
+            // That is deliberate -- snapping to sequence boundaries here would silently
+            // change what byte-indexed callers get back. Use strSubStrU8 to cut by
+            // code point instead.
             return true;
         } else if (*o != *ps) {
-            ret = *o;                   // steal reference
-            *o = NULL;
-            _strReset(&ret, len);       // try to reuse buffer space
+            ret = *o;               // steal reference
+            *o  = NULL;
+            _strReset(&ret, len);   // try to reuse buffer space
         } else {
-            strReset(&ret, len);        // *o == *ps, destination needs to be separate
+            strReset(&ret, len);    // *o == *ps, destination needs to be separate
         }
 
         *_strHdrP(ret) &= ~STR_ENCODING_MASK;
@@ -51,7 +45,7 @@ static bool _strSubStr(_Inout_ strhandle o, _Inout_ strhandle ps, int32 b, int32
         _strBuffer(ret)[len] = 0;
         _strSetLen(ret, len);
 
-        // TODO: Make sure we didn't slice in the middle of a UTF-8 sequence?
+        // may have sliced a UTF-8 sequence in half; see the note above
     }
 
     if (consume && *o != *ps)
@@ -81,20 +75,47 @@ bool strSubStrI(strhandle io, int32 b, int32 e)
 }
 
 _Use_decl_annotations_
+bool strSubStrU8(strhandle o, strref s, int32 b, int32 e)
+{
+    if (!o)
+        return false;
+
+    if (!STR_CHECK_VALID(s))
+        return strSubStr(o, s, b, e);
+
+    uint32 count = strU8Len(s);
+    if (count == 0) {
+        // either empty or not valid UTF-8; byte and code point offsets agree on empty
+        if (_strFastLen((strref_v)s) != 0)
+            return false;
+        return strSubStr(o, s, 0, 0);
+    }
+
+    // resolve code point indices the same way _strSubStr resolves byte offsets
+    int32 bi = (int32)_strResolveOff(count, b);
+    int32 ei = (int32)_strResolveOff(count, e);
+    if (ei < bi)
+        ei = bi;
+
+    int32 bo = strU8Offset(s, bi);
+    int32 eo = strU8Offset(s, ei);
+    if (bo < 0 || eo < 0)
+        return false;
+
+    return strSubStr(o, s, bo, eo);
+}
+
+_Use_decl_annotations_
 uint8 strGetChar(strref s, int32 i)
 {
     if (!STR_CHECK_VALID(s))
         return 0;
 
-    uint32 off;
+    uint32 slen = _strFastLen(s);
+    // negative counts back from the end; anything still past the end reads as 0
+    uint32 off  = _strResolvePos(slen, i);
 
-    // allow negative index to mean from the end of the string
-    if (i < 0)
-        off = max(0, _strFastLen(s) + i);
-    else
-        off = i;
-
-    if (off >= _strFastLen(s))
+    if (off >= slen)
         return 0;
 
     return _strFastChar(s, off);
@@ -106,15 +127,9 @@ void strSetChar(strhandle s, int32 i, uint8 ch)
     if (!STR_CHECK_VALID(*s))
         strReset(s, 1);
 
-    uint32 off;
-
-    // allow negative index to mean from the end of the string
-    if (i < 0)
-        off = max(0, _strFastLen(*s) + i);
-    else if (i == strEnd)
-        off = _strFastLen(*s);      // shortcut for appending a character
-    else
-        off = i;
+    // negative counts back from the end and strEnd is a shortcut for appending; a
+    // positive index past the end grows the string rather than being clamped
+    uint32 off = _strResolvePos(_strFastLen(*s), i);
 
     if (off >= _strFastLen(*s))
         strSetLen(s, off + 1);

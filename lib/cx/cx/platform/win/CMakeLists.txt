@@ -1,19 +1,32 @@
 if(CX_PLATFORM_IS_WINDOWS)
     set(PLATFORM_WIN_SRCS
+        platform/win/win_console.c
         platform/win/win_debug_crash.c
         platform/win/win_debug_stacktrace.c
         platform/win/win_error.c
         platform/win/win_fs_file.c
         platform/win/win_fs_fs.c
+        platform/win/win_fswatch.c
         platform/win/win_futex.c
+        platform/win/win_net_iocp.c
+        platform/win/win_net_select.c
+        platform/win/win_net_socket.c
+        platform/win/win_net.c
         platform/win/win_os.c
         platform/win/win_random.c
         platform/win/win_sys_entry.c
+        platform/win/win_sys_dynlib.c
+        platform/win/win_sys_env.c
         platform/win/win_sys_hostid.c
+        platform/win/win_sys_process.c
+        platform/win/win_sys_processobj.c
+        platform/win/win_sys_quit.c
+        platform/win/win_sys_sysinfo.c
         platform/win/win_thread_thread.c
         platform/win/win_thread_threadobj.c
         platform/win/win_time.c
         platform/win/win_time_clock.c
+        platform/win/win_tls_cleanup.c
         platform/win/win_uievent.c
         platform/win/win_vfs.c)
     set(PLATFORM_WIN_INCLUDES
@@ -22,6 +35,8 @@ if(CX_PLATFORM_IS_WINDOWS)
         platform/win/win_os.h
         platform/win/win_stacktrace.h
         platform/win/win_sys_entry.h
+        platform/win/win_sys_process.h
+        platform/win/win_sys_prochandle.h
         platform/win/win_time.h)
 
     set(PLATFORM_INCLUDES
@@ -31,6 +46,10 @@ if(CX_PLATFORM_IS_WINDOWS)
 endif()
 
 set(PLATFORM_WIN_AUTOGEN
+    platform/win/win_fs_file.cxh
+    platform/win/win_net_iocp.cxh
+    platform/win/win_net_socket.cxh
+    platform/win/win_sys_processobj.cxh
     platform/win/win_thread_threadobj.cxh)
 
 set(CX_SRCS

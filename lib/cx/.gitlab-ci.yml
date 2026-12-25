@@ -2,6 +2,7 @@ variables:
   CMAKE_EXE: 'C:\Program Files\CMake\bin\cmake.exe'
   CTEST_EXE: 'C:\Program Files\CMake\bin\ctest.exe'
   MSBUILD_EXE: 'C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools\MSBuild\Current\Bin\MSBuild.exe'
+  CX_TEST_LOGLEVEL: 'Error'
 
 stages:
   - build
@@ -19,6 +20,11 @@ build_freebsd:
     paths:
       - '_build/tests/CTestTestfile.cmake'
       - '_build/tests/test_runner'
+      - '_build/cxautogen/cxautogen'
+      - '_build/tests/entrytest'
+      - '_build/tests/*.so'
+      - '_build/tests/dynlibdep/'
+      - '_build/tests/dynlibpair/'
 
 build_linux:
   stage: build
@@ -32,6 +38,11 @@ build_linux:
     paths:
       - '_build/tests/CTestTestfile.cmake'
       - '_build/tests/test_runner'
+      - '_build/cxautogen/cxautogen'
+      - '_build/tests/entrytest'
+      - '_build/tests/*.so'
+      - '_build/tests/dynlibdep/'
+      - '_build/tests/dynlibpair/'
 
 build_win64:
   stage: build
@@ -45,6 +56,11 @@ build_win64:
     paths:
       - '_build/tests/CTestTestfile.cmake'
       - '_build/tests/Release/test_runner.exe'
+      - '_build/cxautogen/Release/cxautogen.exe'
+      - '_build/tests/Release/entrytest.exe'
+      - '_build/tests/Release/*.dll'
+      - '_build/tests/Release/dynlibdep/'
+      - '_build/tests/Release/dynlibpair/'
 
 build_win32:
   stage: build
@@ -58,16 +74,39 @@ build_win32:
     paths:
       - '_build/tests/CTestTestfile.cmake'
       - '_build/tests/Release/test_runner.exe'
+      - '_build/cxautogen/Release/cxautogen.exe'
+      - '_build/tests/Release/entrytest.exe'
+      - '_build/tests/Release/*.dll'
+      - '_build/tests/Release/dynlibdep/'
+      - '_build/tests/Release/dynlibpair/'
+
+build_linux_lto:
+  stage: build
+  tags:
+    - linux
+  script:
+    - 'cmake -S . -DCMAKE_BUILD_TYPE=Release -B _build_lto -DCMAKE_INSTALL_PREFIX=${CI_PROJECT_DIR} -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -DCMAKE_C_FLAGS="-Werror=lto-type-mismatch -Werror=odr" -DCMAKE_CXX_FLAGS="-Werror=lto-type-mismatch -Werror=odr"'
+    - 'make -C _build_lto -j4'
+  artifacts:
+    name: cx-build-linux-lto-$CI_COMMIT_REF_SLUG-$CI_PIPELINE_ID
+    paths:
+      - '_build_lto/tests/CTestTestfile.cmake'
+      - '_build_lto/tests/test_runner'
+      - '_build_lto/cxautogen/cxautogen'
+      - '_build_lto/tests/entrytest'
+      - '_build_lto/tests/*.so'
+      - '_build_lto/tests/dynlibdep/'
+      - '_build_lto/tests/dynlibpair/'
 
 build_wasm:
   stage: build
   tags:
     - docker
-  image: 'emscripten/emsdk:4.0.8'
+  image: 'emscripten/emsdk:6.0.6'
   script:
     - 'cmake -S . -DCMAKE_BUILD_TYPE=Release -B _native'
-    - 'make -C _native -j4 cxautogen'
-    - 'emcmake cmake -S . -DCMAKE_BUILD_TYPE=Release -B _build -Dcxautogen_DIR=_native -DCMAKE_INSTALL_PREFIX=${CI_PROJECT_DIR}'
+    - 'make -C _native -j4 cxautogen luacmd'
+    - 'emcmake cmake -S . -DCMAKE_BUILD_TYPE=Release -B _build -Dcxautogen_DIR=${CI_PROJECT_DIR}/_native -Dluacmd_DIR=${CI_PROJECT_DIR}/_native -DCMAKE_INSTALL_PREFIX=${CI_PROJECT_DIR}'
     - 'make -C _build -j4'
   artifacts:
     name: cx-build-wasm-$CI_COMMIT_REF_SLUG-$CI_PIPELINE_ID
@@ -84,7 +123,7 @@ test_freebsd:
   dependencies:
     - build_freebsd
   script:
-    'cd _build/tests && ctest'
+    'cd _build/tests && ctest --output-on-failure'
 
 test_linux:
   stage: test
@@ -93,7 +132,16 @@ test_linux:
   dependencies:
     - build_linux
   script:
-    'cd _build/tests && ctest'
+    'cd _build/tests && ctest --output-on-failure'
+
+test_linux_lto:
+  stage: test
+  tags:
+    - linux
+  dependencies:
+    - build_linux_lto
+  script:
+    'cd _build_lto/tests && ctest --output-on-failure'
 
 test_win64:
   stage: test
@@ -102,7 +150,7 @@ test_win64:
   dependencies:
     - build_win64
   script:
-    '& "$env:CTEST_EXE" -C Release --test-dir _build/tests'
+    '& "$env:CTEST_EXE" -C Release --test-dir _build/tests --output-on-failure'
 
 test_win32:
   stage: test
@@ -111,14 +159,15 @@ test_win32:
   dependencies:
     - build_win32
   script:
-    '& "$env:CTEST_EXE" -C Release --test-dir _build/tests'
+    '& "$env:CTEST_EXE" -C Release --test-dir _build/tests --output-on-failure'
 
 test_wasm:
   stage: test
   tags:
     - docker
-  image: 'emscripten/emsdk:4.0.8'
+  image: 'emscripten/emsdk:6.0.6'
   dependencies:
     - build_wasm
   script:
-    'cd _build/tests && ctest'
+    - 'npm install --prefix _build/tests ws'
+    - 'cd _build/tests && ctest --output-on-failure'

@@ -25,6 +25,9 @@ static void _xaInit(void* data)
 {
 #ifndef XALLOC_USE_SYSTEM_MALLOC
     mi_register_error(xaMimallocError, NULL);
+    // Skip mimalloc's atexit teardown. On macOS in particular this can race
+    // allocation in UI threads.
+    mi_option_set(mi_option_destroy_on_exit, 2);
 
 #ifndef CX_BUILDING_CXAUTOGEN
     _xaInitOutput();
@@ -40,10 +43,11 @@ static void _xaInit(void* data)
 #define _xa_sys_zalloc         mi_zalloc
 #define _xa_sys_malloc         mi_malloc
 
-#define _xa_sys_rezalloc_aligned mi_rezalloc_aligned
-#define _xa_sys_realloc_aligned  mi_realloc_aligned
-#define _xa_sys_rezalloc         mi_rezalloc
-#define _xa_sys_realloc          mi_realloc
+// The old size isn't tracked; SIZE_MAX zeroes from the old block's usable size.
+#define _xa_sys_rezalloc_aligned(p, sz, align) mi_rezalloc_aligned(p, SIZE_MAX, sz, align)
+#define _xa_sys_realloc_aligned                mi_realloc_aligned
+#define _xa_sys_rezalloc(p, sz)                mi_rezalloc(p, SIZE_MAX, sz)
+#define _xa_sys_realloc                        mi_realloc
 
 #define _xa_sys_free mi_free
 
@@ -59,6 +63,8 @@ static void _xaInit(void* data)
 #include <malloc.h>
 #elif defined(_PLATFORM_FBSD)
 #include <malloc_np.h>
+#elif defined(_PLATFORM_MACOS)
+#include <malloc/malloc.h>
 #endif
 
 inline static void* _xa_sys_malloc_aligned(size_t size, size_t alignment)
@@ -69,7 +75,7 @@ inline static void* _xa_sys_malloc_aligned(size_t size, size_t alignment)
     // So return unaligned memory instead. TODO: Maybe better to fail here?
     return malloc(size);
 #else
-    return aligned_alloc(size, alignment);
+    return aligned_alloc(alignment, size);
 #endif
 }
 
@@ -90,17 +96,33 @@ inline static void* _xa_sys_zalloc(size_t size)
 
 #define _xa_sys_malloc malloc
 
-#define _xa_sys_realloc realloc
+inline static void* _xa_sys_realloc(void* origblk, size_t size)
+{
+    return realloc(origblk, size ? size : 1);
+}
 
 #define _xa_sys_free free
 
-#ifdef _COMPILER_MSVC
+#if defined(_COMPILER_MSVC)
 #define _xa_sys_usable_size _msize
+#elif defined(_PLATFORM_MACOS)
+#define _xa_sys_usable_size malloc_size
 #else
 #define _xa_sys_usable_size malloc_usable_size
 #endif
 
 // standard malloc doesn't support any of these, have to always copy the data
+
+// Moves and frees the old data
+inline static void _xa_sys_move(void* nblk, void* origblk, size_t size)
+{
+    if (!origblk)
+        return;
+
+    size_t oldsize = _xa_sys_usable_size(origblk);
+    memcpy(nblk, origblk, oldsize < size ? oldsize : size);
+    free(origblk);
+}
 
 inline static void* _xa_sys_rezalloc_aligned(void* origblk, size_t size, size_t alignment)
 {
@@ -108,8 +130,7 @@ inline static void* _xa_sys_rezalloc_aligned(void* origblk, size_t size, size_t 
     if (!nblk)
         return NULL;
 
-    memcpy(nblk, origblk, _xa_sys_usable_size(origblk));
-    free(origblk);
+    _xa_sys_move(nblk, origblk, size);
     return nblk;
 }
 
@@ -119,8 +140,7 @@ inline static void* _xa_sys_realloc_aligned(void* origblk, size_t size, size_t a
     if (!nblk)
         return NULL;
 
-    memcpy(nblk, origblk, _xa_sys_usable_size(origblk));
-    free(origblk);
+    _xa_sys_move(nblk, origblk, size);
     return nblk;
 }
 
@@ -130,8 +150,7 @@ inline static void* _xa_sys_rezalloc(void* origblk, size_t size)
     if (!nblk)
         return NULL;
 
-    memcpy(nblk, origblk, _xa_sys_usable_size(origblk));
-    free(origblk);
+    _xa_sys_move(nblk, origblk, size);
     return nblk;
 }
 
@@ -235,7 +254,7 @@ void xaFree(void* ptr)
 }
 
 _Use_decl_annotations_
-bool _xaRelease(void** ptr)
+bool _xaDestroy(void** ptr)
 {
     if (!ptr)
         return false;
@@ -248,10 +267,12 @@ bool _xaRelease(void** ptr)
 }
 
 _Use_decl_annotations_
-size_t xaSize(void* ptr)
+size_t xaSize(const void* ptr)
 {
     lazyInit(&_xaInitState, _xaInit, NULL);
-    return _xa_sys_usable_size(ptr);
+    // mimalloc's mi_usable_size takes a const pointer, but glibc's malloc_usable_size and
+    // MSVC's _msize do not, even though none of them write through it
+    return _xa_sys_usable_size((void*)ptr);
 }
 
 size_t xaOptSize(size_t sz)

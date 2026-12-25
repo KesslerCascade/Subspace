@@ -11,6 +11,10 @@
 
 #include <stdio.h>
 
+// Include 3 pages around the instruction pointer (RIP/EIP) in order to help detect code segment
+// corruption.
+#define INCLUDE_IP_PAGE 1
+
 // Override the crash handler defaults for specific branches
 // #define PUBLIC_URL_OVERRIDE ""
 // #define INTERNAL_URL_OVERRIDE ""
@@ -27,7 +31,7 @@ static wchar_t *crashhandler;
 static wchar_t *crashhandlercmdline;
 static char *processname;
 static wchar_t *processnamew;
-static char crashid[27];
+static uint8 crashid[27];
 
 #define ST_MAX_FRAMES 128
 static int stframes;
@@ -40,8 +44,7 @@ static HANDLE _ef_module;
 static DWORD _ef_temp;
 static DWORD _ef_temp2;
 static char _ef_numbuf[30];
-static int _ef_i, _ef_j;
-static char _ef_char;
+static int _ef_i;
 static STARTUPINFOW _ef_startup;
 static PROCESS_INFORMATION _ef_processinfo;
 static HWND _ef_debugwin;
@@ -51,7 +54,21 @@ static MSG _ef_msg;
 #pragma warning (disable:4731)
 static DWORD _ef_tempebp;
 static DWORD _ef_savedebp;
+#elif defined(_ARCH_X64) || defined(_ARCH_ARM64)
+static CONTEXT _ef_unwindctx;
+static PRUNTIME_FUNCTION _ef_rtf;
+static ULONG64 _ef_imagebase;
+static ULONG64 _ef_establisherframe;
+static PVOID _ef_handlerdata;
+static ULONG64 _ef_prevsp;
+#if defined(_ARCH_X64)
+static ULONG64 _ef_stacklow;
+static ULONG64 _ef_stackhigh;
 #endif
+#else
+#error Unsupported architecture
+#endif
+static uintptr_t _ef_ip;
 
 static const char *_ef_prefix = "  ";
 
@@ -80,6 +97,12 @@ static const char *_ef_prefix = "  ";
 #define WriteCustom(id, str) \
     WriteStr(_ef_prefix); \
     WriteStatic("\"" id "\": " str)
+
+// trick clang by hiding this in a function
+_no_inline static void dbgFault(void)
+{
+    *(volatile char*)(0) = 0;
+}
 
 _no_inline static LONG WINAPI dbgExceptionFilter(LPEXCEPTION_POINTERS info)
 {
@@ -151,7 +174,98 @@ _no_inline static LONG WINAPI dbgExceptionFilter(LPEXCEPTION_POINTERS info)
         if (stframes == 0) {
             // but if not grab one
 #if defined(_ARCH_X64)
-            stframes = dbgStackTrace(1, ST_MAX_FRAMES, stacktrace);
+            // RtlCaptureStackBackTrace (via dbgStackTrace) walks the CURRENT stack,
+            // which for a genuine unhandled exception is several ntdll/KERNELBASE
+            // exception-dispatch frames above the real fault site -- it has no way
+            // to resume unwinding from the exception context. Walk from the
+            // exception context ourselves instead, using the same primitives the OS
+            // uses internally. This mirrors what the x86 path below already has to
+            // do.
+            if (info) {
+                _ef_unwindctx = *info->ContextRecord;
+                stframes      = 0;
+                // bounds for the leaf-frame return address read below. this is the
+                // only place the walk dereferences the faulted stack itself, and a
+                // nested fault here would break crash reporting.
+                _ef_stacklow  = __readgsqword(FIELD_OFFSET(NT_TIB, StackLimit));
+                _ef_stackhigh = __readgsqword(FIELD_OFFSET(NT_TIB, StackBase));
+                while (stframes < ST_MAX_FRAMES) {
+                    stacktrace[stframes++] = _ef_unwindctx.Rip;
+                    _ef_prevsp             = _ef_unwindctx.Rsp;
+
+                    _ef_rtf = RtlLookupFunctionEntry(_ef_unwindctx.Rip, &_ef_imagebase, NULL);
+                    if (_ef_rtf) {
+                        RtlVirtualUnwind(UNW_FLAG_NHANDLER,
+                                         _ef_imagebase,
+                                         _ef_unwindctx.Rip,
+                                         _ef_rtf,
+                                         &_ef_unwindctx,
+                                         &_ef_handlerdata,
+                                         &_ef_establisherframe,
+                                         NULL);
+                    } else {
+                        // A leaf function touches no stack and calls nothing, so x65
+                        // emits no unwind data for it at all and the lookup comes up
+                        // empty. Use the return address to unwind it by hand, but only
+                        // if it's safe to do so.
+                        if (_ef_unwindctx.Rsp < _ef_stacklow ||
+                            _ef_unwindctx.Rsp + sizeof(ULONG64) > _ef_stackhigh)
+                            break;   // rsp is not on this thread's stack; give up
+                        _ef_unwindctx.Rip  = *(ULONG64 *)_ef_unwindctx.Rsp;
+                        _ef_unwindctx.Rsp += sizeof(ULONG64);
+                    }
+
+                    if (!_ef_unwindctx.Rip)
+                        break;   // reached the bottom of the stack
+                    if (_ef_unwindctx.Rsp <= _ef_prevsp)
+                        break;   // no progress; bad unwind data, don't emit garbage
+                }
+            } else {
+                stframes = dbgStackTrace(1, ST_MAX_FRAMES, stacktrace);
+            }
+#elif defined(_ARCH_ARM64)
+            // The same walk as on x64, from the exception context and with the same
+            // primitives.
+            if (info) {
+                _ef_unwindctx = *info->ContextRecord;
+                stframes      = 0;
+                while (stframes < ST_MAX_FRAMES) {
+                    stacktrace[stframes++] = _ef_unwindctx.Pc;
+                    _ef_prevsp             = _ef_unwindctx.Sp;
+
+                    _ef_rtf = RtlLookupFunctionEntry(_ef_unwindctx.Pc, &_ef_imagebase, NULL);
+                    if (_ef_rtf) {
+                        RtlVirtualUnwind(UNW_FLAG_NHANDLER,
+                                         _ef_imagebase,
+                                         _ef_unwindctx.Pc,
+                                         _ef_rtf,
+                                         &_ef_unwindctx,
+                                         &_ef_handlerdata,
+                                         &_ef_establisherframe,
+                                         NULL);
+                    } else {
+                        // No unwind data means a leaf function, and that can only be the
+                        // frame the exception happened in: anything below it has made a
+                        // call. A leaf's return address is still in the link register and
+                        // it has not moved the stack pointer, so there is nothing to read
+                        // from the faulted stack. A jump to a bad address lands here too,
+                        // and continues from its caller the same way.
+                        if (stframes > 1)
+                            break;   // not the first frame; bad unwind data
+                        _ef_unwindctx.Pc = _ef_unwindctx.Lr;
+                    }
+
+                    if (!_ef_unwindctx.Pc)
+                        break;   // reached the bottom of the stack
+                    // Only the first frame may leave the stack pointer where it was (a
+                    // leaf, or a fault before the prolog has run).
+                    if (_ef_unwindctx.Sp < _ef_prevsp ||
+                        (_ef_unwindctx.Sp == _ef_prevsp && stframes > 1))
+                        break;   // no progress; bad unwind data, don't emit garbage
+                }
+            } else {
+                stframes = dbgStackTrace(1, ST_MAX_FRAMES, stacktrace);
+            }
 #elif defined(_ARCH_X86)
             // x86 is ugly because RtlCaptureStackBackTrace can't walk the stack back
             // through the exception itself. so we have to temporarily swap in ebp
@@ -225,8 +339,32 @@ _no_inline static LONG WINAPI dbgExceptionFilter(LPEXCEPTION_POINTERS info)
             WriteValNQ("exceptionthread", WriteUNum, GetCurrentThreadId(), ",");
             WriteVal("exceptioninfo", WriteHex, (uintptr_t)info, ",");
         }
-        if (saSize(_dbgCrashDumpMem) > 0) {
+        if (saSize(_dbgCrashDumpMem) > 0 || (INCLUDE_IP_PAGE && info)) {
             WriteCustom("dumpmem", "[\r\n");
+#if INCLUDE_IP_PAGE > 0
+            if (info) {
+                // get 1 page before and after the instruction pointer
+#if defined(_ARCH_X64)
+                _ef_ip = info->ContextRecord->Rip;
+#elif defined(_ARCH_ARM64)
+                _ef_ip = info->ContextRecord->Pc;
+#elif defined(_ARCH_X86)
+                _ef_ip = info->ContextRecord->Eip;
+#endif
+                WriteStatic("      { \"start\": \"");
+                if (_ef_ip < 0x1000) {
+                    WriteHex(0);
+                } else {
+                    WriteHex((_ef_ip & ~(uintptr_t)0xfff) - 0x1000);
+                }
+                WriteStatic("\", \"end\": \"");
+                WriteHex((_ef_ip & ~(uintptr_t)0xfff) + 0x2000);
+                if (saSize(_dbgCrashDumpMem) > 0)
+                    WriteStatic("\" },\r\n");
+                else
+                    WriteStatic("\" }\r\n");
+            }
+#endif
             for (_ef_i = 0; _ef_i < saSize(_dbgCrashDumpMem); _ef_i++) {
                 WriteStatic("      { \"start\": \"");
                 WriteHex(_dbgCrashDumpMem.a[_ef_i].start);
@@ -364,7 +502,7 @@ static void dbgInvalidParameterHandler(const wchar_t *w_exp,
 
     stframes = dbgStackTrace(1, ST_MAX_FRAMES, stacktrace);
     __try {
-        *(char*)(0) = 0;
+        dbgFault();
     }
     __except (dbgExceptionFilter(GetExceptionInformation()))
     {
@@ -396,12 +534,12 @@ bool dbgCrashSetPath(strref path)
     lazyInit(&_dbgCrashInitState, _dbgCrashInit, 0);
 
     // clear out old stuff if you're calling this again to change the path
-    xaRelease(&crashdir);
-    xaRelease(&processname);
-    xaRelease(&processnamew);
-    xaRelease(&reportfile);
-    xaRelease(&crashhandler);
-    xaRelease(&crashhandlercmdline);
+    xaDestroy(&crashdir);
+    xaDestroy(&processname);
+    xaDestroy(&processnamew);
+    xaDestroy(&reportfile);
+    xaDestroy(&crashhandler);
+    xaDestroy(&crashhandlercmdline);
 
     // generate an SUID to use as a unique crash identifier
     suidGenPrivate(&crashsuid, 0xff);
@@ -418,7 +556,7 @@ bool dbgCrashSetPath(strref path)
 
     // precompute filename we're going to use
     processname = xaAlloc((size_t)strLen(exename) + 1);
-    strCopyOut(exename, 0, processname, strLen(exename) + 1);
+    strCopyOut(exename, 0, (uint8*)processname, strLen(exename) + 1);
     processnamew = strToUTF16A(exename);
 
     strNConcat(&report, path, _S"\\", exename, _S"-", (string)crashid, _S".report");
@@ -465,9 +603,10 @@ _no_inline _no_return void dbgCrashNow(int skip)
 
     stframes = dbgStackTrace(skip + 1, ST_MAX_FRAMES, stacktrace);
     __try {
-        *(char*)(0) = 0;
+        dbgFault();
     }
     __except (dbgExceptionFilter(GetExceptionInformation()))
     {
     }
+    abort();
 }

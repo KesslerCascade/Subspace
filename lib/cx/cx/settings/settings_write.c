@@ -7,6 +7,8 @@
 #include <cx/ssdtree/ssdtree.h>
 #include <cx/string.h>
 
+STR_CONST(kTemp, "temp");
+
 // Customized version of jsonouttree that ignores bound settings which have a default value
 
 static void outVal(JSONOut* jo, stvar val, SSDLockState* lstate, bool* error);
@@ -31,8 +33,8 @@ static void outHashtable(JSONOut* jo, SSDNode* node, SSDLockState* lstate, bool*
         if (shn && (elem = htFind(shn->binds, strref, name, none, NULL))) {
             SettingsBind* bind = hteValPtr(shn->binds, opaque, elem);
             // if this is a bound variable and it hasn't changed from the default, skip it
-            if (!bind->userset && bind->type == val->type &&
-                _stCmp(bind->type, NULL, bind->def, val->data, 0) == 0)
+            if (!bind->userset && bind->type == stvarType(val) &&
+                _stCmp(bind->type, bind->def, val->data, 0) == 0)
                 continue;
         }
 
@@ -139,7 +141,7 @@ static void outNull(JSONOut* jo, bool* error)
 
 static void outVal(JSONOut* jo, stvar val, SSDLockState* lstate, bool* error)
 {
-    switch (stGetId(val.type)) {
+    switch (stvarTypeId(&val)) {
     case stTypeId(object):
         outObject(jo, val.data.st_object, lstate, error);
         break;
@@ -200,7 +202,7 @@ bool _setsWriteTree(SSDNode* root, SettingsTree* tree, SSDLockState* lstate)
         goto out;
 
     // write to temp file first
-    pathAddExt(&tempname, tree->filename, _S"temp");
+    pathAddExt(&tempname, tree->filename, kTemp);
     file = vfsOpen(tree->vfs, tempname, FS_Overwrite);
     if (!file)
         goto out;
@@ -210,16 +212,16 @@ bool _setsWriteTree(SSDNode* root, SettingsTree* tree, SSDLockState* lstate)
         goto out;
 
     JSONOut* jo = jsonOutBegin(sb, JSON_Pretty);
-    if (!jo)
-        goto out;
 
     bool error = false;
     outVal(jo, stvar(object, root), lstate, &error);
     jsonOutEnd(&jo);
 
+    // hands the last of the document to the file adapter, which then lets go of the stream
+    sbufClose(sb);
+
     if (!error) {
-        vfsClose(file);
-        file = NULL;
+        fileClose(&file);
 
         // only if successful, rename temp file into place
         vfsDelete(tree->vfs, tree->filename);
@@ -228,7 +230,7 @@ bool _setsWriteTree(SSDNode* root, SettingsTree* tree, SSDLockState* lstate)
 
 out:
     sbufRelease(&sb);
-    vfsClose(file);
+    fileClose(&file);
     if (!ret)
         vfsDelete(tree->vfs, tempname);
     strDestroy(&pathname);
