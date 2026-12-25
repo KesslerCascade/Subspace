@@ -4,8 +4,7 @@
 class KeyBind {
     weak[SubspaceFeature] owner;
     string name;
-    int key;        // CxUiKey, 0 if unbound
-    int ftlkey;
+    int key;        // FTL's code, 0 if unbound
 
     factory create(SubspaceFeature *owner, strref name);
     void send(ControlClient *client);

@@ -38,8 +38,12 @@ static int32 loadKeyBind(Subspace* ss, strref name, int32 default_key)
 
     string kpath = 0, kname = 0;
     strConcat(&kpath, _S"keybinds/", name);
-    if (ssdStringOut(ss->settings, kpath, &kname))
-        ret = keymapParse(kname);   // empty if it's unbound
+    if (ssdStringOut(ss->settings, kpath, &kname)) {
+        // empty if it's unbound
+        int32 saved = keymapParse(kname);
+        if (saved != 0 || strEmpty(kname))
+            ret = saved;
+    }
     strDestroy(&kname);
     strDestroy(&kpath);
 
@@ -50,7 +54,7 @@ static void saveKeyBind(Subspace* ss, strref name, int32 key)
 {
     string kpath = 0, kname = 0;
     strConcat(&kpath, _S"keybinds/", name);
-    if (key == CXUI_KEY_None || !cxuiKeyFormat(&kname, key, 0))
+    if (!keymapName(&kname, key))
         strDup(&kname, _S"");
     ssdSet(ss->settings, kpath, true, stvar(string, kname));
     strDestroy(&kname);
@@ -61,8 +65,7 @@ void KBMgr_reg(_In_ KBMgr* self, SubspaceFeature* owner, _In_opt_ strref name, i
 {
     KeyBind* kb = keybindCreate(owner, name);
 
-    kb->key    = loadKeyBind(self->ss, name, default_key);
-    kb->ftlkey = keymapFTL(kb->key);
+    kb->key = loadKeyBind(self->ss, name, default_key);
 
     withWriteLock (&self->kbmgrlock) {
         htInsertC(&self->binds, string, kb->name, object, &kb);
@@ -74,14 +77,9 @@ bool KBMgr_bind(_In_ KBMgr* self, _In_opt_ strref name, int key)
     bool ret = false;
     KeyBind* bind;
 
-    // ensure that this is a valid key we know how to map to FTL
-    if (key != CXUI_KEY_None && keymapFTL(key) == 0)
-        return false;
-
     rwlockAcquireWrite(&self->kbmgrlock);
     if (htFind(self->binds, strref, name, object, &bind)) {
-        bind->key    = key;
-        bind->ftlkey = keymapFTL(key);
+        bind->key = key;
         rwlockReleaseWrite(&self->kbmgrlock);
         ret = true;
 

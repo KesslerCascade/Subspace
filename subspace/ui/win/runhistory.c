@@ -187,7 +187,7 @@ static CxUiResult onSearchText(stvlist* cvars, CxUiChangeEvent* ev)
 
 static CxUiResult onSearchKey(stvlist* cvars, CxUiKeyEvent* ev)
 {
-    if (!ev->down || ev->key != CXUI_KEY_Enter)
+    if (!ev->down || (ev->key != CXUI_KEY_Enter && ev->key != CXUI_KEY_PadEnter))
         return CXUI_Default;
 
     search(stvlNextPtr(cvars));

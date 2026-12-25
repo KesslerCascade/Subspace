@@ -11,7 +11,7 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include <cx/utils.h>
-#include <cxui/keys.h>
+#include "kbmgr/keymap.h"
 #include "control/controlserver.h"
 #include "feature/screenshot/screenshotpage.h"
 #include "kbmgr/kbmgr.h"
@@ -50,7 +50,7 @@ _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"Screenshot");
 
-    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", CXUI_KEY_F12);
+    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", FTLKEY_F12);
 
     objInstInit(self);
     return self;

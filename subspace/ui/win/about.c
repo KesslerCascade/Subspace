@@ -34,8 +34,8 @@ static CxUiResult onOk(stvlist* cvars, CxUiActivateEvent* ev)
 
 void showAbout(Subspace* ss)
 {
-    CxUiWindow* win = cxuiWindowCreate(&(CxUiWindowDesc){ .title  = langGet(ss, _S"subspace_about"),
-                                                                                                                    .theme  = CXUI_Theme_Light });
+    CxUiWindow* win = cxuiWindowCreate(&(CxUiWindowDesc){ .title = langGet(ss, _S"subspace_about"),
+                                                          .theme = CXUI_Theme_Light });
     CxUiBox* box    = cxuiBoxCreate(&(CxUiBoxDesc){
         .orient = CXUI_ORIENT_V,
         .margin = { 18, 18, 18, 18 },

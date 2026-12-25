@@ -71,6 +71,8 @@ static strref text(ScreenshotPage* self, strref name, strref suffix)
     string key = 0;
     strNConcat(&key, _S"screenshot_", name, suffix);
     strref ret = langGet(self->ss, key);
+    if (ret == key)   // there is no such text
+        ret = name;
     strDestroy(&key);
     return ret;
 }

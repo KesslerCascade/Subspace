@@ -9,7 +9,6 @@
 #include "feature/weapontraining/weapontraining.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <cxui/keys.h>
 #include "kbmgr/kbmgr.h"
 
 _objfactory_guaranteed WeaponTraining* WeaponTraining_create(Subspace* ss)
@@ -20,7 +19,7 @@ _objfactory_guaranteed WeaponTraining* WeaponTraining_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"WeaponTraining");
 
-    kbmgrReg(ss->kbmgr, self, _S"weapontraining_toggle", CXUI_KEY_Quote);
+    kbmgrReg(ss->kbmgr, self, _S"weapontraining_toggle", '\'');
 
     objInstInit(self);
     return self;

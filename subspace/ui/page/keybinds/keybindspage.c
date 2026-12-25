@@ -130,16 +130,17 @@ static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
 
     if (self->binding >= 0) {
         if (!ev->repeat) {
-            // Escape unbinds
-            kbmgrBind(self->ss->kbmgr,
-                      self->binds.a[self->binding]->name,
-                      ev->key == CXUI_KEY_Escape ? CXUI_KEY_None : ev->key);
+            // Escape unbinds; a key that can't be bound changes nothing
+            int32 key = ev->key == CXUI_KEY_Escape ? 0 : keymapFromEvent(ev);
+            if (key != 0 || ev->key == CXUI_KEY_Escape)
+                kbmgrBind(self->ss->kbmgr, self->binds.a[self->binding]->name, key);
             keybindspageCancelBind(self);
         }
         return CXUI_Handled;
     }
 
-    if (ev->repeat && (ev->key == CXUI_KEY_Space || ev->key == CXUI_KEY_Enter))
+    if (ev->repeat && (ev->key == CXUI_KEY_Space || ev->key == CXUI_KEY_Enter ||
+                       ev->key == CXUI_KEY_PadEnter))
         return CXUI_Handled;
 
     switch (ev->key) {
@@ -151,6 +152,7 @@ static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
         return CXUI_Handled;
     case CXUI_KEY_Space:
     case CXUI_KEY_Enter:
+    case CXUI_KEY_PadEnter:
         if (self->hover < 0)
             return CXUI_Default;
         keybindspageStartBind(self, self->hover);

@@ -189,6 +189,7 @@ add_executable(subspace
     ui/win/settingswin.c
     util/pathfilter.c
     util/pathsubst.c
+    win32/keychar.c
     win32/process.c
     win32/subspace.manifest
     win32/subspace.rc

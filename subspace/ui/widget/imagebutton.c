@@ -77,7 +77,9 @@ static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
 {
     ImageButton* self = stvlNextPtr(cvars);
 
-    if (!ev->down || ev->repeat || (ev->key != CXUI_KEY_Space && ev->key != CXUI_KEY_Enter))
+    if (!ev->down || ev->repeat || (ev->key != CXUI_KEY_Space &&
+         ev->key != CXUI_KEY_Enter &&
+         ev->key != CXUI_KEY_PadEnter))
         return CXUI_Default;
 
     CxUiSize sz = { 0 };

@@ -227,7 +227,9 @@ static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
     FlowText* self = stvlNextPtr(cvars);
 
     if (!self->action || !self->btnenabled || !ev->down || ev->repeat ||
-        (ev->key != CXUI_KEY_Space && ev->key != CXUI_KEY_Enter))
+        (ev->key != CXUI_KEY_Space &&
+         ev->key != CXUI_KEY_Enter &&
+         ev->key != CXUI_KEY_PadEnter))
         return CXUI_Default;
 
     self->action(self->ui);
