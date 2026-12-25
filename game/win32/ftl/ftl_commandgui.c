@@ -162,6 +162,31 @@ DisasmTrace CommandGui_RunCommand_HULL_trace = {
     .out  = { &SYM(ShipManager_DamageHull) }
 };
 
+// the only function that uses this string
+DisasmTrace CommandGui_RunCommand_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "MISSILES ",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 }, { DT_OP(FINISH) } },
+    .out  = { &SYM(CommandGui_RunCommand) }
+};
+
+INITWRAP(CommandGui_RunCommand);
+Symbol SYM(CommandGui_RunCommand) = {
+    SYMNAME("CommandGui::RunCommand"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CommandGui_RunCommand_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name =
+                    "_ZN10CommandGui10RunCommandERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(CommandGui_RunCommand) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
+    .rettype = RET_VOID
+};
+
 DisasmTrace CommandGui_RunCommand_DELETE_trace = {
     .c    = DTRACE_STRREFS,
     .cstr = "DELETE",

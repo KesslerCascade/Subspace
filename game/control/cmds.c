@@ -1,5 +1,6 @@
 #include "cmds.h"
 #include "control/controlclient.h"
+#include "test/testdriver.h"
 
 #define DECLCMD(cmdname) void cmd##cmdname(ControlMsg* msg, hashtable fields)
 
@@ -22,4 +23,8 @@ void registerCmds()
     REGCMD(SaveAndQuit);
     REGCMD(RunTrackerUpd);
     REGCMD(LoadPractice);
+
+#ifdef SUBSPACE_TEST
+    registerTestCmds();
+#endif
 }

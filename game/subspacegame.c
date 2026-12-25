@@ -17,6 +17,7 @@
 #include "loader/loader.h"
 #include "log/gamelog.h"
 #include "patch/patch.h"
+#include "test/testdriver.h"
 #include "control.h"
 #include "osdep.h"
 #include "version.h"
@@ -134,6 +135,9 @@ int entryPoint()
     gameLogSend();
 
     patchAllFeatures(&ps);
+#ifdef SUBSPACE_TEST
+    testDriverInit();
+#endif
 
     if (!patchEnd(&ps)) {
         logStr(Error, _S"Patching failed to complete");

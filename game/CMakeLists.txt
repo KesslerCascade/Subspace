@@ -214,6 +214,7 @@ add_executable(subspacegame
     inventory/systems.c
     inventory/upgrades.c
     log/gamelog.c
+    test/testdriver.c
     util/lcg.c
     patch/patch.c
     subspacegame.c
@@ -225,7 +226,8 @@ add_executable(subspacegame
     ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
     ${GAME_OSDEP})
 target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
+target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>
+                           $<$<CONFIG:Debug>:SUBSPACE_TEST>)
 target_link_libraries(subspacegame disasm cx)
 if (WIN32)
     target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/win32)
