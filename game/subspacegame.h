@@ -133,6 +133,7 @@ typedef struct GameGlobalState {
 // Game state that reflets the current context of the FTL client
 typedef struct GameGlobalContext {
     bool loadingGame;
+    bool creatingGame;
     bool loadingBossShip;
     bool inGameOverLoop;
     string curScrapSource;

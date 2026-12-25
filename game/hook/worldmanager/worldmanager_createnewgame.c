@@ -21,8 +21,16 @@
 
 // ---- Hooks ----------------
 
+int subspace_WorldManager_CreateNewGame_pre(WorldManager* self)
+{
+    gc.creatingGame = true;
+    return 1;
+}
+
 void subspace_WorldManager_CreateNewGame_post(WorldManager* self)
 {
+    gc.creatingGame = false;
+
     if (!TutorialManager_Running(Tutorial)) {
         CompleteShip* playerShip = WorldManager_playerShip(self);
         StarMap* map             = WorldManager_starMap(self);
@@ -79,7 +87,7 @@ static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
     return hookFunction(base,
                         WorldManager_CreateNewGame,
-                        NULL,
+                        subspace_WorldManager_CreateNewGame_pre,
                         subspace_WorldManager_CreateNewGame_post);
 }
 
