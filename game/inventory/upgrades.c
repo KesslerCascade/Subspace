@@ -37,6 +37,17 @@ static int upgradeCost(SystemBlueprint* bp, int from, int to)
     return ret;
 }
 
+static void logUpgrade(const char* name, int from, int to, int cost)
+{
+    // FTL's own names are lower case
+    char lname[64];
+    strncpy_s(lname, sizeof(lname), name, _TRUNCATE);
+    if (lname[0] >= 'a' && lname[0] <= 'z')
+        lname[0] -= 'a' - 'A';
+
+    runLogSend(&Log_Upgrade, lname, from, to, cost);
+}
+
 void upgradeLog(Upgrades* up)
 {
     if (!Upgrades_bOpen(up))
@@ -53,7 +64,7 @@ void upgradeLog(Upgrades* up)
         int from = ShipSystem_level(sys);
         int cost = upgradeCost(bp, from, from + upgrade);
         runLogSend(&Log_Scrap, _S"SystemUpgrade", -cost, -cost);
-        runLogSend(&Log_Upgrade, Blueprint_name(bp)->buf, from, from + upgrade, cost);
+        logUpgrade(Blueprint_name(bp)->buf, from, from + upgrade, cost);
         pendingScrap += cost;
     }
 
@@ -64,7 +75,7 @@ void upgradeLog(Upgrades* up)
         runLogSend(&Log_Scrap, pm ? _S"PowerUpgrade" : _S"Other", pendingScrap, pendingScrap);
     if (pm) {
         int from = PowerManager_maxPower(pm);
-        runLogSend(&Log_Upgrade, _S"reactor", from, from + upgrade, -pendingScrap);
+        logUpgrade("Reactor", from, from + upgrade, -pendingScrap);
     }
 
     pendingScrap = 0;

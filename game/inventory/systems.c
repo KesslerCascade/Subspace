@@ -6,10 +6,10 @@
 #include "ftl/worldmanager.h"
 #include "subspacegame.h"
 
-// by system ID, as in ShipSystem::SystemIdToName
+// by system ID, as in ShipSystem::SystemIdToName but capitalized
 static const char* systemNames[] = {
-    "shields", "engines",    "oxygen",   "weapons",   "drones",  "medbay",   "pilot", "sensors",
-    "doors",   "teleporter", "cloaking", "artillery", "battery", "clonebay", "mind",  "hacking"
+    "Shields", "Engines",    "Oxygen",   "Weapons",   "Drones",  "Medbay",   "Pilot", "Sensors",
+    "Doors",   "Teleporter", "Cloaking", "Artillery", "Battery", "Clonebay", "Mind",  "Hacking"
 };
 #define NUM_SYSTEMS (sizeof(systemNames) / sizeof(systemNames[0]))
 
