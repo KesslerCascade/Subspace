@@ -90,6 +90,7 @@ if(WIN32)
         win32/d3d.c
         win32/int64.c
         win32/kernel32_overrides.c
+        win32/nodevices.c
         win32/subspacegame.rc
         win32/osdep.c
         win32/thread.c

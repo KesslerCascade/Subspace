@@ -1,6 +1,7 @@
 #include <cx/cx.h>
 
 #include "win32/kernel32_overrides.h"
+#include "win32/nodevices.h"
 #include "rtld.h"
 
 #include <windows.h>
@@ -8,12 +9,16 @@
 enum {
     OVERRIDE_NONE     = 0,
     OVERRIDE_KERNEL32 = 1,
+    OVERRIDE_DEVICES  = 2,
 };
 
 int overrideModule(const char* name)
 {
     if (!stricmp(name, "Kernel32.dll"))
         return OVERRIDE_KERNEL32;
+    if (!stricmp(name, "User32.dll") || !stricmp(name, "Gdi32.dll") ||
+        !stricmp(name, "Winmm.dll") || !stricmp(name, "Bass.dll"))
+        return OVERRIDE_DEVICES;
 
     return 0;
 }
@@ -35,11 +40,31 @@ static DWORD overrideKernel32(const char* name)
     return 0;
 }
 
+static DWORD overrideDevices(const char* name)
+{
+#ifdef SUBSPACE_TEST
+    SCOVR(EnumDisplayDevicesA);
+    SCOVR(SwapBuffers);
+    SCOVR(BASS_Init);
+    SCOVR(waveOutGetNumDevs);
+    SCOVR(waveOutGetDevCapsA);
+    SCOVR(waveOutOpen);
+    SCOVR(waveOutPrepareHeader);
+    SCOVR(waveOutUnprepareHeader);
+    SCOVR(waveOutWrite);
+    SCOVR(waveOutReset);
+    SCOVR(waveOutClose);
+#endif
+    return 0;
+}
+
 DWORD overrideProcAddress(int module, const char* name)
 {
     switch (module & OVERRIDE_ALL_MASK) {
     case OVERRIDE_KERNEL32:
         return overrideKernel32(name);
+    case OVERRIDE_DEVICES:
+        return overrideDevices(name);
     }
     return 0;
 }
