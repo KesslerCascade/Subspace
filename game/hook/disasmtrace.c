@@ -423,7 +423,7 @@ bool disasmTrace(addr_t base, DisasmTrace* trace)
         break;
     }
 
-    for (i = 0; i < saSize(tocheck); i++) {
+    for (i = 0; i < saSize(tocheck) && !success; i++) {
         addr_t checkaddr = 0;
         if (trace->mod == DTRACE_MOD_FUNCSTART) {
             // this trace wants to look at the start of the function containing the reference
@@ -434,10 +434,10 @@ bool disasmTrace(addr_t base, DisasmTrace* trace)
             checkaddr = tocheck.a[i];
         }
 
-        if (checkaddr && checkCandidate(base, trace, checkaddr))
-            return true;
+        if (checkaddr)
+            success = checkCandidate(base, trace, checkaddr);
     }
     saDestroy(&tocheck);
 
-    return false;
+    return success;
 }
