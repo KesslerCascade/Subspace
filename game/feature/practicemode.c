@@ -11,6 +11,8 @@
 #include "ftl/shipgraph.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
+#include "log/gamelog.h"
+#include "osdep.h"
 #include "patch/patchlist.h"
 
 void practiceSetSave(strref fn)
@@ -25,6 +27,12 @@ void practiceLoad()
 {
     if (!PracticeMode_feature.enabled || strEmpty(gs.practiceSave))
         return;
+
+    // LoadGame doesn't say if it fails, and the game crashes without a ship after the cleanup below
+    if (!osCanReadExclusive(strC(gs.practiceSave))) {
+        logFmt(Warn, _S"Can't open practice save: ${string}", stvar(strref, gs.practiceSave));
+        return;
+    }
 
     WorldManager* world = CApp_world(theApp);
     CommandGui* gui     = CApp_gui(theApp);
