@@ -147,7 +147,8 @@ static bool checkCandidate(addr_t base, DisasmTrace* trace, addr_t start)
 
         // pseudo-ops are done, we're disassembling something!
 
-        ulong isize = Disasm((uint8_t*)dts.p,
+        disasm.command = NULL;
+        ulong isize    = Disasm((uint8_t*)dts.p,
                              min(MAXCMDSIZE, code.end - dts.p),
                              dts.p,
                              &disasm,
@@ -326,7 +327,8 @@ static bool checkCandidate(addr_t base, DisasmTrace* trace, addr_t start)
 
         if (skip) {
             // if we're skipping, try to follow control flow if requested
-            uchar cmdtype  = disasm.command->type & C_TYPEMASK;
+            // (there is no command if it's an instruction that the disassembler doesn't know)
+            uchar cmdtype  = disasm.command ? disasm.command->type & C_TYPEMASK : C_BAD;
             bool instmatch = false;
 
             if (dts.flow == DT_FLOW_JMP_ALL || dts.flow == DT_FLOW_JMP_BOTH)
