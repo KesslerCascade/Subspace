@@ -1,8 +1,9 @@
-#include <iup.h>
+#include <cxui.h>
 #include "subspace.h"
 
-#define RUNHISTORYWIN_WIDTH 800
-#define RUNHISTORYWIN_HEIGHT 300
+// The inside of the window, in device-independent pixels
+#define RUNHISTORYWIN_WIDTH 1184
+#define RUNHISTORYWIN_HEIGHT 524
 
 typedef enum RunHistoryColumn {
     RHC_Start,
@@ -12,48 +13,49 @@ typedef enum RunHistoryColumn {
     RHC_Sector,
     RHC_Difficulty,
     RHC_Category,
-    RHC_Notes
+    RHC_Notes,
+    RHC_Count
 } RunHistoryColumn;
 
+class CxUiGrid;
+class CxUiListStore;
+class CxUiTimer;
+class CxUiWindow;
 class SubspaceUI;
 class RunHistoryWin {
     Subspace *ss;
     SubspaceUI *ui;
 
-    Ihandle *win;
+    object[CxUiWindow] win;
+    object[CxUiGrid] grid;
+    object[CxUiListStore] store;
+    object[CxUiTimer] searchtimer;
 
-    Ihandle *search;
-    Ihandle *category;
-    Ihandle *rmtx;
-    Ihandle *status;
-    Ihandle *pages;
-    Ihandle *pgup;
-    Ihandle *pgdown;
+    // these belong to win
+    CxUiTextField *search;
+    CxUiLabel *status;
+    CxUiLabel *pages;
+    CxUiButton *pgup;
+    CxUiButton *pgdown;
+    CxUiButton *loadbtn;
+    CxUiButton *abandonbtn;
+    CxUiButton *deletebtn;
 
-    Ihandle *loadbtn;
-    Ihandle *editbtn;
-    Ihandle *abandonbtn;
-    Ihandle *deletebtn;
-
-    Ihandle *searchtimer;
-
-    string searchtxt;
-    string catfilter;
     int page;
     int npages;
     RunHistoryColumn sort;
     bool sortdesc;
 
-    sarray[sarray[stvar]] rows;
-    int selectrow;
+    sarray[int64] runids;       // of each row
+    sarray[int32] results;      // of each row, RunResult
 
     bool make();
     void show();
-    standalone int onClose(Ihandle *ih);
     void query();
     void finish();
-    void select(int row);
+    void updateButtons();
     int64 selectedRunId();
 
     factory create(SubspaceUI *ui);
+    init();
 }

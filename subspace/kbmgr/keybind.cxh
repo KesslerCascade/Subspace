@@ -4,7 +4,7 @@
 class KeyBind {
     weak[SubspaceFeature] owner;
     string name;
-    int iupkey;
+    int key;        // CxUiKey, 0 if unbound
     int ftlkey;
 
     factory create(SubspaceFeature *owner, strref name);

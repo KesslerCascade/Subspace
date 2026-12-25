@@ -1,10 +1,11 @@
 #include <cx/taskqueue.cxh>
 #include "ui/panel/panel.cxh"
+#include "ui/widget/barchart.cxh"
 
 class ScrapGraphPanel extends Panel {
-    Ihandle *plot;
-    int ds;
-    int ds2;
+    object[BarChart] chart;
+    int rewards;        // series in the chart
+    int items;
     [sorted] sarray[int64] sectoridx;
 
     void clear();

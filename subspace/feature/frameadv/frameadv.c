@@ -9,7 +9,7 @@
 #include "feature/frameadv/frameadv.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <iupkey.h>
+#include <cxui/keys.h>
 #include "kbmgr/kbmgr.h"
 
 _objfactory_guaranteed FrameAdv* FrameAdv_create(Subspace* ss)
@@ -20,7 +20,7 @@ _objfactory_guaranteed FrameAdv* FrameAdv_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"FrameAdv");
 
-    kbmgrReg(ss->kbmgr, self, _S"frameadv_advance", K_grave);
+    kbmgrReg(ss->kbmgr, self, _S"frameadv_advance", CXUI_KEY_Grave);
 
     objInstInit(self);
     return self;

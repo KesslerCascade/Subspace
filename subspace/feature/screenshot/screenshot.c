@@ -11,13 +11,14 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include <cx/utils.h>
-#include <iupkey.h>
+#include <cxui/keys.h>
 #include "control/controlserver.h"
 #include "feature/screenshot/screenshotpage.h"
 #include "kbmgr/kbmgr.h"
 #include "run/runinfo.h"
 #include "util/pathfilter.h"
 #include "util/pathsubst.h"
+#include "ui/subspaceui.h"
 
 #define MAX_FILE_ALTERNATES 999
 
@@ -49,7 +50,7 @@ _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"Screenshot");
 
-    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", K_F12);
+    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", CXUI_KEY_F12);
 
     objInstInit(self);
     return self;

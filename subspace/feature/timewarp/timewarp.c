@@ -9,9 +9,10 @@
 #include "feature/timewarp/timewarp.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <iupkey.h>
+#include <cxui/keys.h>
 #include "feature/timewarp/timewarppage.h"
 #include "kbmgr/kbmgr.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed TimeWarp* TimeWarp_create(Subspace* ss)
 {
@@ -21,9 +22,9 @@ _objfactory_guaranteed TimeWarp* TimeWarp_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"TimeWarp");
 
-    kbmgrReg(ss->kbmgr, self, _S"timewarp_increase", K_bracketright);
-    kbmgrReg(ss->kbmgr, self, _S"timewarp_decrease", K_bracketleft);
-    kbmgrReg(ss->kbmgr, self, _S"timewarp_cancel", K_backslash);
+    kbmgrReg(ss->kbmgr, self, _S"timewarp_increase", CXUI_KEY_BracketRight);
+    kbmgrReg(ss->kbmgr, self, _S"timewarp_decrease", CXUI_KEY_BracketLeft);
+    kbmgrReg(ss->kbmgr, self, _S"timewarp_cancel", CXUI_KEY_Backslash);
 
     objInstInit(self);
     return self;

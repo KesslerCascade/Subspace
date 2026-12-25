@@ -12,6 +12,7 @@ else()
     set(as_subproject ZLIB)
 
     set(CX_TLS OFF CACHE INTERNAL "Build mbedTLS cryptography library" FORCE)
+    set(CX_UI ON CACHE INTERNAL "Build cxui, the user interface library" FORCE)
     add_subdirectory(cx)
 
     set(BUILD_SHARED_LIBS OFF CACHE INTERNAL "Build shared libraries" FORCE)

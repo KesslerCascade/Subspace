@@ -9,13 +9,14 @@
 #include "ui/win/settingswin.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <cx/format.h>
 #include "feature/featureregistry.h"
 #include "ui/page/features/featurespage.h"
 #include "ui/page/keybinds/keybindspage.h"
 #include "ui/page/setup/setuppage.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iupsetobj.h"
+#include "ui/win/mainwin.h"
+
+#define LIST_WIDTH 165
 
 static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
 {
@@ -32,9 +33,8 @@ static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
     foreach (hashtable, hti, self->ss->freg->features) {
         SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
         SettingsPage* page    = featureCreateSettingsPage(feat, ui);
-        if (page) {
-            saPush(&self->pages, object, page);
-        }
+        if (page)
+            saPushC(&self->pages, object, &page);
     }
 }
 
@@ -55,27 +55,41 @@ _objinit_guaranteed bool SettingsWin_init(_In_ SettingsWin* self)
 {
     // Autogen begins -----
     saInit(&self->pages, object, 1);
-    saInit(&self->zboxmap, int32, 1);
+    saInit(&self->listed, int32, 1);
     return true;
     // Autogen ends -------
 }
 
-static int closebtn_action(Ihandle* ih)
+static CxUiResult onCloseButton(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    SettingsWin* win = iupGetParentObj(SettingsWin, ih);
-    if (win) {
-        settingswinOnClose(win->win);
-    }
-    return IUP_DEFAULT;
+    SettingsWin* self = stvlNextPtr(cvars);
+    cxuiWindowClose(self->win);
+    return CXUI_Handled;
 }
 
-static int pagelist_change(Ihandle* ih, char* text, int item, int state)
+static CxUiResult onListChange(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SettingsWin* win = iupGetParentObj(SettingsWin, ih);
-    if (win) {
-        settingswinShowPageByList(win, item);
-    }
-    return IUP_DEFAULT;
+    SettingsWin* self = stvlNextPtr(cvars);
+    int64 row         = cxuiGridSelected(self->pagelist);
+    if (row >= 0 && row < saSize(self->listed))
+        settingswinShowPage(self, self->listed.a[row]);
+    return CXUI_Handled;
+}
+
+int64 SettingsWin_rowCount(_In_ SettingsWin* self)
+{
+    return saSize(self->listed);
+}
+
+bool SettingsWin_cell(_In_ SettingsWin* self, _Out_ CxUiCell* out, int64 row, int32 col)
+{
+    if (row < 0 || row >= saSize(self->listed))
+        return false;
+
+    SettingsPage* page = self->pages.a[self->listed.a[row]];
+    strDup(&out->text, page->title);
+    out->image = ssuiImage(self->ui, page->imgname, cxuiWidgetScale(self->pagelist));
+    return true;
 }
 
 bool SettingsWin_make(_In_ SettingsWin* self)
@@ -83,76 +97,73 @@ bool SettingsWin_make(_In_ SettingsWin* self)
     if (self->win)
         return true;
 
-    self->pagelist = IupFlatList();
-    IupSetAttribute(self->pagelist, "SIZE", "110x30");
-    IupSetAttribute(self->pagelist, "EXPAND", "VERTICAL");
-    IupSetAttribute(self->pagelist, "FLATSCROLLBAR", "VERTICAL");
-    IupSetAttribute(self->pagelist, "ICONSPACING", "4");
-    iupSetObj(self->pagelist, ObjNone, self, self->ui);
-    IupSetCallback(self->pagelist, "FLAT_ACTION", (Icallback)pagelist_change);
+    self->win = cxuiWindowCreate(
+        &(CxUiWindowDesc){ .title  = langGet(self->ss, _S"settings_title"),
+                           .size   = { SETTINGSWIN_WIDTH, SETTINGSWIN_HEIGHT },
+                           .sizing = CXUI_SIZE_Fixed,
+                           .theme  = CXUI_Theme_Light });
 
-    Ihandle* closebtn = IupButton(langGetC(self->ss, "settings_close"), NULL);
-    IupSetAttribute(closebtn, "CPADDING", "6x3");
-    IupSetCallback(closebtn, "ACTION", (Icallback)closebtn_action);
-    iupSetObj(closebtn, ObjNone, self, self->ui);
+    CxUiBox* outer = cxuiBoxCreate(
+        &(CxUiBoxDesc){ .orient = CXUI_ORIENT_V, .margin = { 10, 12, 10, 13 }, .gap = 18 });
+    cxuiWidgetSetExpand(outer, CXUI_EXPAND_Both);
+    cxuiContainerAppend(self->win, outer);
 
-    self->pagezbox = IupZbox(NULL);
-    IupSetAttribute(self->pagezbox, "CHILDSIZEALL", "NO");
+    CxUiBox* body = cxuiBoxCreate(&(CxUiBoxDesc){ .gap = 3 });
+    cxuiWidgetSetExpand(body, CXUI_EXPAND_Both);
+    cxuiContainerAppend(outer, body);
 
-    Ihandle* pageframe = IupFrame(self->pagezbox);
+    CxUiGridColumn column = { .flags = CXUI_COL_Stretch };
+    self->pagelist        = cxuiGridCreate(&(CxUiGridDesc){ .columns   = &column,
+                                                            .ncolumns  = 1,
+                                                            .flags     = CXUI_GRID_NoHeader,
+                                                            .rowHeight = cxuiLen(24) });
+    cxuiWidgetSetNaturalSize(self->pagelist, cxuiLen(LIST_WIDTH), cxuiLen(100));
+    cxuiWidgetSetExpand(self->pagelist, CXUI_EXPAND_V);
+    cxuiGridSetSource(self->pagelist, ObjInst(self));
+    cxuiOnChange(self->pagelist, onListChange, stvar(ptr, self));
+    CxUiPanel* frame = cxuiPanelCreate(&(CxUiPanelDesc){ .border = 1 });
+    cxuiContainerAppend(frame, self->pagelist);
+    cxuiContainerAppend(body, frame);
+    objRelease(&frame);
 
-    // set up pages
-    for (int i = 0; i < saSize(self->pages); i++) {
-        settingspageMake(self->pages.a[i], self->pagelist);
-        IupAppend(self->pagezbox, self->pages.a[i]->h);
+    frame = cxuiPanelCreate(&(CxUiPanelDesc){ .orient = CXUI_ORIENT_V, .border = 1 });
+    cxuiWidgetSetExpand(frame, CXUI_EXPAND_Both);
+    cxuiContainerAppend(body, frame);
+
+    self->pagezbox = cxuiZBoxCreate(NULL);
+    cxuiWidgetSetExpand(self->pagezbox, CXUI_EXPAND_Both);
+    cxuiContainerAppend(frame, self->pagezbox);
+    foreach (sarray, idx, SettingsPage*, page, self->pages) {
+        settingspageMake(page);
+        cxuiContainerAppend(self->pagezbox, page->h);
     }
 
-    Ihandle* dlglayout = IupVbox(IupHbox(self->pagelist, pageframe, NULL),
-                                 IupHbox(IupFill(), closebtn, NULL),
-                                 NULL);
-    IupSetAttribute(dlglayout, "CMARGIN", "3x3");
-    IupSetAttribute(dlglayout, "CGAP", "2");
+    CxUiBox* buttons = pageRow(outer, 0);
+    pageFill(buttons);
+    pageWinButton(buttons, langGet(self->ss, _S"settings_close"), onCloseButton, self);
 
-    self->win  = IupDialog(dlglayout);
-    string tmp = 0;
-    strFormat(&tmp, _S"${int}x${int}", stvar(int32, SETTINGSWIN_WIDTH), stvar(int32, SETTINGSWIN_HEIGHT));
-    IupSetAttribute(self->win, "SIZE", strC(tmp));
-    IupSetAttribute(self->win, "RESIZE", "NO");
-    IupSetAttribute(self->win, "TITLE", langGetC(self->ss, "settings_title"));
-    IupSetAttribute(self->win, "ICON", "SUBSPACE_ICON");
-    iupSetObj(self->win, self, ObjNone, self->ui);
-    IupSetAttribute(self->win, "PARENTDIALOG", "SUBSPACE_MAINWIN");
-
-    IupSetCallback(self->win, "CLOSE_CB", (Icallback)SettingsWin_onClose);
-
-    strDestroy(&tmp);
+    objRelease(&outer);
+    objRelease(&body);
+    objRelease(&frame);
     return true;
 }
 
 void SettingsWin_show(_In_ SettingsWin* self)
 {
     settingswinMake(self);
-
-    IupMap(self->win);
-    settingswinUpdateList(self);
     settingswinUpdateAll(self);
-
-    IupShowXY(self->win, IUP_CENTER, IUP_CENTER);
-    IupSetAttribute(self->win, "SIMULATEMODAL", "YES");
-
     settingswinShowPage(self, 0);
-
-    // queue up a redraw after the window is shown; this fixes a 1 pixel shift when it's first
-    // updated
-    ssuiUpdateSettings(self->ui, NULL);
+    cxuiWindowShowModal(self->win, self->ui->mainw->win, NULL);
 }
 
 bool SettingsWin_updatePage(_In_ SettingsWin* self, _In_opt_ strref name)
 {
+    if (!self->win)
+        return false;
+
     foreach (sarray, idx, SettingsPage*, page, self->pages) {
-        if (strEq(name, page->name)) {
+        if (strEq(name, page->name))
             return settingspageUpdate(page);
-        }
     }
 
     return false;
@@ -160,24 +171,32 @@ bool SettingsWin_updatePage(_In_ SettingsWin* self, _In_opt_ strref name)
 
 void SettingsWin_updateAll(_In_ SettingsWin* self)
 {
+    if (!self->win)
+        return;
+
     settingswinUpdateList(self);
     foreach (sarray, idx, SettingsPage*, page, self->pages) {
         settingspageUpdate(page);
     }
 }
 
-int SettingsWin_onClose(Ihandle* ih)
-{
-    IupSetAttribute(ih, "SIMULATEMODAL", "NO");
-    IupHide(ih);
-    return IUP_DEFAULT;
-}
-
 void SettingsWin_finish(_In_ SettingsWin* self)
 {
-    if (self->win)
-        IupDestroy(self->win);
-    self->win = NULL;
+    if (!self->win)
+        return;
+
+    cxuiGridSetSource(self->pagelist, (ObjInst*)NULL);
+    cxuiDestroy(self->win);
+    objRelease(&self->win);
+}
+
+static void selectListed(SettingsWin* self)
+{
+    int32 row = saFind(self->listed, int32, self->curpage);
+    if (row >= 0)
+        cxuiGridSetSelected(self->pagelist, row, 1, true);
+    else
+        cxuiGridClearSelection(self->pagelist);
 }
 
 void SettingsWin_showPage(_In_ SettingsWin* self, int num)
@@ -185,78 +204,39 @@ void SettingsWin_showPage(_In_ SettingsWin* self, int num)
     if (num < 0 || num >= saSize(self->pages))
         return;
 
+    self->curpage = num;
     settingspageShow(self->pages.a[num]);
-
-    for (int i = 0; i < saSize(self->zboxmap); i++) {
-        if (num == self->zboxmap.a[i]) {
-            IupSetInt(self->pagelist, "VALUE", i + 1);
-            break;
-        }
-    }
-    IupSetAttributeHandle(self->pagezbox, "VALUE", self->pages.a[num]->h);
-}
-
-void SettingsWin_showPageByList(_In_ SettingsWin* self, int listid)
-{
-    if (listid < 1 || listid > saSize(self->zboxmap))
-        return;
-
-    SettingsPage* page = self->pages.a[self->zboxmap.a[listid - 1]];
-    settingspageShow(page);
-    IupSetInt(self->pagelist, "VALUE", listid);
-    IupSetAttributeHandle(self->pagezbox, "VALUE", page->h);
+    cxuiZBoxSetActive(self->pagezbox, num);
+    selectListed(self);
 }
 
 void SettingsWin_updateList(_In_ SettingsWin* self)
 {
-    int curval           = IupGetInt(self->pagelist, "VALUE");
-    string curtitle      = 0;
+    if (!self->win)
+        return;
 
-    if (curval > 0)
-        strDup(&curtitle, (strref)IupGetAttributeId(self->pagelist, "", curval));
-
-    // clear list
-    IupSetAttribute(self->pagelist, "1", NULL);
-    saClear(&self->zboxmap);
-
-    // build out the list
-    int listid = 1;
-    for (int i = 0; i < saSize(self->pages); i++) {
-        SettingsPage* page = self->pages.a[i];
-        bool visible       = true;
-
-        // if this page is linked to a feature, it must be enabled to be visible
+    saClear(&self->listed);
+    foreach (sarray, idx, SettingsPage*, page, self->pages) {
+        // a page linked to a feature is only there while it's enabled
         SubspaceFeature* feat = objAcquireFromWeak(SubspaceFeature, page->owner);
-        if (feat)
-            visible &= featureIsEnabled(feat);
-
+        if (!feat || featureIsEnabled(feat))
+            saPush(&self->listed, int32, idx);
         objRelease(&feat);
-
-        if (visible) {
-            IupSetAttributeId(self->pagelist, "", listid, strC(page->title));
-
-            if (curtitle && strEq(curtitle, page->title))
-                IupSetInt(self->pagelist, "VALUE", listid);   // restore current selection
-
-            if (!strEmpty(page->imgname))
-                IupSetAttributeId(self->pagelist, "IMAGE", listid, strC(page->imgname));
-
-            // fill out array of actual page indices in list ID order
-            saPush(&self->zboxmap, int32, i);
-
-            listid++;
-        }
     }
 
-    strDestroy(&curtitle);
+    cxuiGridReset(self->pagelist);
+    selectListed(self);
 }
 
 void SettingsWin_destroy(_In_ SettingsWin* self)
 {
     SettingsWin_finish(self);
     // Autogen begins -----
+    objRelease(&self->win);
+    objRelease(&self->pagelist);
+    objRelease(&self->pagezbox);
     saDestroy(&self->pages);
-    saDestroy(&self->zboxmap);
+    saDestroy(&self->listed);
     // Autogen ends -------
 }
 

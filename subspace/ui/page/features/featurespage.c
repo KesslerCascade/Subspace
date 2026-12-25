@@ -9,14 +9,23 @@
 #include "ui/page/features/featurespage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <iupdraw.h>
 #include "feature/featureregistry.h"
 #include "ui/subspaceui.h"
+#include "ui/widget/uitext.h"
+
+#define CARD_HEIGHT 75
+
+static const CxUiColor cardbg          = CXUI_HEX(0xffffff);
+static const CxUiColor cardbgenabled   = CXUI_HEX(0xf0fff0);
+static const CxUiColor cardbgunavail   = CXUI_HEX(0xc8c8c8);
+static const CxUiColor cardtext        = CXUI_HEX(0x000000);
+static const CxUiColor cardtextunavail = CXUI_HEX(0x606060);
+static const CxUiColor cardhover       = CXUI_HEX(0x6060c0);
 
 _objinit_guaranteed bool FeaturesPage_init(_In_ FeaturesPage* self)
 {
-    saInit(&self->featpanels, ptr, 8);
     // Autogen begins -----
+    saInit(&self->cards, object, 1);
     return true;
     // Autogen ends -------
 }
@@ -31,293 +40,198 @@ _objfactory_guaranteed FeaturesPage* FeaturesPage_create(SubspaceUI* ui)
 
     self->name = _S"features";
     strDup(&self->title, langGet(self->ss, _S"settings_features"));
-    strDup(&self->imgname, _S"IMAGE_PUZZLE_PIECE_SMALL");
+    strDup(&self->imgname, _S"puzzle-piece-small");
 
     objInstInit(self);
     return self;
 }
 
-static bool setPanelState(Ihandle* fpanel, bool available, bool enabled, bool optional, bool hidden,
-                          bool locked)
+static void toggle(FeatureCard* self)
 {
-    bool refreshlayout = false;
-    int curavail       = IupGetInt(fpanel, "PANEL_AVAILABLE");
-    int curenabled     = IupGetInt(fpanel, "PANEL_ENABLED");
-    int curhidden      = IupGetInt(fpanel, "PANEL_HIDDEN");
-    int curlocked      = IupGetInt(fpanel, "PANEL_LOCKED");
-    int newavail       = available ? 1 : 0;
-    int newenabled     = enabled ? 1 : 0;
-    int newlocked      = locked ? 1 : 0;
-    int newhidden      = hidden || (!available && optional);
-
-    if (curavail != newavail || curenabled != newenabled || curhidden != newhidden ||
-        curlocked != newlocked) {
-        IupSetInt(fpanel, "PANEL_AVAILABLE", newavail);
-        IupSetInt(fpanel, "PANEL_ENABLED", newenabled);
-        IupSetInt(fpanel, "PANEL_HIDDEN", newhidden);
-        IupSetInt(fpanel, "PANEL_LOCKED", newlocked);
-        if (curhidden != newhidden) {
-            IupSetAttribute(fpanel, "FLOATING", newhidden ? "IGNORE" : "NO");
-            IupSetAttribute(fpanel, "VISIBLE", newhidden ? "NO" : "YES");
-            refreshlayout = true;
-        }
-        IupUpdate(fpanel);
+    bool allowed = false, enabled = false;
+    withReadLock (&self->feat->lock) {
+        allowed = self->feat->available && !self->feat->locked;
+        enabled = self->feat->enabled;
     }
 
-    return refreshlayout;
+    if (allowed)
+        featureEnable(self->feat, !enabled);
 }
 
-static int panel_button(Ihandle* ih, int button, int pressed, int x, int y, char* status)
+static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
 {
-    if (button != IUP_BUTTON1 || pressed != 0)
-        return IUP_DEFAULT;
+    FeatureCard* self = stvlNextPtr(cvars);
+    CxUiDraw* d       = ev->draw;
+    CxUiSize sz       = cxuiDrawSize(d);
+    float32 scale     = cxuiDrawScale(d);
+    bool highlight    = self->available && !self->locked && (self->focus || self->hover);
+    CxUiColor fg      = self->available ? cardtext : cardtextunavail;
+    CxUiFont* title   = uiFontFor(&self->titlefont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, CXUI_FONT_Bold);
+    CxUiFont* desc    = uiFontFor(&self->descfont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, 0);
 
-    SubspaceFeature* feat = (SubspaceFeature*)IupGetAttribute(ih, "FEATURE");
-    FeaturesPage* fpage   = iupGetParentObj(FeaturesPage, ih);
-    IupSetAttribute(ih, "PANEL_FOCUS", "0");   // hover border shouldn't stick around just because
-                                               // clicking gave it focus
+    cxuiDrawFill(d,
+                 0,
+                 0,
+                 sz.w,
+                 sz.h,
+                 !self->available ? cardbgunavail : (self->enabled ? cardbgenabled : cardbg));
+    cxuiDrawFrame(d,
+                  0,
+                  0,
+                  sz.w,
+                  sz.h,
+                  cxuiPx(self->canvas, highlight ? 4 : 1),
+                  highlight ? cardhover : cardtext);
 
-    if (feat && fpage) {
-        rwlockAcquireRead(&feat->lock);
-        if (feat->available && !feat->locked) {
-            bool enabled;
-            enabled = feat->enabled;
-            rwlockReleaseRead(&feat->lock);
+    CxUiFontMetrics fm;
+    cxuiFontMetrics(title, &fm);
+    int32 margin = cxuiPx(self->canvas, 8);
+    CxUiRect box = { margin, margin, sz.w - margin * 2, fm.height };
 
-            featureEnable(feat, !enabled);
+    if (self->locked) {
+        CxUiImage* img = ssuiImage(self->ui, _S"lock", scale);
+        if (img) {
+            CxUiSize isz = cxuiImageSize(img);
+            cxuiDrawImage(d,
+                          img,
+                          NULL,
+                          (CxUiRect){ box.x + box.w - isz.w, box.y, isz.w, isz.h });
+            box.w -= isz.w + cxuiPx(self->canvas, 6);
+        }
+    }
+
+    if (self->enabled && self->available) {
+        CxUiFont* small = uiFontFor(&self->enabledfont,
+                                    CxUiWidget(self->canvas),
+                                    UI_FONT_SANS,
+                                    8,
+                                    CXUI_FONT_Italic);
+        strref text = langGet(self->ss, _S"feature_enabled");
+        cxuiDrawTextBox(d, small, box, text, CXUI_TEXT_Right | CXUI_TEXT_Middle, fg);
+        box.w -= cxuiFontAdvance(small, text) + cxuiPx(self->canvas, 6);
+    }
+
+    uiTextDrawFit(d, title, box, self->title, CXUI_TEXT_Left | CXUI_TEXT_Middle, fg);
+
+    int32 top = box.y + box.h + cxuiPx(self->canvas, 6);
+    uiTextDrawWrapped(d,
+                      desc,
+                      (CxUiRect){ margin, top, sz.w - margin * 2, sz.h - top - cxuiPx(self->canvas, 2) },
+                      self->desc,
+                      CXUI_TEXT_Left,
+                      fg);
+    return CXUI_Handled;
+}
+
+static CxUiResult onMouse(stvlist* cvars, CxUiMouseEvent* ev)
+{
+    FeatureCard* self = stvlNextPtr(cvars);
+    CxUiSize sz       = { 0 };
+    bool clicked      = false;
+
+    cxuiCanvasSize(self->canvas, &sz);
+    self->hover = ev->action != CXUI_MOUSE_Leave && ev->x >= 0 && ev->y >= 0 && ev->x < sz.w &&
+        ev->y < sz.h;
+
+    if (ev->button == CXUI_BTN_Left) {
+        if (ev->action == CXUI_MOUSE_Up) {
+            clicked       = self->pressed && self->hover;
+            self->pressed = false;
         } else {
-            rwlockReleaseRead(&feat->lock);
+            self->pressed = true;
+            self->focus   = false;
         }
     }
+    cxuiCanvasInvalidateAll(self->canvas);
 
-    return IUP_DEFAULT;
+    if (clicked)
+        toggle(self);
+    return CXUI_Handled;
 }
 
-static int panel_key(Ihandle* ih, int c, int press)
+static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
 {
-    if (!(press == 0 && c == K_SP))
-        return IUP_DEFAULT;
+    FeatureCard* self = stvlNextPtr(cvars);
 
-    SubspaceFeature* feat = (SubspaceFeature*)IupGetAttribute(ih, "FEATURE");
-    FeaturesPage* fpage   = iupGetParentObj(FeaturesPage, ih);
+    if (!ev->down || ev->repeat || ev->key != CXUI_KEY_Space)
+        return CXUI_Default;
 
-    if (feat && fpage) {
-        rwlockAcquireRead(&feat->lock);
-        if (feat->available && !feat->locked) {
-            bool enabled;
-            enabled = feat->enabled;
-            rwlockReleaseRead(&feat->lock);
+    toggle(self);
+    return CXUI_Handled;
+}
 
-            featureEnable(feat, !enabled);
-        } else {
-            rwlockReleaseRead(&feat->lock);
-        }
+static CxUiResult onFocus(stvlist* cvars, CxUiFocusEvent* ev)
+{
+    FeatureCard* self = stvlNextPtr(cvars);
+    // the border shouldn't stick around just because clicking gave it focus
+    self->focus = ev->gained && !self->pressed;
+    cxuiCanvasInvalidateAll(self->canvas);
+    return CXUI_Handled;
+}
+
+_objfactory_guaranteed FeatureCard* FeatureCard_create(SubspaceUI* ui, SubspaceFeature* feat)
+{
+    FeatureCard* self;
+    self = objInstCreate(FeatureCard);
+
+    self->ss   = ui->ss;
+    self->ui   = ui;
+    self->feat = feat;
+
+    string key = 0;
+    strConcat(&key, _S"feature_", feat->name);
+    strLower(&key);
+    strDup(&self->title, langGet(self->ss, key));
+    strAppend(&key, _S"_desc");
+    strDup(&self->desc, langGet(self->ss, key));
+    strDestroy(&key);
+
+    self->canvas = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetNaturalSize(self->canvas, cxuiLen(100), cxuiLen(CARD_HEIGHT));
+    cxuiWidgetSetExpand(self->canvas, CXUI_EXPAND_H);
+    cxuiOnPaint(self->canvas, onPaint, stvar(ptr, self));
+    cxuiOnMouse(self->canvas, onMouse, stvar(ptr, self));
+    cxuiOnKey(self->canvas, onKey, stvar(ptr, self));
+    cxuiOnFocus(self->canvas, onFocus, stvar(ptr, self));
+
+    objInstInit(self);
+    return self;
+}
+
+void FeatureCard_update(_In_ FeatureCard* self)
+{
+    bool hidden = false;
+
+    withReadLock (&self->feat->lock) {
+        self->available = self->feat->available;
+        self->enabled   = self->feat->enabled;
+        self->locked    = self->feat->locked;
+        hidden          = self->feat->hidden || (!self->feat->available && self->feat->optional);
     }
 
-    return IUP_DEFAULT;
+    cxuiWidgetSetVisible(self->canvas, !hidden);
+    cxuiCanvasInvalidateAll(self->canvas);
 }
 
-static const char* panelbg          = "255 255 255";
-static const char* panelbgenabled   = "240 255 240";
-static const char* panelbgunavail   = "200 200 200";
-static const char* paneltext        = "0 0 0";
-static const char* paneltextunavail = "96 96 96";
-static const char* panelfont        = "Helvetica, 9";
-static const char* panelfonttitle   = "Helvetica, Bold 9";
-static const char* panelfontenabled = "Helvetica, Italic 8";
-static const char* hovercolor       = "96 96 192";
-
-#define iupROUND(_x) ((int)((_x) > 0 ? (_x) + 0.5 : (_x) - 0.5))
-static int panel_draw(Ihandle* ih, float posx, float posy)
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool FeaturesPage_make(_In_ FeaturesPage* self)
 {
-    Subspace* ss           = iupGetSubspace(ih);
-    bool avail             = IupGetInt(ih, "PANEL_AVAILABLE");
-    bool enabled           = IupGetInt(ih, "PANEL_ENABLED");
-    bool focus             = IupGetInt(ih, "PANEL_FOCUS");
-    bool hover             = IupGetInt(ih, "PANEL_HOVER");
-    bool locked            = IupGetInt(ih, "PANEL_LOCKED");
-    bool drawhover         = avail && !locked && (focus || hover);
-    Ihandle* lockimg       = NULL;
-    const char* paneltitle = IupGetAttribute(ih, "PANEL_TITLE");
-    const char* paneldesc  = IupGetAttribute(ih, "PANEL_DESC");
-    int w, h, charw, charh;
+    CxUiScrollBox* box = cxuiScrollBoxCreate(&(CxUiScrollBoxDesc){ .orient = CXUI_ORIENT_V,
+                                                                   .scroll = CXUI_EXPAND_V,
+                                                                   .margin = { 10, 12, 10, 10 },
+                                                                   .gap    = 7 });
+    cxuiWidgetSetExpand(box, CXUI_EXPAND_Both);
 
-    if (!ss || !paneltitle || !paneldesc)
-        return IUP_DEFAULT;
-
-    IupDrawBegin(ih);
-    IupDrawGetSize(ih, &w, &h);
-    IupGetIntInt(ih, "CHARSIZE", &charw, &charh);
-
-    int xmargin = iupROUND((3 * charw) / 4.0);
-    int ymargin = iupROUND((3 * charh) / 8.0);
-    int xgap    = iupROUND((3 * charw) / 4.0);
-    int ygap    = iupROUND((3 * charh) / 8.0);
-
-    // background
-    IupSetAttribute(ih, "DRAWCOLOR", avail ? (enabled ? panelbgenabled : panelbg) : panelbgunavail);
-    IupSetAttribute(ih, "DRAWSTYLE", "FILL");
-    IupDrawRectangle(ih, 1, 1, w - 2, h - 2);
-
-    // outer border
-    IupSetAttribute(ih, "DRAWCOLOR", drawhover ? hovercolor : paneltext);
-    IupSetAttribute(ih, "DRAWSTYLE", "STROKE");
-    if (drawhover)
-        IupSetInt(ih, "DRAWLINEWIDTH", iupROUND((3 * charw) / 4.0));
-    IupDrawRectangle(ih, 0, 0, w - 1, h - 1);
-    IupSetAttribute(ih, "DRAWLINEWIDTH", "1");
-
-    IupSetAttribute(ih, "DRAWTEXTCLIP", "YES");
-    IupSetAttribute(ih, "DRAWTEXTWRAP", "NO");
-
-    int ew  = 0;   // enabled text width
-    int ewm = 0;   // ew with margin
-    int liw  = 0;   // lock icon width
-    int liwm = 0;   // lock icon with margin
-    int dummy;
-    if (enabled && avail) {
-        IupSetAttribute(ih, "DRAWFONT", panelfontenabled);
-        IupDrawGetTextSize(ih, langGetC(ss, "feature_enabled"), -1, &ew, &dummy);
-        ew++;
-        ewm = ew + 6;
-    }
-    if (locked) {
-        lockimg = IupGetHandle("IMAGE_LOCK");
-        if (lockimg) {
-            liw  = IupGetInt(lockimg, "WIDTH");
-            liwm = liw + 6;
-        }
-    }
-
-    IupSetAttribute(ih, "DRAWCOLOR", avail ? paneltext : paneltextunavail);
-    IupSetAttribute(ih, "DRAWFONT", panelfonttitle);
-    int th = 0;
-    IupDrawGetTextSize(ih, paneltitle, -1, &dummy, &th);
-    IupDrawText(ih,
-                paneltitle,
-                -1,
-                2 + xmargin,
-                2 + ymargin,
-                w - ewm - liwm - xmargin * 2 - 4,
-                h - ymargin * 2 - 4);
-
-    if (locked && lockimg) {
-        IupDrawImage(ih, "IMAGE_LOCK", w - liw - xmargin - 2, 2 + ymargin, 0, 0);
-    }
-    if (enabled && avail) {
-        IupSetAttribute(ih, "DRAWFONT", panelfontenabled);
-        IupDrawText(ih,
-                    langGetC(ss, "feature_enabled"),
-                    -1,
-                    w - ew - liwm - xmargin - 2,
-                    2 + ymargin,
-                    ew,
-                    h - ymargin * 2 - 4);
-    }
-
-    IupSetAttribute(ih, "DRAWFONT", panelfont);
-    IupSetAttribute(ih, "DRAWTEXTWRAP", "YES");
-    IupDrawText(ih,
-                paneldesc,
-                -1,
-                2 + xmargin,
-                2 + ymargin + th + ygap,
-                w - xmargin * 2 - 4,
-                h - th - ymargin * 2 - 4);
-
-    IupDrawEnd(ih);
-
-    return IUP_DEFAULT;
-}
-
-static int panel_getfocus(Ihandle* ih)
-{
-    IupSetInt(ih, "PANEL_FOCUS", 1);
-    IupRedraw(ih, 0);
-    return IUP_DEFAULT;
-}
-
-static int panel_killfocus(Ihandle* ih)
-{
-    IupSetInt(ih, "PANEL_FOCUS", 0);
-    IupRedraw(ih, 0);
-    return IUP_DEFAULT;
-}
-
-static int panel_enterwindow(Ihandle* ih)
-{
-    IupSetInt(ih, "PANEL_HOVER", 1);
-    IupRedraw(ih, 0);
-    return IUP_DEFAULT;
-}
-
-static int panel_leavewindow(Ihandle* ih)
-{
-    IupSetInt(ih, "PANEL_HOVER", 0);
-    IupRedraw(ih, 0);
-    return IUP_DEFAULT;
-}
-
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool FeaturesPage_make(_In_ FeaturesPage* self, Ihandle* list)
-{
-    Ihandle* vbox = IupVbox(NULL);
-    IupSetAttribute(vbox, "CMARGIN", "6x6");
-    IupSetAttribute(vbox, "CGAP", "4");
-
-    Ihandle* instlabel = IupLabel(langGetC(self->ss, "settings_features_instruction"));
-    IupSetAttribute(instlabel, "SIZE", "1x18");
-    IupSetAttribute(instlabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(instlabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(instlabel, "WORDWRAP", "YES");
-    IupAppend(vbox, instlabel);
-
-    Ihandle* instspc = IupSpace();
-    IupSetAttribute(instspc, "SIZE", "1x1");
-    IupAppend(vbox, instspc);
+    pageText(box, langGet(self->ss, _S"settings_features_instruction"), 40);
 
     foreach (hashtable, hti, self->ss->freg->features) {
-        SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
-        string sname          = 0;
-        strConcat(&sname, _S"feature_", feat->name);
-        strLower(&sname);
-
-        Ihandle* cpanel = IupCanvas(NULL);
-        IupSetStrAttribute(cpanel, "PANEL_TITLE", strC(langGet(self->ss, sname)));
-        strAppend(&sname, _S"_desc");
-        IupSetStrAttribute(cpanel, "PANEL_DESC", strC(langGet(self->ss, sname)));
-        strDestroy(&sname);
-        IupSetAttribute(cpanel, "BORDER", "NO");
-        IupSetAttribute(cpanel, "EXPAND", "HORIZONTAL");
-        IupSetAttribute(cpanel, "SIZE", "1x40");
-        IupSetAttribute(cpanel, "FEATURE", (char*)feat);
-        iupSetObj(cpanel, ObjNone, self, self->ui);
-
-        IupSetCallback(cpanel, "ACTION", (Icallback)panel_draw);
-        IupSetCallback(cpanel, "GETFOCUS_CB", (Icallback)panel_getfocus);
-        IupSetCallback(cpanel, "KILLFOCUS_CB", (Icallback)panel_killfocus);
-        IupSetCallback(cpanel, "ENTERWINDOW_CB", (Icallback)panel_enterwindow);
-        IupSetCallback(cpanel, "LEAVEWINDOW_CB", (Icallback)panel_leavewindow);
-        IupSetCallback(cpanel, "BUTTON_CB", (Icallback)panel_button);
-        IupSetCallback(cpanel, "KEYPRESS_CB", (Icallback)panel_key);
-
-        IupAppend(vbox, cpanel);
-
-        saPush(&self->featpanels, ptr, cpanel);
+        FeatureCard* card = featurecardCreate(self->ui, (SubspaceFeature*)htiVal(object, hti));
+        cxuiContainerAppend(box, card->canvas);
+        saPushC(&self->cards, object, &card);
     }
 
-    IupAppend(vbox, IupFill());
-
-    self->h = IupScrollBox(vbox);
-
-    iupLoadImage(self->ss, _S"IMAGE_LOCK", _S"svg", _S"subspace:/lock.svg", self->h);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_PUZZLE_PIECE_SMALL",
-                 _S"svg",
-                 _S"subspace:/puzzle-piece-small.svg",
-                 list);
-
+    self->h = CxUiWidget(box);
     return true;
 }
 
@@ -325,35 +239,28 @@ extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool FeaturesPage_update(_In_ FeaturesPage* self)
 {
-    int idx = 0;
-    bool refreshlayout = false;
-    foreach (sarray, idx, Ihandle*, fpanel, self->featpanels) {
-        SubspaceFeature* feat = (SubspaceFeature*)IupGetAttribute(fpanel, "FEATURE");
-
-        if (feat) {
-            bool avail, enabled, optional, hidden, locked;
-            withReadLock (&feat->lock) {
-                avail    = feat->available;
-                enabled  = feat->enabled;
-                optional = feat->optional;
-                hidden   = feat->hidden;
-                locked   = feat->locked;
-            }
-
-            refreshlayout |= setPanelState(fpanel, avail, enabled, optional, hidden, locked);
-        }
+    foreach (sarray, idx, FeatureCard*, card, self->cards) {
+        featurecardUpdate(card);
     }
-
-    if (refreshlayout)
-        IupRefreshChildren(self->h);
-
     return true;
 }
 
 void FeaturesPage_destroy(_In_ FeaturesPage* self)
 {
     // Autogen begins -----
-    saDestroy(&self->featpanels);
+    saDestroy(&self->cards);
+    // Autogen ends -------
+}
+
+void FeatureCard_destroy(_In_ FeatureCard* self)
+{
+    // Autogen begins -----
+    objRelease(&self->canvas);
+    strDestroy(&self->title);
+    strDestroy(&self->desc);
+    objRelease(&self->titlefont);
+    objRelease(&self->descfont);
+    objRelease(&self->enabledfont);
     // Autogen ends -------
 }
 

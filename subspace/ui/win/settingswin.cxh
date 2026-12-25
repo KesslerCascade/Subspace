@@ -1,32 +1,38 @@
-#include <iup.h>
+#include <cxui.h>
+#include <cxui/core/cxuigrid.cxh>
 #include "subspace.h"
 #include "ui/page/settingspage.cxh"
 
-#define SETTINGSWIN_WIDTH 500
-#define SETTINGSWIN_HEIGHT 400
+// The inside of the window, in device-independent pixels
+#define SETTINGSWIN_WIDTH 734
+#define SETTINGSWIN_HEIGHT 711
 
+class CxUiWindow;
+class CxUiZBox;
 class SubspaceUI;
-class SettingsWin {
+class SettingsWin implements CxUiGridSource {
     Subspace *ss;
     SubspaceUI *ui;
 
-    Ihandle *win;
-    Ihandle *pagelist;
-    Ihandle *pagezbox;
+    object[CxUiWindow] win;
+    object[CxUiGrid] pagelist;
+    object[CxUiZBox] pagezbox;
 
     sarray[object[SettingsPage]] pages;
-    sarray[int32] zboxmap;
-    void showPage(int num);
-    void showPageByList(int listid);
+    sarray[int32] listed;       // which page each line of the list is
+    int32 curpage;
 
     bool make();
     void show();
+    void showPage(int num);
     void updateList();
     bool updatePage(strref name);
     void updateAll();
     void finish();
 
-    standalone int onClose(Ihandle *ih);
+    int64 rowCount();
+    bool cell([out] CxUiCell* out, int64 row, int32 col);
+
     factory create(SubspaceUI *ui);
     init();
 }

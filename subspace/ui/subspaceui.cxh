@@ -1,11 +1,13 @@
 #include <cx/taskqueue.cxh>
 #include "subspace.h"
+#include <cxui.h>
 #include "lang/lang.h"
 
 typedef void (*uiNotifyCallback)(void *self, strref event, stvlist *params);
 
 #define ssuiNotify(self, event, ...) SubspaceUI__notify(self, event, count_macro_args(__VA_ARGS__), (stvar[]){ __VA_ARGS__ })
 
+class CxUiImage;
 class MainWin;
 class SettingsWin;
 class RunHistoryWin;
@@ -17,6 +19,8 @@ class RunHistoryWin;
     object[MainWin] mainw;
     object[SettingsWin] settingsw;
     object[RunHistoryWin] runhistw;
+
+    hashtable[string,object] images;    // by name and DPI; UI thread only
 
     RWLock listenerlock;
     hashtable[string,sarray] listeners;
@@ -31,6 +35,8 @@ class RunHistoryWin;
     void update();
     void updateMain(strref panel);
     void updateSettings(strref page);
+
+    [opt] CxUiImage* image(strref name, float32 scale);
 
     bool listen(ObjInst* listener, uiNotifyCallback func, strref event);
     unbound void _notify(strref event, int n, stvar params[]);

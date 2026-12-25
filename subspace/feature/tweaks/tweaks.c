@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "feature/tweaks/tweakspage.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed Tweaks* Tweaks_create(Subspace* ss)
 {

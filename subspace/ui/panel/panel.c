@@ -10,35 +10,24 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "ui/subspaceui.h"
-#include "ui/util/iupsetobj.h"
-
-const char* panelbg = "32 32 32";
 
 void Panel_destroy(_In_ Panel* self)
 {
+    cxuiDestroy(self->h);
     // Autogen begins -----
+    objRelease(&self->h);
     strDestroy(&self->title);
     // Autogen ends -------
 }
 
 bool Panel_make(_In_ Panel* self)
 {
-    if (self->h) {
-        iupSetObj(self->h, self, ObjNone, self->ui);
-        if (!strEmpty(self->title))
-            IupSetAttribute(self->h, "TABTITLE", strC(self->title));
-    }
     return true;
 }
 
 bool Panel_update(_In_ Panel* self)
 {
     return true;
-}
-
-void Panel_remap(_In_ Panel* self)
-{
-    // do nothing
 }
 
 intptr Panel_cmp(_In_ Panel* self, Panel* other, uint32 flags)

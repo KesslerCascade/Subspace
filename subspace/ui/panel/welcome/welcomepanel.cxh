@@ -1,6 +1,9 @@
 #include "ui/panel/panel.cxh"
+#include "ui/widget/flowtext.cxh"
 
 class WelcomePanel extends Panel {
+    object[FlowText] text;
+
     factory create(SubspaceUI *ui);
     override make;
 }

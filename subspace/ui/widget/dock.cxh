@@ -1,0 +1,110 @@
+#include <cx/container.h>
+#include <cxui.h>
+
+class CxUiBox;
+class CxUiCanvas;
+class CxUiFont;
+class CxUiPanel;
+class CxUiSplit;
+class CxUiWidget;
+class CxUiZBox;
+class Dock;
+class DockNode;
+
+typedef enum DockNodeType {
+    DOCK_Empty,     // a placeholder that pages can be put in
+    DOCK_Tabs,
+    DOCK_Split,
+} DockNodeType;
+
+typedef struct Dock Dock;
+typedef struct DockNode DockNode;
+typedef struct DockPage DockPage;
+
+// Asks for the menu of a tab, or if page is NULL, of a node. x and y are physical pixels in w.
+typedef void (*dockMenuFn)(void *ctx, DockNode *node, DockPage *page, CxUiWidget *w, int32 x, int32 y);
+// The user changed the layout
+typedef void (*dockChangedFn)(void *ctx);
+
+// Something that can be shown on a tab
+class DockPage {
+    string name;
+    string title;
+    object[CxUiWidget] widget;
+    DockNode *node;     // where it is, NULL if it isn't in the layout
+
+    factory create(strref name, strref title, CxUiWidget *widget);
+}
+
+class DockNode {
+    Dock *dock;
+    DockNode *parent;   // NULL for the root
+    DockNodeType type;
+    object[CxUiWidget] widget;
+
+    // for DOCK_Split
+    bool vertical;      // the bar is, so the children are side by side
+    object[DockNode] first;
+    object[DockNode] second;
+
+    // for DOCK_Tabs
+    sarray[object[DockPage]] pages;
+    sarray[int32] tabx;     // right edge of each tab when last painted
+    object[CxUiCanvas] strip;
+    object[CxUiZBox] zbox;
+    int32 hover;            // -1 for none
+
+    // for DOCK_Tabs and DOCK_Empty, while something is dragged over it
+    bool isdrop;
+    int32 dropat;           // tab it goes before, -1 to go last
+
+    factory create(Dock *dock, DockNodeType type, bool vertical);
+    init();
+
+    // Share of a split's space that the first child gets, 0 to 1
+    void setValue(float32 value);
+    float32 value();
+    // Puts the children in a new split
+    void setChildren(DockNode *first, DockNode *second);
+    // Puts a page that isn't in the layout on a new tab
+    bool insert(int32 at, DockPage *page);
+    int32 active();
+    void setActive(int32 at);
+}
+
+// A tree of splits with tabs in them, that the user can rearrange by dragging tabs
+class Dock {
+    object[CxUiBox] box;
+    object[DockNode] root;
+    sarray[object[DockPage]] pages;     // all of them, in the layout or not
+
+    void *ctx;
+    dockMenuFn menu;
+    dockChangedFn changed;
+
+    object[DockPage] drag;      // tab under the mouse button
+    int32 dragx;                // where it was pressed
+    int32 dragy;
+    bool dragging;              // it has moved far enough
+    object[DockNode] drop;      // where it would go
+
+    factory create(void *ctx, dockMenuFn menu, dockChangedFn changed);
+    init();
+
+    void addPage(strref name, strref title, CxUiWidget *widget);
+    [opt] DockPage *page(strref name);
+
+    void setRoot(DockNode *root);
+    // Puts a page on a tab, moving it if it is somewhere already
+    // @param at Tab it goes before, -1 for last; not used for an empty node, which becomes tabs
+    void place(DockNode *node, int32 at, DockPage *page);
+    void removePage(DockPage *page);
+    // Splits a node, leaving it in the first half and the second one empty
+    void split(DockNode *node, bool vertical);
+    // Takes out an empty node other than the root, giving its space to its neighbor
+    void removeEmpty(DockNode *node);
+
+    void replace(DockNode *old, DockNode *with);
+    void setDrop(DockNode *node, int32 at);
+    [opt] DockNode *nodeAt(int32 x, int32 y);
+}

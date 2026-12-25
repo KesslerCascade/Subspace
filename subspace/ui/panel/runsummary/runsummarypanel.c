@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "ui/subspaceui.h"
+#include "ui/widget/colors.h"
 
 _objfactory_guaranteed RunSummaryPanel* RunSummaryPanel_create(SubspaceUI* ui)
 {
@@ -29,8 +30,7 @@ extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool RunSummaryPanel_make(_In_ RunSummaryPanel* self)
 {
-    self->h = IupBackgroundBox(IupVbox(IupHbox(IupFill(), NULL), IupFill(), NULL));
-    IupSetAttribute(self->h, "BGCOLOR", panelbg);
+    self->h = CxUiWidget(cxuiPanelCreate(&(CxUiPanelDesc){ .bg = colorPanel }));
 
     return parent_make();
 }

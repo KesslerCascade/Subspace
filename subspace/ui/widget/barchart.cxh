@@ -1,0 +1,50 @@
+#include <cx/container.h>
+#include <cxui.h>
+
+class CxUiCanvas;
+class CxUiFont;
+
+// How a series of a bar chart looks
+typedef struct BarStyle {
+    CxUiColor color;
+    int32 width;        // of the bar, in percent of a category's space
+    bool stacked;       // on top of the stacked series before it, rather than from the axis
+    bool labels;        // shows the value in the bar
+} BarStyle;
+
+class BarSeries {
+    string name;
+    BarStyle style;
+    sarray[int32] values;   // by category
+
+    factory create(strref name, BarStyle style, int32 ncategories);
+}
+
+// A bar chart with a bar for each category, made of one or more series drawn in order. Changes show
+// when redraw is called.
+class BarChart {
+    object[CxUiCanvas] canvas;
+    object[CxUiFont] font;
+    CxUiColor bg;
+    CxUiColor fg;
+    bool legend;
+
+    sarray[string] categories;
+    sarray[object[BarSeries]] series;
+
+    // Where the last paint put things, for finding what is under the mouse
+    CxUiRect plot;
+    int32 top;          // value at the top of the plot
+
+    factory create(CxUiColor bg, CxUiColor fg, bool legend);
+    init();
+
+    // Takes out all categories and series
+    void clear();
+    // Adds a series with every value 0, and returns its number
+    int32 addSeries(strref name, BarStyle style);
+    void insertCategory(int32 at, strref name);
+    void setCategory(int32 at, strref name);
+    void setValue(int32 series, int32 category, int32 value);
+    void redraw();
+}

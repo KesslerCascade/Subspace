@@ -1,11 +1,10 @@
 #include <cx/taskqueue.cxh>
 #include "ui/panel/panel.cxh"
+#include "ui/widget/barchart.cxh"
 #include "run/logrelay.cxh"
 
 class HullGraphPanel extends Panel {
-    Ihandle *plot;
-    int ds[9];
-    int repairds;
+    object[BarChart] chart;
     [sorted] sarray[int64] sectoridx;
 
     void clear();

@@ -77,10 +77,11 @@ set(SUBSPACE_AUTOGEN
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
     ui/panel/welcome/welcomepanel.cxh
-    ui/util/iupattrdispatch.cxh
-    ui/util/iuprefreshdispatch.cxh
-    ui/util/iupsetimagedispatch.cxh
     ui/util/uiupdatedispatch.cxh
+    ui/widget/barchart.cxh
+    ui/widget/dock.cxh
+    ui/widget/flowtext.cxh
+    ui/widget/imagebutton.cxh
     ui/win/mainwin.cxh
     ui/win/runhistory.cxh
     ui/win/settingswin.cxh
@@ -160,6 +161,7 @@ add_executable(subspace
     ui/image/resample.c
     ui/image/drivers/imagepng.c
     ui/image/drivers/imagesvg.c
+    ui/page/pageform.c
     ui/page/settingspage.c
     ui/page/features/featurespage.c
     ui/page/keybinds/keybindspage.c
@@ -172,12 +174,12 @@ add_executable(subspace
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/welcomepanel.c
-    ui/util/iupattrdispatch.c
-    ui/util/iuploadimage.c
-    ui/util/iuprefreshdispatch.c
-    ui/util/iupsetimagedispatch.c
-    ui/util/settip.c
     ui/util/uiupdatedispatch.c
+    ui/widget/barchart.c
+    ui/widget/dock.c
+    ui/widget/flowtext.c
+    ui/widget/imagebutton.c
+    ui/widget/uitext.c
     ui/win/about.c
     ui/win/mainwin.c
     ui/win/mainwinlayout.c
@@ -190,6 +192,7 @@ add_executable(subspace
     win32/process.c
     win32/subspace.manifest
     win32/subspace.rc
+    win32/uimenu.c
     win32/win32.c
     filesys.c
     log.c
@@ -203,7 +206,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx iupcontrols iupplot sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg cxml)
+target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg cxml)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)

@@ -5,7 +5,7 @@ class RunTracker;
 class RunTrackerPage extends SettingsPage {
     RunTracker* feature;
 
-    Ihandle *rundirtext;
+    CxUiTextField *rundirtext;
 
     factory create(RunTracker* feature, SubspaceUI* ui);
     override make;

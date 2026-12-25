@@ -21,8 +21,7 @@
 #include "ui/panel/sectordetail/sectordetailpanel.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iuploadimage.h"
-#include "ui/util/iupsetobj.h"
+#include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
 #include "quitconfirm.h"
 
@@ -31,7 +30,8 @@
     saPush(&titles, string, p->title); \
     htInsertC(&tpanels, strref, p->title, object, &p)
 
-void MainWin_makeMenu(_In_ MainWin* self);
+void showLayoutMenu(void* ctx, DockNode* node, DockPage* page, CxUiWidget* w, int32 x, int32 y);
+
 static void MainWin_registerPanels(MainWin* self, SubspaceUI* ui)
 {
     Panel* p;
@@ -82,215 +82,198 @@ _objinit_guaranteed bool MainWin_init(_In_ MainWin* self)
     // Autogen ends -------
 }
 
-static int settingsbtn_action(Ihandle* ih)
+static void showSettings(SubspaceUI* ui)
 {
-    SubspaceUI* ui = iupGetUI(ih);
-    if (!ui)
-        return IUP_IGNORE;
-
     settingswinShow(ui->settingsw);
-    return IUP_DEFAULT;
 }
 
-static int playbtn_action(Ihandle* ih)
+static void playGame(SubspaceUI* ui)
 {
-    Subspace* ss = iupGetSubspace(ih);
-    if (!ss)
-        return IUP_IGNORE;
-
-    gmgrPlay(ss->gmgr, NULL);
-    return IUP_DEFAULT;
+    gmgrPlay(ui->ss->gmgr, NULL);
 }
 
-static int runtrackerbtn_action(Ihandle* ih)
+static void togglePause(SubspaceUI* ui)
 {
-    Subspace* ss = iupGetSubspace(ih);
-    MainWin* win = iupGetParentObj(MainWin, ih);
-    if (!ss || !win)
-        return IUP_IGNORE;
-
-    RunTracker* rt = fregGet(RunTracker, ss->freg);
+    RunTracker* rt = fregGet(RunTracker, ui->ss->freg);
 
     // same rules as feature enable/disable apply here; can't change it while the game is running
-    if (!featureIsLocked(rt)) {
+    if (rt && !featureIsLocked(rt)) {
         runtrackerPause(rt, !runtrackerIsPaused(rt));
-        mainwinUpdate(win);
+        mainwinUpdate(ui->mainw);
     }
-
-    return IUP_DEFAULT;
 }
 
-static int menubtn_action(Ihandle* ih)
+static void showMainMenu(SubspaceUI* ui)
 {
-    MainWin* win = iupGetParentObj(MainWin, ih);
-    if (win) {
-        int mx, my;
-        IupGetIntInt(NULL, "CURSORPOS", &mx, &my);
-        mainwinShowMenu(win, mx, my);
+    mainwinShowMenu(ui->mainw);
+}
+
+static void checkLayout(MainWin* self)
+{
+    if (self->layoutDirty) {
+        self->layoutDirty = false;
+        mainwinSaveLayout(self);
     }
-    return IUP_DEFAULT;
+}
+
+static CxUiResult onClose(stvlist* cvars, CxUiCloseEvent* ev)
+{
+    MainWin* self = stvlNextPtr(cvars);
+    bool quit     = true;
+    checkLayout(self);
+
+    // check if a recorded run is in progress
+    GameInst* inst = subspaceGame(self->ss);
+    RunInfo* run   = inst ? ginstRun(inst) : NULL;
+    if (run && runinfoIsRecording(run))
+        quit = confirmQuit(self->ss);
+    objRelease(&run);
+    objRelease(&inst);
+
+    if (!quit)
+        return CXUI_Handled;
+
+    self->ss->exit = true;
+    eventSignal(&self->ss->notify);
+    return CXUI_Default;
+}
+
+static CxUiResult onShowState(stvlist* cvars, CxUiShowStateEvent* ev)
+{
+    MainWin* self   = stvlNextPtr(cvars);
+    self->showstate = ev->state;
+    return CXUI_Default;
+}
+
+static CxUiResult onResize(stvlist* cvars, CxUiResizeEvent* ev)
+{
+    MainWin* self = stvlNextPtr(cvars);
+    CxUiPlacement place;
+    CxUiSize size;
+
+    // don't save the size of a maximized window
+    if (self->showstate != CXUI_WINDOW_Normal ||
+        (cxuiWindowPlacement(self->win, &place) && place.state != CXUI_WINDOW_Normal))
+        return CXUI_Default;
+
+    if (cxuiWindowSize(self->win, &size) && size.w > 0 && size.h > 0 &&
+        (size.w != self->size.w || size.h != self->size.h)) {
+        self->size = size;
+        mainwinSetLayoutDirty(self);
+    }
+
+    return CXUI_Default;
+}
+
+static CxUiResult onTimer(stvlist* cvars, CxUiTimerEvent* ev)
+{
+    checkLayout(stvlNextPtr(cvars));
+    return CXUI_Handled;
+}
+
+static void onLayoutChanged(void* ctx)
+{
+    mainwinSetLayoutDirty((MainWin*)ctx);
+}
+
+static void addButton(MainWin* self, CxUiBox* sidebar, ImageButton** out, strref tip,
+                      uiActionFn action)
+{
+    *out = imagebuttonCreate(self->ui, langGet(self->ss, tip), action);
+    cxuiContainerAppend(sidebar, (*out)->canvas);
 }
 
 bool MainWin_make(_In_ MainWin* self)
 {
-    self->timer = IupTimer();
-    iupSetObj(self->timer, ObjNone, self, self->ui);
-    IupSetCallback(self->timer, "ACTION_CB", MainWin_onTimer);
-    IupSetAttribute(self->timer, "TIME", "10000");
-    IupSetAttribute(self->timer, "RUN", "YES");
+    SSDNode* sets = self->ss->settings;
 
+    self->dock = dockCreate(self, showLayoutMenu, onLayoutChanged);
     foreach (hashtable, hti, self->panels) {
         Panel* p = objDynCast(Panel, htiVal(object, hti));
-        if (p)
+        if (p) {
             panelMake(p);
+            dockAddPage(self->dock, p->name, p->title, p->h);
+        }
     }
     panelMake(self->welcomepanel);
-
-    // wait on these three
-    iupLoadImageWait(self->ss,
-                     _S"IMAGE_RUNTRACKER_SIDEBAR",
-                     _S"svg",
-                     _S"subspace:/runtrackerbar.svg");
-    iupLoadImageWait(self->ss, _S"IMAGE_HAMBURGER", _S"svg", _S"subspace:/hamburger.svg");
-    iupLoadImageWait(self->ss, _S"IMAGE_SETTINGS", _S"svg", _S"subspace:/settings.svg");
-    iupLoadImageWait(self->ss, _S"IMAGE_PLAY", _S"svg", _S"subspace:/play.svg");
-
-    self->menubtn = IupFlatButton(NULL);
-    IupSetAttribute(self->menubtn, "IMAGE", "IMAGE_HAMBURGER");
-    IupSetAttribute(self->menubtn, "IMAGEHIGHLIGHT", "IMAGE_HAMBURGER_HOVER");
-    IupSetAttribute(self->menubtn, "HLCOLOR", NULL);
-    IupSetAttribute(self->menubtn, "PSCOLOR", NULL);
-    IupSetAttribute(self->menubtn, "BORDERWIDTH", "0");
-    IupSetAttribute(self->menubtn, "TIP", langGetC(self->ss, "hamburger_tip"));
-    iupSetObj(self->menubtn, ObjNone, self, self->ui);
-    IupSetCallback(self->menubtn, "FLAT_ACTION", menubtn_action);
-
-    Ihandle* settings = IupFlatButton(NULL);
-    IupSetAttribute(settings, "IMAGE", "IMAGE_SETTINGS");
-    IupSetAttribute(settings, "IMAGEHIGHLIGHT", "IMAGE_SETTINGS_HOVER");
-    IupSetAttribute(settings, "HLCOLOR", NULL);
-    IupSetAttribute(settings, "PSCOLOR", NULL);
-    IupSetAttribute(settings, "BORDERWIDTH", "0");
-    IupSetAttribute(settings, "TIP", langGetC(self->ss, "settings_tip"));
-    iupSetObj(settings, ObjNone, self, self->ui);
-    IupSetCallback(settings, "FLAT_ACTION", settingsbtn_action);
-
-    self->playbtn = IupFlatButton(NULL);
-    IupSetAttribute(self->playbtn, "IMAGE", "IMAGE_PLAY");
-    IupSetAttribute(self->playbtn, "IMAGEHIGHLIGHT", "IMAGE_PLAY_HOVER");
-    IupSetAttribute(self->playbtn, "IMAGEINACTIVE", "IMAGE_PLAY_DISABLED");
-    IupSetAttribute(self->playbtn, "HLCOLOR", NULL);
-    IupSetAttribute(self->playbtn, "PSCOLOR", NULL);
-    IupSetAttribute(self->playbtn, "BORDERWIDTH", "0");
-    IupSetAttribute(self->playbtn, "TIP", langGetC(self->ss, "play_tip"));
-    iupSetObj(self->playbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->playbtn, "FLAT_ACTION", playbtn_action);
-
-    self->runtrackerbtn = IupFlatButton(NULL);
-    IupSetAttribute(self->runtrackerbtn, "IMAGE", "IMAGE_RUNTRACKER_SIDEBAR");
-    IupSetAttribute(self->runtrackerbtn, "IMAGEHIGHLIGHT", "IMAGE_RUNTRACKER_HOVER");
-    IupSetAttribute(self->runtrackerbtn, "HLCOLOR", NULL);
-    IupSetAttribute(self->runtrackerbtn, "PSCOLOR", NULL);
-    IupSetAttribute(self->runtrackerbtn, "BORDERWIDTH", "0");
-    IupSetStrAttribute(self->runtrackerbtn, "TIP", langGetC(self->ss, "runtracker_ready"));
-    IupSetAttribute(self->runtrackerbtn, "VISIBLE", "NO");
-    iupSetObj(self->runtrackerbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->runtrackerbtn, "FLAT_ACTION", runtrackerbtn_action);
-
-    self->sidebar = IupVbox(self->menubtn, self->playbtn, settings, self->runtrackerbtn, NULL);
-    IupSetAttribute(self->sidebar, "CGAP", "2");
-    IupSetAttribute(self->sidebar, "NCMARGIN", "2x2");
-    iupSetObj(self->sidebar, ObjNone, self, self->ui);
-
-    self->barsep = IupFlatSeparator();
-    self->zbox   = IupZbox(self->welcomepanel->h, NULL);
     mainwinLoadLayout(self);
-    IupAppend(self->zbox, self->root);
 
-    string tmp = 0;
-    if (ssdStringOut(self->ss->settings, _S"ftl/exe", &tmp)) {
-        IupSetAttribute(self->zbox, "VALUE_HANDLE", (char*)self->root);
-    } else {
-        IupSetAttribute(self->zbox, "VALUE_HANDLE", (char*)self->welcomepanel->h);
-    }
+    CxUiBox* sidebar = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V,
+                                                     .margin = { 3, 4, 3, 4 },
+                                                     .gap    = 4 });
+    addButton(self, sidebar, &self->menubtn, _S"hamburger_tip", showMainMenu);
+    imagebuttonSetImages(self->menubtn, _S"hamburger", _S"hamburger-hover", _S"hamburger");
+    addButton(self, sidebar, &self->playbtn, _S"play_tip", playGame);
+    imagebuttonSetImages(self->playbtn, _S"play", _S"play-hover", _S"play-disabled");
+    addButton(self, sidebar, &self->settingsbtn, _S"settings_tip", showSettings);
+    imagebuttonSetImages(self->settingsbtn, _S"settings", _S"settings-hover", _S"settings");
+    addButton(self, sidebar, &self->runtrackerbtn, _S"runtracker_ready", togglePause);
+    cxuiWidgetSetVisible(self->runtrackerbtn->canvas, false);
 
-    self->win = IupDialog(IupHbox(self->sidebar, self->barsep, self->zbox, NULL));
-    IupSetAttribute(self->win, "MINSIZE", "500x300");   // pixels, not the same units as SIZE
-    self->width  = ssdVal(int32, self->ss->settings, _S"ui/size/width", MAINWIN_DEFAULT_WIDTH);
-    self->height = ssdVal(int32, self->ss->settings, _S"ui/size/height", MAINWIN_DEFAULT_HEIGHT);
-    strFormat(&tmp, _S"${int}x${int}", stvar(int32, self->width), stvar(int32, self->height));
-    IupSetAttribute(self->win, "SIZE", strC(tmp));
-    IupSetAttribute(self->win, "SHRINK", "Yes");
-    IupSetAttribute(self->win, "TITLE", langGetC(self->ss, "subspace_title"));
-    IupSetAttribute(self->win, "ICON", "SUBSPACE_ICON");
-    iupSetObj(self->win, self, ObjNone, self->ui);
+    CxUiPanel* line = cxuiPanelCreate(&(CxUiPanelDesc){ .bg = colorBorder });
+    cxuiWidgetSetNaturalSize(line, cxuiLen(1), cxuiLen(1));
+    cxuiWidgetSetExpand(line, CXUI_EXPAND_V);
+    CxUiWidget* space = CxUiWidget(cxuiSpaceCreate(cxuiLen(2), cxuiLen(1)));
 
-    IupSetHandle("SUBSPACE_MAINWIN", self->win);
+    self->zbox = cxuiZBoxCreate(NULL);
+    cxuiWidgetSetExpand(self->zbox, CXUI_EXPAND_Both);
+    cxuiContainerAppend(self->zbox, self->welcomepanel->h);
+    cxuiContainerAppend(self->zbox, self->dock->box);
 
-    IupSetCallback(self->win, "CLOSE_CB", (Icallback)MainWin_onClose);
-    IupSetCallback(self->win, "RESIZE_CB", (Icallback)MainWin_onResize);
+    CxUiBox* content = cxuiBoxCreate(NULL);
+    cxuiWidgetSetExpand(content, CXUI_EXPAND_Both);
+    cxuiContainerAppend(content, sidebar);
+    cxuiContainerAppend(content, line);
+    cxuiContainerAppend(content, space);
+    cxuiContainerAppend(content, self->zbox);
 
-    MainWin_makeMenu(self);
+    self->size.w = ssdVal(int32, sets, _S"ui/size/width", MAINWIN_DEFAULT_WIDTH);
+    self->size.h = ssdVal(int32, sets, _S"ui/size/height", MAINWIN_DEFAULT_HEIGHT);
+    self->win    = cxuiWindowCreate(&(CxUiWindowDesc){ .title   = langGet(self->ss, _S"subspace_title"),
+                                                       .size    = self->size,
+                                                       .sizing  = CXUI_SIZE_Start,
+                                                       .minSize = { 484, 261 },
+                                                       .flags   = CXUI_WINDOW_Shrink,
+                                                       .theme   = CXUI_Theme_Light });
+    cxuiContainerAppend(self->win, content);
+    cxuiOnClose(self->win, onClose, stvar(ptr, self));
+    cxuiOnShowState(self->win, onShowState, stvar(ptr, self));
+    cxuiOnResize(self->win, onResize, stvar(ptr, self));
 
-    strDestroy(&tmp);
+    self->timer = cxuiTimerCreate(timeS(10), 0, onTimer, stvar(ptr, self));
+    cxuiTimerStart(self->timer);
+
+    objRelease(&sidebar);
+    objRelease(&line);
+    objRelease(&space);
+    objRelease(&content);
     return true;
 }
 
 void MainWin_show(_In_ MainWin* self)
 {
-    IupShowXY(self->win, IUP_CENTER, IUP_CENTER);
     mainwinUpdateAll(self);
-
-    // Background load the images that aren't needed right away (must do this AFTER map for refresh
-    // to work)
-    iupLoadImage(self->ss, _S"IMAGE_HAMBURGER_HOVER", _S"svg", _S"subspace:/hamburger-hover.svg", NULL);
-    iupLoadImage(self->ss, _S"IMAGE_SETTINGS_HOVER", _S"svg", _S"subspace:/settings-hover.svg", NULL);
-    iupLoadImage(self->ss, _S"IMAGE_PLAY_HOVER", _S"svg", _S"subspace:/play-hover.svg", NULL);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_RUNTRACKER_HOVER",
-                 _S"svg",
-                 _S"subspace:/runtrackerbar-hover.svg",
-                 NULL);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_RUNTRACKER_RECORDING",
-                 _S"svg",
-                 _S"subspace:/runtrackerbar-recording.svg",
-                 NULL);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_RUNTRACKER_PAUSED",
-                 _S"svg",
-                 _S"subspace:/runtrackerbar-paused.svg",
-                 NULL);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_RUNTRACKER_PAUSED_HOVER",
-                 _S"svg",
-                 _S"subspace:/runtrackerbar-paused-hover.svg",
-                 NULL);
-    iupLoadImage(self->ss, _S"IMAGE_PLAY_HOVER", _S"svg", _S"subspace:/play-hover.svg", NULL);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_PLAY_DISABLED",
-                 _S"svg",
-                 _S"subspace:/play-disabled.svg",
-                 self->playbtn);
+    cxuiWindowMoveNear(self->win, CxUiWindowNone, CXUI_NEAR_Center);
+    cxuiWindowShow(self->win, CXUI_SHOW_Normal);
 }
 
 void MainWin_update(_In_ MainWin* self)
 {
-    string tmp   = 0;
-    bool haveexe = false, pbenabled = false;
-    ;
-    if (ssdStringOut(self->ss->settings, _S"ftl/exe", &tmp)) {
-        haveexe = true;
-        IupSetAttribute(self->zbox, "VALUE_HANDLE", (char*)self->root);
-    } else {
-        IupSetAttribute(self->zbox, "VALUE_HANDLE", (char*)self->welcomepanel->h);
-    }
+    Subspace* ss   = self->ss;
+    string tmp     = 0;
+    bool pbenabled = false;
+    bool haveexe   = ssdStringOut(ss->settings, _S"ftl/exe", &tmp);
     strDestroy(&tmp);
+
+    if (!self->win)
+        return;
+
+    cxuiZBoxSetActive(self->zbox, haveexe ? 1 : 0);
 
     GameInst* inst = NULL;
     // update play button state
     if (haveexe) {
-        inst = subspaceGame(self->ss);
+        inst = subspaceGame(ss);
         if (inst) {
             GameInstState st = ginstGetState(inst);
             if (st == GI_Init || st == GI_Exited)
@@ -299,40 +282,29 @@ void MainWin_update(_In_ MainWin* self)
             pbenabled = true;
         }
     }
+    imagebuttonSetEnabled(self->playbtn, pbenabled);
 
     // update run tracker button state
-    RunTracker* rt = fregGet(RunTracker, self->ss->freg);
-    if (!rt || !featureIsEnabled(rt)) {
-        IupSetAttribute(self->runtrackerbtn, "VISIBLE", "NO");
-    } else {
+    RunTracker* rt = fregGet(RunTracker, ss->freg);
+    bool havert    = rt && featureIsEnabled(rt);
+    if (havert) {
         RunInfo* run = inst ? ginstRun(inst) : NULL;
+        strref img = _S"runtrackerbar", hover = _S"runtrackerbar-hover", tip = _S"runtracker_ready";
+
         if (run && runinfoIsRecording(run)) {
-            IupSetAttribute(self->runtrackerbtn, "IMAGE", "IMAGE_RUNTRACKER_RECORDING");
-            IupSetAttribute(self->runtrackerbtn, "IMAGEHIGHLIGHT", "IMAGE_RUNTRACKER_RECORDING");
-            IupSetStrAttribute(self->runtrackerbtn,
-                               "TIP",
-                               langGetC(self->ss, "runtracker_recording"));
+            img = hover = _S"runtrackerbar-recording";
+            tip         = _S"runtracker_recording";
         } else if (runtrackerIsPaused(rt)) {
-            IupSetAttribute(self->runtrackerbtn, "IMAGE", "IMAGE_RUNTRACKER_PAUSED");
+            img = _S"runtrackerbar-paused";
             // only give hover feedback if feature is unlocked and can be toggled
-            if (!featureIsLocked(rt))
-                IupSetAttribute(self->runtrackerbtn,
-                                "IMAGEHIGHLIGHT",
-                                "IMAGE_RUNTRACKER_PAUSED_HOVER");
-            else
-                IupSetAttribute(self->runtrackerbtn, "IMAGEHIGHLIGHT", "IMAGE_RUNTRACKER_PAUSED");
-            IupSetStrAttribute(self->runtrackerbtn, "TIP", langGetC(self->ss, "runtracker_paused"));
-        } else {
-            IupSetAttribute(self->runtrackerbtn, "IMAGE", "IMAGE_RUNTRACKER_SIDEBAR");
-            IupSetAttribute(self->runtrackerbtn, "IMAGEHIGHLIGHT", "IMAGE_RUNTRACKER_HOVER");
-            IupSetStrAttribute(self->runtrackerbtn, "TIP", langGetC(self->ss, "runtracker_ready"));
+            hover = featureIsLocked(rt) ? img : _S"runtrackerbar-paused-hover";
+            tip   = _S"runtracker_paused";
         }
-        IupSetAttribute(self->runtrackerbtn, "VISIBLE", "YES");
+        imagebuttonSetImages(self->runtrackerbtn, img, hover, img);
+        cxuiWidgetSetTip(self->runtrackerbtn->canvas, langGet(ss, tip));
         objRelease(&run);
     }
-    IupUpdate(self->runtrackerbtn);
-
-    IupSetAttribute(self->playbtn, "ACTIVE", pbenabled ? "YES" : "NO");
+    cxuiWidgetSetVisible(self->runtrackerbtn->canvas, havert);
 
     objRelease(&inst);
 }
@@ -362,101 +334,30 @@ bool MainWin_updatePanel(_In_ MainWin* self, _In_opt_ strref name)
 
 void MainWin_finish(_In_ MainWin* self)
 {
-    if (self->m_practicesep)
-        IupDestroy(self->m_practicesep);
-    if (self->m_loadpractice)
-        IupDestroy(self->m_loadpractice);
-    if (self->win)
-        IupDestroy(self->win);
     if (self->timer)
-        IupDestroy(self->timer);
-    if (self->menu)
-        IupDestroy(self->menu);
-    if (self->layoutmenu)
-        IupDestroy(self->layoutmenu);
-    self->win        = NULL;
-    self->timer      = NULL;
-    self->menu       = NULL;
-    self->layoutmenu = NULL;
-    self->m_practicesep  = NULL;
-    self->m_loadpractice = NULL;
+        cxuiTimerStop(self->timer);
+    if (self->win)
+        cxuiDestroy(self->win);
+    objRelease(&self->timer);
+    objRelease(&self->win);
 }
 
 void MainWin_destroy(_In_ MainWin* self)
 {
     MainWin_finish(self);
     // Autogen begins -----
+    objRelease(&self->win);
+    objRelease(&self->menubtn);
+    objRelease(&self->playbtn);
+    objRelease(&self->settingsbtn);
+    objRelease(&self->runtrackerbtn);
+    objRelease(&self->zbox);
+    objRelease(&self->dock);
+    objRelease(&self->timer);
     strDestroy(&self->lastPracticeSaveDir);
     htDestroy(&self->panels);
     objRelease(&self->welcomepanel);
     // Autogen ends -------
-}
-
-static void checkLayout(MainWin* self)
-{
-    if (self->layoutDirty) {
-        self->layoutDirty = false;
-        mainwinSaveLayout(self);
-    }
-}
-
-int MainWin_onClose(Ihandle* ih)
-{
-    bool quit     = true;
-    MainWin* self = iupGetObj(MainWin, ih);
-    checkLayout(self);
-
-    // check if a recorded run is in progress
-    GameInst* inst = subspaceGame(self->ss);
-    RunInfo* run   = inst ? ginstRun(inst) : NULL;
-    if (run && runinfoIsRecording(run))
-        quit = confirmQuit(self->ss);
-    objRelease(&run);
-    objRelease(&inst);
-
-    if (quit) {
-        self->ss->exit = true;
-        eventSignal(&self->ss->notify);
-    }
-
-    return quit ? IUP_DEFAULT : IUP_IGNORE;
-}
-
-int MainWin_onResize(Ihandle* ih, int width, int height)
-{
-    MainWin* self = iupGetObj(MainWin, ih);
-    if (IupGetInt(ih, "MINIMIZED") == 0)
-        mainwinRecalcSize(self);
-
-    if (IupGetInt(ih, "MAXIMIZED") > 0 || IupGetInt(ih, "MINIMIZED") > 0)
-        return IUP_DEFAULT;   // don't save maximized "size"
-
-    int w, h;
-    if (IupGetIntInt(ih, "SIZE", &w, &h) == 2 && (w != self->width || h != self->height)) {
-        self->width  = w;
-        self->height = h;
-        mainwinSetLayoutDirty(self);
-    }
-
-    return IUP_DEFAULT;
-}
-
-void MainWin_recalcSize(_In_ MainWin* self)
-{
-    int w, h, sw, sh, bw, bh;
-    IupGetIntInt(self->win, "CLIENTSIZE", &w, &h);
-    IupGetIntInt(self->sidebar, "RASTERSIZE", &sw, &sh);
-    IupGetIntInt(self->barsep, "RASTERSIZE", &bw, &bh);
-    IupSetStrf(self->root, "RASTERSIZE", "%dx%d", w - sw - bw, h);
-    IupSetStrf(self->root, "MAXSIZE", "%dx%d", w - sw - bw, h);
-}
-
-int MainWin_onTimer(Ihandle* ih)
-{
-    MainWin* self = iupGetParentObj(MainWin, ih);
-    if (self)
-        checkLayout(self);
-    return IUP_DEFAULT;
 }
 
 void MainWin_setLayoutDirty(_In_ MainWin* self)
@@ -466,20 +367,9 @@ void MainWin_setLayoutDirty(_In_ MainWin* self)
 
 // Autogen begins -----
 // clang-format off
-void MainWin_makeMenu(_In_ MainWin* self);
-void MainWin_showMenu(_In_ MainWin* self, int mx, int my);
-void MainWin_showLayoutMenu(_In_ MainWin* self, Ihandle* tabparent, Ihandle* ih, int mx, int my);
+void MainWin_showMenu(_In_ MainWin* self);
 void MainWin_loadLayout(_In_ MainWin* self);
 void MainWin_saveLayout(_In_ MainWin* self);
-bool MainWin_isPanelInLayout(_In_ MainWin* self, _In_opt_ strref name);
-Ihandle* MainWin_createPlaceholder(_In_ MainWin* self);
-Ihandle* MainWin_createTabs(_In_ MainWin* self);
-Ihandle* MainWin_createSplit(_In_ MainWin* self, bool vertical);
-void MainWin_replaceSplitChild(_In_ MainWin* self, Ihandle* split, Ihandle* oh, Ihandle* nh, bool destroy);
-void MainWin_addTab(_In_ MainWin* self, Ihandle* attachto, Ihandle* addbefore, _In_opt_ strref name);
-void MainWin_removeTab(_In_ MainWin* self, Ihandle* tabparent, Ihandle* toremove);
-void MainWin_addSplit(_In_ MainWin* self, Ihandle* at, bool vertical);
-void MainWin_removePlaceholder(_In_ MainWin* self, Ihandle* ph);
 #include "ui/win/mainwin.auto.inc"
 // clang-format on
 // Autogen ends -------

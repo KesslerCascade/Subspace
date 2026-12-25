@@ -1,0 +1,44 @@
+#include "ui/widget/imagebutton.cxh"
+
+class CxUiCanvas;
+class CxUiFont;
+
+// One paragraph, which may have the button between two parts of its text
+class FlowPara {
+    string text;
+    string after;       // text after the button
+    float32 size;
+    bool bold;
+    bool button;
+    int32 gap;          // space below it, in device-independent pixels
+
+    object[CxUiFont] font;
+
+    factory create(strref text, float32 size, bool bold, int32 gap);
+}
+
+// Paragraphs of light text on a dark background, broken into lines to fit, with at most one button
+// in the text
+class FlowText {
+    SubspaceUI *ui;
+    object[CxUiCanvas] canvas;
+    sarray[object[FlowPara]] paras;
+    bool center;
+    float32 progress;   // 0 to 1, shown in a bar below the text; less for none
+
+    string btntitle;
+    string btnimage;
+    uiActionFn action;
+    object[CxUiFont] btnfont;
+    CxUiRect btnrect;   // where it was drawn last
+    bool btnenabled;
+    bool hover;
+    bool pressed;
+
+    factory create(SubspaceUI *ui, bool center);
+    void add(strref text, float32 size, bool bold, int32 gap);
+    void addButton(strref before, strref title, strref image, strref after, float32 size, int32 gap, uiActionFn action);
+    void setButtonEnabled(bool enabled);
+    void setProgress(float32 value);
+    init();
+}

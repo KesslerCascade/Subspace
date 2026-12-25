@@ -13,6 +13,7 @@
 #include <math.h>
 #include "feature/featureregistry.h"
 #include "feature/timewarp/timewarp.h"
+#include "ui/subspaceui.h"
 
 static int npow2(int val)
 {
@@ -26,7 +27,8 @@ static int npow2(int val)
     return ret;
 }
 
-static int nlog2(int val) {
+static int nlog2(int val)
+{
     if (val <= 1)
         return 0;
     int ret = 1;
@@ -51,7 +53,7 @@ _objfactory_guaranteed TimeWarpPage* TimeWarpPage_create(TimeWarp* feature, Subs
 
     self->name = _S"timewarp";
     strDup(&self->title, langGet(self->ss, _S"feature_timewarp"));
-    strDup(&self->imgname, _S"IMAGE_TIMEWARP");
+    strDup(&self->imgname, _S"hourglass");
 
     objInstInit(self);
     return self;
@@ -59,134 +61,116 @@ _objfactory_guaranteed TimeWarpPage* TimeWarpPage_create(TimeWarp* feature, Subs
 
 static void setMaxWarpLabel(TimeWarpPage* self, int val)
 {
-    strFormat(&self->maxwarptext, _S"${int}x", stvar(int32, npow2(val)));
-    IupSetAttribute(self->maxwarp_val_num, "TITLE", strC(self->maxwarptext));
+    string text = 0;
+    strFormat(&text, _S"${int}x", stvar(int32, npow2(val)));
+    cxuiLabelSetText(self->maxwarpnum, text);
+    strDestroy(&text);
 }
 
 static void setDoubleTapLabel(TimeWarpPage* self, int val)
 {
+    string text = 0;
     if (val == 0)
-        strDup(&self->doubletaptext, langGet(self->ss, _S"timewarp_doubletap_off"));
+        strDup(&text, langGet(self->ss, _S"timewarp_doubletap_off"));
     else
-        strFormat(&self->doubletaptext, _S"${int}x", stvar(int32, npow2(val)));
-    IupSetAttribute(self->doubletap_val_num, "TITLE", strC(self->doubletaptext));
+        strFormat(&text, _S"${int}x", stvar(int32, npow2(val)));
+    cxuiLabelSetText(self->doubletapnum, text);
+    strDestroy(&text);
 }
 
-static int val_changed(Ihandle* ih)
+static CxUiResult onMaxWarp(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    TimeWarpPage* page   = iupGetParentObj(TimeWarpPage, ih);
-    const char* whichval = IupGetAttribute(ih, "TIMEWARP_VAL");
+    TimeWarpPage* self = stvlNextPtr(cvars);
+    int val            = (int)round(cxuiSliderValue(self->maxwarp));
 
-    if (!page || !whichval)
-        return IUP_IGNORE;
-
-    TimeWarp* feat = page->feature;
-    char* valstr   = IupGetAttribute(ih, "VALUE");
-    int minval     = IupGetInt(ih, "MIN");
-    int maxval     = IupGetInt(ih, "MAX");
-
-    float64 val = atof(valstr);
-    int nval    = clamp(round(val), minval, maxval);
-    IupSetInt(ih, "VALUE", nval);
-
-    if (!strcmp(whichval, "MAXWARP")) {
-        ssdSet(feat->settings, _S"maxwarp", false, stvar(int32, npow2(nval)));
-        setMaxWarpLabel(page, nval);
-        featureSendSettingCur(feat, _S"maxwarp");
-    } else if (!strcmp(whichval, "DOUBLETAP")) {
-        ssdSet(feat->settings, _S"doubletap", false, stvar(int32, nval == 0 ? 0 : npow2(nval)));
-        setDoubleTapLabel(page, nval);
-        featureSendSettingCur(feat, _S"doubletap");
-    }
-
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings, _S"maxwarp", false, stvar(int32, npow2(val)));
+    setMaxWarpLabel(self, val);
+    featureSendSettingCur(self->feature, _S"maxwarp");
+    return CXUI_Handled;
 }
 
-static int slowmo_toggle(Ihandle* ih, int state)
+static CxUiResult onDoubleTap(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    TimeWarpPage* page = iupGetParentObj(TimeWarpPage, ih);
-    if (!page)
-        return IUP_IGNORE;
-    TimeWarp* feat = page->feature;
+    TimeWarpPage* self = stvlNextPtr(cvars);
+    int val            = (int)round(cxuiSliderValue(self->doubletap));
 
-    ssdSet(feat->settings, _S"allowslowmo", false, stvar(bool, state ? true : false));
-    featureSendSettingCur(feat, _S"allowslowmo");
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings,
+           _S"doubletap",
+           false,
+           stvar(int32, val == 0 ? 0 : npow2(val)));
+    setDoubleTapLabel(self, val);
+    featureSendSettingCur(self->feature, _S"doubletap");
+    return CXUI_Handled;
 }
 
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool TimeWarpPage_make(_In_ TimeWarpPage* self, Ihandle* list)
+static CxUiResult onSlowMotion(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    Ihandle* maxwarplbl = IupLabel(langGetC(self->ss, "timewarp_maxwarp"));
-    self->maxwarp_val   = IupVal("HORIZONTAL");
-    IupSetAttribute(self->maxwarp_val, "MIN", "1");
-    IupSetAttribute(self->maxwarp_val, "MAX", "5");
-    IupSetAttribute(self->maxwarp_val, "SHOWTICKS", "5");
-    IupSetAttribute(self->maxwarp_val, "STEP", "0.25");
-    IupSetAttribute(self->maxwarp_val, "PAGESTEP", "0.25");
-    IupSetAttribute(self->maxwarp_val, "MINSIZE", "200x0");
-    IupSetCallback(self->maxwarp_val, "VALUECHANGED_CB", (Icallback)val_changed);
-    IupSetAttribute(self->maxwarp_val, "TIMEWARP_VAL", "MAXWARP");
-    iupSetObj(self->maxwarp_val, ObjNone, self, self->ui);
-    setTip(self->maxwarp_val,
-           langGet(self->ss, _S"timewarp_maxwarp_tip"),
-           langGet(self->ss, _S"timewarp_maxwarp"),
-           1);
-    self->maxwarp_val_num = IupLabel("32");
-    IupSetAttribute(self->maxwarp_val_num, "EXPAND", "HORIZONTAL");
+    TimeWarpPage* self = stvlNextPtr(cvars);
 
-    Ihandle* doubletaplbl = IupLabel(langGetC(self->ss, "timewarp_doubletap"));
-    self->doubletap_val   = IupVal("HORIZONTAL");
-    IupSetAttribute(self->doubletap_val, "MIN", "0");
-    IupSetAttribute(self->doubletap_val, "MAX", "5");
-    IupSetAttribute(self->doubletap_val, "SHOWTICKS", "6");
-    IupSetAttribute(self->doubletap_val, "STEP", "0.2");
-    IupSetAttribute(self->doubletap_val, "PAGESTEP", "0.2");
-    IupSetAttribute(self->doubletap_val, "MINSIZE", "200x0");
-    IupSetCallback(self->doubletap_val, "VALUECHANGED_CB", (Icallback)val_changed);
-    IupSetAttribute(self->doubletap_val, "TIMEWARP_VAL", "DOUBLETAP");
-    iupSetObj(self->doubletap_val, ObjNone, self, self->ui);
-    setTip(self->doubletap_val,
-           langGet(self->ss, _S"timewarp_doubletap_tip"),
-           langGet(self->ss, _S"timewarp_doubletap"),
-           1);
-    self->doubletap_val_num = IupLabel(langGetC(self->ss, "timewarp_doubletap_off"));
-    IupSetAttribute(self->doubletap_val_num, "EXPAND", "HORIZONTAL");
+    ssdSet(self->feature->settings,
+           _S"allowslowmo",
+           false,
+           stvar(bool, cxuiCheckValue(self->allowslowmo)));
+    featureSendSettingCur(self->feature, _S"allowslowmo");
+    return CXUI_Handled;
+}
 
-    Ihandle* gbox = IupGridBox(maxwarplbl,
-                               self->maxwarp_val,
-                               self->maxwarp_val_num,
-                               doubletaplbl,
-                               self->doubletap_val,
-                               self->doubletap_val_num,
-                               NULL);
-    IupSetAttribute(gbox, "ORIENTATION", "HOROZINTAL");
-    IupSetAttribute(gbox, "ALIGNMENTLIN", "ABOTTOM");
-    IupSetAttribute(gbox, "NUMDIV", "3");
-    IupSetAttribute(gbox, "CMARGIN", "0x0");
-    IupSetAttribute(gbox, "CGAPLIN", "6");
-    IupSetAttribute(gbox, "CGAPCOL", "4");
-    IupSetAttribute(gbox, "SIZECOL", "-1");
-    IupSetAttribute(gbox, "SIZELIN", "-1");
+// Adds a line with a slider and a label for its value
+static CxUiSlider* addSlider(TimeWarpPage* self, CxUiGridBox* grid, strref name, int lowest,
+                             CxUiChangeFn changed, CxUiLabel** num)
+{
+    string tip = 0;
+    strConcat(&tip, name, _S"_tip");
 
-    Ihandle* sep1 = IupSpace();
-    IupSetAttribute(sep1, "SIZE", "1x6");
+    CxUiLabel* label = pageLabel(grid, langGet(self->ss, name));
+    cxuiWidgetSetAlign(label, CXUI_ALIGN_Start, CXUI_ALIGN_Center);
 
-    self->allowslowmo = IupToggle(langGetC(self->ss, "timewarp_allowslowmo"), NULL);
-    iupSetObj(self->allowslowmo, ObjNone, self, self->ui);
-    IupSetCallback(self->allowslowmo, "ACTION", (Icallback)slowmo_toggle);
-    setTip(self->allowslowmo,
-           langGet(self->ss, _S"timewarp_allowslowmo_tip"),
-           langGet(self->ss, _S"timewarp_allowslowmo"),
-           1);
+    CxUiSlider* slider = cxuiSliderCreate(&(CxUiSliderDesc){ .min      = lowest,
+                                                             .max      = 5,
+                                                             .value    = lowest,
+                                                             .step     = 1,
+                                                             .pageStep = 1,
+                                                             .ticks    = 6 - lowest,
+                                                             .length   = 200 });
+    cxuiWidgetSetTip(slider, langGet(self->ss, tip));
+    cxuiOnChange(slider, changed, stvar(ptr, self));
+    cxuiContainerAppend(grid, slider);
 
-    Ihandle* thevbox = IupVbox(gbox, sep1, self->allowslowmo, IupFill(), NULL);
-    IupSetAttribute(thevbox, "CMARGIN", "6x6");
-    IupSetAttribute(thevbox, "CGAP", "6");
-    self->h = IupBackgroundBox(thevbox);
+    *num = pageLabel(grid, langGet(self->ss, _S"timewarp_doubletap_off"));
+    cxuiWidgetSetAlign(*num, CXUI_ALIGN_Start, CXUI_ALIGN_Center);
 
-    iupLoadImage(self->ss, _S"IMAGE_TIMEWARP", _S"svg", _S"subspace:/hourglass.svg", list);
+    CxUiSlider* ret = slider;
+    objRelease(&slider);
+    strDestroy(&tip);
+    return ret;
+}
+
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool TimeWarpPage_make(_In_ TimeWarpPage* self)
+{
+    CxUiBox* box = pageColumn();
+
+    CxUiGridBox* grid = cxuiGridBoxCreate(
+        &(CxUiGridBoxDesc){ .ncols = 3, .colGap = 10, .rowGap = 11 });
+    cxuiContainerAppend(box, grid);
+    self->maxwarp   = addSlider(self, grid, _S"timewarp_maxwarp", 1, onMaxWarp, &self->maxwarpnum);
+    self->doubletap = addSlider(self,
+                                grid,
+                                _S"timewarp_doubletap",
+                                0,
+                                onDoubleTap,
+                                &self->doubletapnum);
+
+    pageSpace(box, 1, 8);
+    self->allowslowmo = pageCheck(box,
+                                  langGet(self->ss, _S"timewarp_allowslowmo"),
+                                  langGet(self->ss, _S"timewarp_allowslowmo_tip"),
+                                  onSlowMotion,
+                                  self);
+
+    self->h = CxUiWidget(box);
+    objRelease(&grid);
     return true;
 }
 
@@ -194,31 +178,22 @@ extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool TimeWarpPage_update(_In_ TimeWarpPage* self)
 {
-    // load in the current values
     TimeWarp* feat = self->feature;
+    int maxwarp = 0, doubletap = 0;
+    bool slowmo = false;
+
     withReadLock (&feat->lock) {
-        int val = nlog2(ssdVal(int32, feat->settings,_S"maxwarp", 32));
-        IupSetInt(self->maxwarp_val, "VALUE", val);
-        setMaxWarpLabel(self, val);
-
-        val = nlog2(ssdVal(int32, feat->settings, _S"doubletap", 0));
-        IupSetInt(self->doubletap_val, "VALUE", val);
-        setDoubleTapLabel(self, val);
-
-        IupSetAttribute(self->allowslowmo,
-                        "VALUE",
-                        ssdVal(bool, feat->settings, _S"allowslowmo", false) ? "ON" : "OFF");
+        maxwarp   = nlog2(ssdVal(int32, feat->settings, _S"maxwarp", 32));
+        doubletap = nlog2(ssdVal(int32, feat->settings, _S"doubletap", 0));
+        slowmo    = ssdVal(bool, feat->settings, _S"allowslowmo", false);
     }
 
+    cxuiSliderSetValue(self->maxwarp, maxwarp);
+    setMaxWarpLabel(self, maxwarp);
+    cxuiSliderSetValue(self->doubletap, doubletap);
+    setDoubleTapLabel(self, doubletap);
+    cxuiCheckSetValue(self->allowslowmo, slowmo);
     return true;
-}
-
-void TimeWarpPage_destroy(_In_ TimeWarpPage* self)
-{
-    // Autogen begins -----
-    strDestroy(&self->maxwarptext);
-    strDestroy(&self->doubletaptext);
-    // Autogen ends -------
 }
 
 // Autogen begins -----

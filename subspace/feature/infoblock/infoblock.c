@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "feature/infoblock/infoblockpage.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed InfoBlock* InfoBlock_create(Subspace* ss)
 {

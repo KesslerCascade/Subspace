@@ -9,12 +9,13 @@
 #include "ui/page/setup/setuppage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <cx/format.h>
 #include "feature/featureregistry.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iuploadimage.h"
 #include "ui/win/settingswin.h"
+
+// What the save override setting is for a folder of its own for each user
+#define OVERRIDE_USER _S"[User]"
 
 _objfactory_guaranteed SetupPage* SetupPage_create(SubspaceUI* ui)
 {
@@ -26,210 +27,187 @@ _objfactory_guaranteed SetupPage* SetupPage_create(SubspaceUI* ui)
 
     self->name = _S"setup";
     strDup(&self->title, langGet(self->ss, _S"settings_setup"));
-    strDup(&self->imgname, _S"IMAGE_WRENCH_SMALL_BLACK");
+    strDup(&self->imgname, _S"wrench-small-black");
     objInstInit(self);
     return self;
 }
 
-static void setCompatState(SetupPage* gp, strref state)
+static void setCompatState(SetupPage* self, strref state)
 {
-    string tmp = 0;
+    string key = 0;
 
-    strConcat(&tmp, _S"settings_ftl_compat_", state);
-    IupSetStrAttribute(gp->ftlcompatlabel, "TITLE", strC(langGet(gp->ss, tmp)));
-    strNConcat(&tmp, _S"settings_ftl_compat_", state, _S"_tip");
-    setTip(gp->ftlcompatlabel, langGet(gp->ss, tmp), NULL, 0);
-    setTip(gp->ftlcompatimg, langGet(gp->ss, tmp), NULL, 0);
-    strConcat(&tmp, _S"IMAGE_COMPAT_", state);
-    strUpper(&tmp);
+    strDup(&self->compat, state);
+    strConcat(&key, _S"settings_ftl_compat_", state);
+    cxuiLabelSetText(self->ftlcompatlabel, langGet(self->ss, key));
+    strAppend(&key, _S"_tip");
+    cxuiWidgetSetTip(self->ftlcompatimg, langGet(self->ss, key));
+    cxuiWidgetSetTip(self->ftlcompatlabel, langGet(self->ss, key));
+    cxuiCanvasInvalidateAll(self->ftlcompatimg);
 
-    IupSetStrAttribute(gp->ftlcompatimg, "IMAGE", strC(tmp));
-    IupRefresh(gp->ftlcompatlabel);
-
-    strDestroy(&tmp);
+    strDestroy(&key);
 }
 
-static int langselect_change(Ihandle* ih, char* text, int item, int state)
+static CxUiResult onCompatPaint(stvlist* cvars, CxUiPaintEvent* ev)
 {
-    if (state != 1)
-        return IUP_DEFAULT;
+    SetupPage* self = stvlNextPtr(cvars);
+    CxUiSize sz     = cxuiDrawSize(ev->draw);
+    string name     = 0;
 
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
+    cxuiDrawFill(ev->draw,
+                 0,
+                 0,
+                 sz.w,
+                 sz.h,
+                 cxuiPaletteColor(cxuiWidgetPalette(self->ftlcompatimg), CXUI_PAL_Panel));
+    strConcat(&name, _S"compat-", self->compat);
+    CxUiImage* img = ssuiImage(self->ui, name, cxuiDrawScale(ev->draw));
+    if (img)
+        cxuiDrawImage(ev->draw, img, NULL, (CxUiRect){ 0, 0, sz.w, sz.h });
 
-    if (gp && item > 0 && item <= saSize(gp->langids) &&
-        !strEq(gp->langids.a[item - 1], gp->ss->langid)) {
-        ssdSet(gp->ss->settings, _S"ui/lang", true, stvar(string, gp->langids.a[item - 1]));
+    strDestroy(&name);
+    return CXUI_Handled;
+}
 
-        Ihandle* imsg = IupMessageDlg();
-        IupSetAttributeHandle(imsg, "PARENTDIALOG", gp->ss->ui->settingsw->win);
-        IupSetAttribute(imsg, "BUTTONS", "YESNO");
-        IupSetAttribute(imsg, "DIALOGTYPE", "QUESTION");
-        IupSetStrAttribute(imsg, "TITLE", langGetC(gp->ss, "langconfirm_title"));
-        IupSetStrAttribute(imsg, "VALUE", langGetC(gp->ss, "langconfirm"));
-        IupPopup(imsg, IUP_CENTER, IUP_CENTER);
+static CxUiResult onLanguage(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    int32 item      = cxuiDropdownValue(self->langselect);
 
-        int resp = IupGetInt(imsg, "BUTTONRESPONSE");
-        IupDestroy(imsg);
+    if (item < 0 || item >= saSize(self->langids) ||
+        strEq(self->langids.a[item], self->ss->langid))
+        return CXUI_Handled;
 
-        if (resp == 1) {
-            gp->ss->reloadui = true;
-            eventSignal(&gp->ss->notify);
-        }
+    ssdSet(self->ss->settings, _S"ui/lang", true, stvar(string, self->langids.a[item]));
+
+    int32 answer = cxuiMessageBox(
+        &(CxUiMessageBoxDesc){ .parent  = self->ui->settingsw->win,
+                               .title   = langGet(self->ss, _S"langconfirm_title"),
+                               .text    = langGet(self->ss, _S"langconfirm"),
+                               .kind    = CXUI_MB_Question,
+                               .buttons = CXUI_MB_YesNo });
+    if (answer == 1) {
+        self->ss->reloadui = true;
+        eventSignal(&self->ss->notify);
     }
 
-    return IUP_DEFAULT;
+    return CXUI_Handled;
 }
 
-static int browseforftl(Ihandle* ih)
+static CxUiResult onBrowseFTL(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
-    if (!gp)
-        return IUP_IGNORE;
+    SetupPage* self = stvlNextPtr(cvars);
+    string dir = 0, path = 0;
 
-    Ihandle* idlg = IupFileDlg();
-    IupSetAttributeHandle(idlg, "PARENTDIALOG", gp->ss->ui->settingsw->win);
-    IupSetAttribute(idlg, "DIALOGTYPE", "OPEN");
-    IupSetAttribute(idlg, "FILTER", "*.exe");
-    IupSetStrAttribute(idlg, "FILTERINFO", langGetC(gp->ss, "exe_files"));
-    IupSetStrAttribute(idlg, "TITLE", langGetC(gp->ss, "ftl_browse_title"));
-    const char* curloc = IupGetAttribute(gp->ftlloctext, "VALUE");
-    if (curloc && curloc[0])
-        IupSetStrAttribute(idlg, "FILE", curloc);
+    if (ssdStringOut(self->ss->settings, _S"ftl/exe", &dir))
+        pathParent(&dir, dir);
 
-    IupPopup(idlg, IUP_CENTER, IUP_CENTER);
-
-    if (IupGetInt(idlg, "STATUS") == 0) {
-        string ftlexe   = 0;
-        const char* val = IupGetAttribute(idlg, "VALUE");
-        IupSetStrAttribute(gp->ftlloctext, "VALUE", val);
-        pathFromPlatform(&ftlexe, (strref)val);
-        pathNormalize(&ftlexe);
-
-        gmgrValidate(gp->ss->gmgr, ftlexe, NULL);
-        strDestroy(&ftlexe);
+    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), _S"*.exe" };
+    if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent = self->ui->settingsw->win,
+                                              .title  = langGet(self->ss, _S"ftl_browse_title"),
+                                              .filters    = &filter,
+                                              .nfilters   = 1,
+                                              .initialDir = dir },
+                       &path) != CXUI_FILE_Cancelled) {
+        pathToPlatform(&dir, path);
+        cxuiTextFieldSetText(self->ftlloctext, dir);
+        pathNormalize(&path);
+        gmgrValidate(self->ss->gmgr, path, NULL);
     }
 
-    IupDestroy(idlg);
-
-    return IUP_DEFAULT;
+    strDestroy(&dir);
+    strDestroy(&path);
+    return CXUI_Handled;
 }
 
-static int saveovrchange(Ihandle* ih, int state)
+static CxUiResult onSaveOverride(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
-    if (!gp)
-        return IUP_IGNORE;
+    SetupPage* self = stvlNextPtr(cvars);
+    bool on         = cxuiCheckValue(self->saveoverridecheck);
 
-    if (state == 1) {
-        IupSetAttribute(gp->saveoverrideusercheck, "VALUE", "OFF");
-        IupSetAttribute(gp->saveoverrideusercheck, "FLOATING", "NO");
-        IupSetAttribute(gp->saveoverrideusercheck, "VISIBLE", "YES");
-        IupSetAttribute(gp->saveoverridetext, "VALUE", "");
-        IupSetAttribute(gp->saveoverridehbox, "FLOATING", "NO");
-        IupSetAttribute(gp->saveoverridehbox, "VISIBLE", "YES");
+    if (on) {
+        cxuiCheckSetValue(self->saveoverrideusercheck, false);
+        cxuiTextFieldSetText(self->saveoverridetext, _S"");
     } else {
-        ssdRemove(gp->ss->settings, _S"ftl/saveoverride");
-        IupSetAttribute(gp->saveoverrideusercheck, "VISIBLE", "NO");
-        IupSetAttribute(gp->saveoverrideusercheck, "FLOATING", "YES");
-        IupSetAttribute(gp->saveoverridehbox, "VISIBLE", "NO");
-        IupSetAttribute(gp->saveoverridehbox, "FLOATING", "YES");
+        ssdRemove(self->ss->settings, _S"ftl/saveoverride");
     }
-    IupRefresh(ih);
-    return IUP_DEFAULT;
+    cxuiWidgetSetVisible(self->saveoverrideusercheck, on);
+    cxuiWidgetSetVisible(self->saveoverridebox, on);
+
+    return CXUI_Handled;
 }
 
-static int saveovruserchange(Ihandle* ih, int state)
+static CxUiResult onSaveOverrideUser(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
-    if (!gp)
-        return IUP_IGNORE;
+    SetupPage* self = stvlNextPtr(cvars);
+    bool on         = cxuiCheckValue(self->saveoverrideusercheck);
 
-    if (state == 1) {
-        ssdSet(gp->ss->settings, _S"ftl/saveoverride", true, stvar(string, _S"[User]"));
-        IupSetAttribute(gp->saveoverridehbox, "VISIBLE", "NO");
-        IupSetAttribute(gp->saveoverridehbox, "FLOATING", "YES");
+    if (on) {
+        ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, OVERRIDE_USER));
     } else {
-        ssdRemove(gp->ss->settings, _S"ftl/saveoverride");
-        IupSetAttribute(gp->saveoverridetext, "VALUE", "");
-        IupSetAttribute(gp->saveoverridehbox, "FLOATING", "NO");
-        IupSetAttribute(gp->saveoverridehbox, "VISIBLE", "YES");
+        ssdRemove(self->ss->settings, _S"ftl/saveoverride");
+        cxuiTextFieldSetText(self->saveoverridetext, _S"");
     }
-    IupRefresh(ih);
-    return IUP_DEFAULT;
+    cxuiWidgetSetVisible(self->saveoverridebox, !on);
+
+    return CXUI_Handled;
 }
 
-static int saveovrtextchange(Ihandle* ih, int c, char* new_value)
+static CxUiResult onSaveOverrideText(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
-    if (!gp)
-        return IUP_IGNORE;
+    SetupPage* self = stvlNextPtr(cvars);
+    string dir      = 0;
 
-    string ovrdir = 0;
-    pathFromPlatform(&ovrdir, (strref)new_value);
-    pathNormalize(&ovrdir);
-    ssdSet(gp->ss->settings, _S"ftl/saveoverride", true, stvar(string, ovrdir));
-    strDestroy(&ovrdir);
+    pathFromPlatform(&dir, cxuiTextFieldText(self->saveoverridetext));
+    pathNormalize(&dir);
+    ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, dir));
 
-    return IUP_DEFAULT;
+    strDestroy(&dir);
+    return CXUI_Handled;
 }
 
-static int browseforsaveovr(Ihandle* ih)
+static CxUiResult onBrowseSaveOverride(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    SetupPage* gp = iupGetParentObj(SetupPage, ih);
-    if (!gp)
-        return IUP_IGNORE;
+    SetupPage* self = stvlNextPtr(cvars);
+    string dir      = 0;
 
-    Ihandle* idlg   = IupFileDlg();
-    string startdir = 0;
-    if (ssdStringOut(gp->ss->settings, _S"ftl/exe", &startdir)) {
-        pathParent(&startdir, startdir);
-        pathToPlatform(&startdir, startdir);
-    }
-    IupSetAttributeHandle(idlg, "PARENTDIALOG", gp->ss->ui->settingsw->win);
-    IupSetAttribute(idlg, "DIALOGTYPE", "DIR");
-    IupSetStrAttribute(idlg, "TITLE", langGetC(gp->ss, "settings_saveoverride_browse_title"));
-    if (!strEmpty(startdir))
-        IupSetStrAttribute(idlg, "DIRECTORY", strC(startdir));
+    if (ssdStringOut(self->ss->settings, _S"ftl/exe", &dir))
+        pathParent(&dir, dir);
 
-    IupPopup(idlg, IUP_CENTER, IUP_CENTER);
-
-    if (IupGetInt(idlg, "STATUS") == 0) {
-        const char* val = IupGetAttribute(idlg, "VALUE");
-        IupSetStrAttribute(gp->saveoverridetext, "VALUE", val);
-
-        string ovrdir = 0;
-        pathFromPlatform(&ovrdir, (strref)val);
-        pathNormalize(&ovrdir);
-        ssdSet(gp->ss->settings, _S"ftl/saveoverride", true, stvar(string, ovrdir));
-        strDestroy(&ovrdir);
+    if (pageBrowseFolder(self->ui->settingsw->win,
+                         langGet(self->ss, _S"settings_saveoverride_browse_title"),
+                         &dir)) {
+        ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, dir));
+        pathToPlatform(&dir, dir);
+        cxuiTextFieldSetText(self->saveoverridetext, dir);
     }
 
-    IupDestroy(idlg);
-    strDestroy(&startdir);
-
-    return IUP_DEFAULT;
+    strDestroy(&dir);
+    return CXUI_Handled;
 }
 
 void SetupPage_onValidateStart(_In_ SetupPage* self, _In_opt_ strref event, stvlist* params)
 {
-    IupSetStrAttribute(self->ftlver, "TITLE", langGetC(self->ss, "settings_ftl_ver_unknown"));
+    if (!self->h)
+        return;
+
+    cxuiLabelSetText(self->ftlver, langGet(self->ss, _S"settings_ftl_ver_unknown"));
     setCompatState(self, _S"unknown");
 }
 
 void SetupPage_onValidateFinish(_In_ SetupPage* self, _In_opt_ strref event, stvlist* params)
 {
     GameInst* inst = stvlNextObj(params, GameInst);
-    if (!inst)
+    if (!inst || !self->h)
         return;
 
     GameInstState state = ginstGetState(inst);
     // for failed and exited state, we want the dialog to show the results even though the settings
     // weren't updated
     if (state == GI_Failed) {
-        IupSetStrAttribute(self->ftlver, "TITLE", langGetC(self->ss, "settings_ftl_ver_unknown"));
+        cxuiLabelSetText(self->ftlver, langGet(self->ss, _S"settings_ftl_ver_unknown"));
         setCompatState(self, _S"incompat");
     } else if (state == GI_Exited) {
-        IupSetStrAttribute(self->ftlver, "TITLE", langGetC(self->ss, "settings_ftl_ver_unknown"));
+        cxuiLabelSetText(self->ftlver, langGet(self->ss, _S"settings_ftl_ver_unknown"));
         setCompatState(self, _S"unknown");
     } else {
         // otherwise just read the results from settings to avoid duplicating code
@@ -237,7 +215,7 @@ void SetupPage_onValidateFinish(_In_ SetupPage* self, _In_opt_ strref event, stv
     }
 }
 
-static void fillLanguages(SetupPage* self, Ihandle* langselect)
+static void fillLanguages(SetupPage* self)
 {
     hashtable languages, languages_rev;
     htInit(&languages, string, string, 32);
@@ -249,13 +227,11 @@ static void fillLanguages(SetupPage* self, Ihandle* langselect)
         saPush(&self->langnames, strref, htiVal(strref, hti));
     }
 
-    for (int i = 0; i < saSize(self->langnames); i++) {
-        htelem elem = htFind(languages_rev, string, self->langnames.a[i], none, NULL);
+    foreach (sarray, idx, string, langname, self->langnames) {
+        htelem elem = htFind(languages_rev, string, langname, none, NULL);
         if (elem) {
-            IupSetStrAttributeId(langselect, "", i + 1, strC(self->langnames.a[i]));
-
-            strref langid = hteVal(languages_rev, strref, elem);
-            saPush(&self->langids, strref, langid);
+            cxuiDropdownAppend(self->langselect, langname);
+            saPush(&self->langids, strref, hteVal(languages_rev, strref, elem));
         }
     }
 
@@ -263,228 +239,128 @@ static void fillLanguages(SetupPage* self, Ihandle* langselect)
     htDestroy(&languages_rev);
 }
 
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool SetupPage_make(_In_ SetupPage* self, Ihandle* list)
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool SetupPage_make(_In_ SetupPage* self)
 {
-    self->langselect = IupList(NULL);
-    IupSetAttribute(self->langselect, "DROPDOWN", "YES");
+    Subspace* ss = self->ss;
+    CxUiBox* box = pageColumn();
 
-    fillLanguages(self, self->langselect);
+    CxUiBox* langrow = pageRow(box, 6);
+    pageLabel(langrow, langGet(ss, _S"settings_lang"));
+    CxUiDropdown* langselect = cxuiDropdownCreate(NULL);
+    cxuiOnChange(langselect, onLanguage, stvar(ptr, self));
+    cxuiContainerAppend(langrow, langselect);
+    self->langselect = langselect;
+    objRelease(&langselect);
+    fillLanguages(self);
 
-    iupSetObj(self->langselect, ObjNone, self, self->ui);
-    IupSetCallback(self->langselect, "ACTION", (Icallback)langselect_change);
+    pageSpace(box, 1, 5);
+    pageSeparator(box);
 
-    Ihandle* langhbox = IupHbox(IupLabel(langGetC(self->ss, "settings_lang")),
-                                self->langselect,
-                                IupFill(),
-                                NULL);
-    IupSetAttribute(langhbox, "ALIGNMENT", "ACENTER");
+    pageTitle(box, langGet(ss, _S"settings_ftl_loc"));
+    pageText(box, langGet(ss, _S"settings_ftl_loc_long"), 60);
 
-    Ihandle* spacer1 = IupSpace();
-    IupSetAttribute(spacer1, "SIZE", "1x6");
-    Ihandle* sep1 = IupLabel("");
-    IupSetAttribute(sep1, "SEPARATOR", "HORIZONTAL");
+    CxUiBox* ftlrow  = pageRow(box, 10);
+    self->ftlloctext = pageTextField(ftlrow, 0, NULL, self);
+    cxuiWidgetSetEnabled(self->ftlloctext, false);
+    CxUiBox* compatrow = pageRow(ftlrow, 2);
+    cxuiWidgetSetExpand(compatrow, CXUI_EXPAND_None);
+    CxUiCanvas* compatimg = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetNaturalSize(compatimg, cxuiLen(16), cxuiLen(16));
+    cxuiWidgetSetExpand(compatimg, CXUI_EXPAND_None);
+    cxuiWidgetSetEnabled(compatimg, false);   // so that it can't get focus
+    cxuiOnPaint(compatimg, onCompatPaint, stvar(ptr, self));
+    cxuiContainerAppend(compatrow, compatimg);
+    self->ftlcompatimg = compatimg;
+    objRelease(&compatimg);
+    self->ftlcompatlabel = pageLabel(compatrow, langGet(ss, _S"settings_ftl_compat_unknown"));
+    pageButton(ftlrow, langGet(ss, _S"settings_ftl_browse"), onBrowseFTL, self);
 
-    self->ftlloctext = IupText(NULL);
-    IupSetAttribute(self->ftlloctext, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(self->ftlloctext, "ACTIVE", "NO");
-    self->ftlcompatlabel = IupLabel(langGetC(self->ss, "settings_ftl_compat_unknown"));
-    self->ftlcompatimg   = IupLabel("");
-    IupSetAttribute(self->ftlcompatimg, "IMAGE", "IMAGE_COMPAT_UNKNOWN");
-    Ihandle* ftlcompathbox = IupHbox(self->ftlcompatimg, self->ftlcompatlabel, NULL);
-    IupSetAttribute(ftlcompathbox, "CGAP", "1");
-    IupSetAttribute(ftlcompathbox, "CMARGIN", "3x1");
+    CxUiBox* verrow = pageRow(box, 6);
+    pageLabel(verrow, langGet(ss, _S"settings_ftl_ver"));
+    self->ftlver = pageLabel(verrow, langGet(ss, _S"settings_ftl_ver_unknown"));
 
-    setTip(self->ftlcompatimg, langGet(self->ss, _S"settings_ftl_compat_unknown_tip"), NULL, 0);
-    setTip(self->ftlcompatlabel, langGet(self->ss, _S"settings_ftl_compat_unknown_tip"), NULL, 0);
+    pageSpace(box, 1, 4);
 
-    Ihandle* browsebtn = IupButton(langGetC(self->ss, "settings_ftl_browse"), NULL);
-    IupSetAttribute(browsebtn, "CPADDING", "6x1");
-    iupSetObj(browsebtn, ObjNone, self, self->ui);
-    IupSetCallback(browsebtn, "ACTION", (Icallback)browseforftl);
+    self->saveoverridecheck = pageCheck(box,
+                                        langGet(ss, _S"settings_saveoverride"),
+                                        langGet(ss, _S"settings_saveoverride_tip"),
+                                        onSaveOverride,
+                                        self);
+    self->saveoverrideusercheck = pageCheck(box,
+                                            langGet(ss, _S"settings_saveoverride_user"),
+                                            langGet(ss, _S"settings_saveoverride_user_tip"),
+                                            onSaveOverrideUser,
+                                            self);
 
-    Ihandle* ftlloclabel = IupLabel(langGetC(self->ss, "settings_ftl_loc"));
-    IupSetAttribute(ftlloclabel, "FONT", "Helvetica, Bold 10");
-    Ihandle* ftlloclonglabel = IupLabel(langGetC(self->ss, "settings_ftl_loc_long"));
-    IupSetAttribute(ftlloclonglabel, "SIZE", "1x32");
-    IupSetAttribute(ftlloclonglabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(ftlloclonglabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(ftlloclonglabel, "WORDWRAP", "YES");
+    self->saveoverridebox = pageRow(box, 6);
+    pageLabel(self->saveoverridebox, langGet(ss, _S"settings_saveoverride_folder"));
+    self->saveoverridetext = pageTextField(self->saveoverridebox, 0, onSaveOverrideText, self);
+    pageButton(self->saveoverridebox,
+               langGet(ss, _S"settings_saveoverride_browse"),
+               onBrowseSaveOverride,
+               self);
 
-    Ihandle* ftlhbox = IupHbox(self->ftlloctext, ftlcompathbox, browsebtn, NULL);
-    IupSetAttribute(ftlhbox, "ALIGNMENT", "ACENTER");
+    pageSpace(box, 1, 12);
+    pageSeparator(box);
+    pageText(box, langGet(ss, _S"settings_features_explainer"), 0);
 
-    Ihandle* ftlverlabel = IupLabel(langGetC(self->ss, "settings_ftl_ver"));
-    self->ftlver         = IupLabel(langGetC(self->ss, "settings_ftl_ver_unknown"));
-
-    Ihandle* ftlverhbox = IupHbox(ftlverlabel, self->ftlver, NULL);
-
-    self->saveoverridecheck = IupToggle(langGetC(self->ss, "settings_saveoverride"), NULL);
-    setTip(self->saveoverridecheck,
-           langGet(self->ss, _S"settings_saveoverride_tip"),
-           langGet(self->ss, _S"settings_saveoverride"),
-           1);
-    iupSetObj(self->saveoverridecheck, ObjNone, self, self->ui);
-    IupSetCallback(self->saveoverridecheck, "ACTION", (Icallback)saveovrchange);
-
-    self->saveoverrideusercheck = IupToggle(langGetC(self->ss, "settings_saveoverride_user"), NULL);
-    setTip(self->saveoverrideusercheck,
-           langGet(self->ss, _S"settings_saveoverride_user_tip"),
-           langGet(self->ss, _S"settings_saveoverride_user"),
-           1);
-    iupSetObj(self->saveoverrideusercheck, ObjNone, self, self->ui);
-    IupSetCallback(self->saveoverrideusercheck, "ACTION", (Icallback)saveovruserchange);
-    IupSetAttribute(self->saveoverrideusercheck, "FLOATING", "YES");
-    IupSetAttribute(self->saveoverrideusercheck, "VISIBLE", "NO");
-
-    Ihandle* saveovrlabel  = IupLabel(langGetC(self->ss, "settings_saveoverride_folder"));
-    self->saveoverridetext = IupText(NULL);
-    IupSetAttribute(self->saveoverridetext, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->saveoverridetext, ObjNone, self, self->ui);
-    IupSetCallback(self->saveoverridetext, "ACTION", (Icallback)saveovrtextchange);
-
-    Ihandle* saveovrbrowse = IupButton(langGetC(self->ss, "settings_saveoverride_browse"), NULL);
-    IupSetAttribute(saveovrbrowse, "CPADDING", "6x1");
-    iupSetObj(saveovrbrowse, ObjNone, self, self->ui);
-    IupSetCallback(saveovrbrowse, "ACTION", (Icallback)browseforsaveovr);
-
-    self->saveoverridehbox = IupHbox(saveovrlabel, self->saveoverridetext, saveovrbrowse, NULL);
-    IupSetAttribute(self->saveoverridehbox, "FLOATING", "YES");
-    IupSetAttribute(self->saveoverridehbox, "VISIBLE", "NO");
-
-    Ihandle* spacer2 = IupSpace();
-    IupSetAttribute(spacer2, "SIZE", "1x4");
-
-    Ihandle* spacer3 = IupSpace();
-    IupSetAttribute(spacer3, "SIZE", "1x8");
-
-    Ihandle* featuressep = IupLabel("");
-    IupSetAttribute(featuressep, "SEPARATOR", "HORIZONTAL");
-
-    Ihandle* featuresexplain = IupLabel(langGetC(self->ss, "settings_features_explainer"));
-    IupSetAttribute(featuresexplain, "SIZE", "1x1");
-    IupSetAttribute(featuresexplain, "EXPAND", "YES");
-    IupSetAttribute(featuresexplain, "WORDWRAP", "YES");
-    IupSetAttribute(featuresexplain, "ALIGNMENT", "ALEFT:ATOP");
-
-    Ihandle* thevbox = IupVbox(langhbox,
-                               spacer1,
-                               sep1,
-                               ftlloclabel,
-                               ftlloclonglabel,
-                               ftlhbox,
-                               ftlverhbox,
-                               spacer2,
-                               self->saveoverridecheck,
-                               self->saveoverrideusercheck,
-                               self->saveoverridehbox,
-                               spacer3,
-                               featuressep,
-                               featuresexplain,
-                               IupFill(),
-                               NULL);
-    IupSetAttribute(thevbox, "CMARGIN", "0x0");
-    IupSetAttribute(thevbox, "CGAP", "4");
-    Ihandle* vboxwrapper = IupVbox(thevbox, NULL);
-    IupSetAttribute(vboxwrapper, "CMARGIN", "6x6");
-    self->h = IupBackgroundBox(vboxwrapper);
-
-    iupLoadImage(self->ss,
-                 _S"IMAGE_WRENCH_SMALL_BLACK",
-                 _S"svg",
-                 _S"subspace:/wrench-small-black.svg",
-                 list);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_COMPAT_UNKNOWN",
-                 _S"svg",
-                 _S"subspace:/compat-unknown.svg",
-                 self->ftlcompatimg);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_COMPAT_FULL",
-                 _S"svg",
-                 _S"subspace:/compat-full.svg",
-                 self->ftlcompatimg);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_COMPAT_PARTIAL",
-                 _S"svg",
-                 _S"subspace:/compat-partial.svg",
-                 self->ftlcompatimg);
-    iupLoadImage(self->ss,
-                 _S"IMAGE_COMPAT_INCOMPAT",
-                 _S"svg",
-                 _S"subspace:/compat-incompat.svg",
-                 self->ftlcompatimg);
+    self->h = CxUiWidget(box);
 
     ssuiListen(self->ui, self, SetupPage_onValidateStart, _S"Validate_Start");
     ssuiListen(self->ui, self, SetupPage_onValidateFinish, _S"Validate_Finish");
-
-    return parent_make(list);
+    return true;
 }
 
 void SetupPage_updateCompatState(_In_ SetupPage* self)
 {
-    string ftlloc = 0, verstr = 0;
-    ssdStringOut(self->ss->settings, _S"ftl/exe", &ftlloc);
-    pathToPlatform(&ftlloc, ftlloc);
-    IupSetStrAttribute(self->ftlloctext, "VALUE", strC(ftlloc));
+    string temp = 0;
 
-    if (ssdStringOut(self->ss->settings, _S"ftl/ver", &verstr)) {
-        IupSetStrAttribute(self->ftlver, "TITLE", strC(verstr));
-    } else {
-        IupSetStrAttribute(self->ftlver, "TITLE", langGetC(self->ss, "settings_ftl_ver_unknown"));
-    }
-    string compat = 0;
-    if (ssdStringOut(self->ss->settings, _S"ftl/compat", &compat)) {
-        setCompatState(self, compat);
-        strDestroy(&compat);
-    } else {
-        setCompatState(self, _S"unknown");
-    }
+    ssdStringOut(self->ss->settings, _S"ftl/exe", &temp);
+    pathToPlatform(&temp, temp);
+    pageSetText(self->ftlloctext, temp);
 
-    strDestroy(&ftlloc);
-    strDestroy(&verstr);
+    ssdStringOutD(self->ss->settings,
+                  _S"ftl/ver",
+                  &temp,
+                  langGet(self->ss, _S"settings_ftl_ver_unknown"));
+    cxuiLabelSetText(self->ftlver, temp);
+
+    ssdStringOutD(self->ss->settings, _S"ftl/compat", &temp, _S"unknown");
+    setCompatState(self, temp);
+
+    strDestroy(&temp);
 }
 
 extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool SetupPage_update(_In_ SetupPage* self)
 {
-    for (int i = 0; i < saSize(self->langids); i++) {
-        if (strEq(self->ss->langid, self->langids.a[i])) {
-            IupSetInt(self->langselect, "VALUE", i + 1);
+    foreach (sarray, idx, string, langid, self->langids) {
+        if (strEq(self->ss->langid, langid)) {
+            cxuiDropdownSetValue(self->langselect, idx);
             break;
         }
     }
 
     setuppageUpdateCompatState(self);
 
-    string overrideloc = 0;
-    if (ssdStringOut(self->ss->settings, _S"ftl/saveoverride", &overrideloc)) {
-        IupSetAttribute(self->saveoverridecheck, "VALUE", "ON");
-        IupSetAttribute(self->saveoverrideusercheck, "FLOATING", "NO");
-        IupSetAttribute(self->saveoverrideusercheck, "VISIBLE", "YES");
-        if (strEq(overrideloc, _S"[User]")) {
-            IupSetAttribute(self->saveoverrideusercheck, "VALUE", "ON");
-            IupSetAttribute(self->saveoverridehbox, "VISIBLE", "NO");
-            IupSetAttribute(self->saveoverridehbox, "FLOATING", "YES");
-        } else {
-            IupSetAttribute(self->saveoverrideusercheck, "VALUE", "OFF");
-            IupSetAttribute(self->saveoverridehbox, "FLOATING", "NO");
-            IupSetAttribute(self->saveoverridehbox, "VISIBLE", "YES");
-            pathToPlatform(&overrideloc, overrideloc);
-            IupSetStrAttribute(self->saveoverridetext, "VALUE", strC(overrideloc));
-        }
-    } else {
-        IupSetAttribute(self->saveoverridecheck, "VALUE", "OFF");
-        IupSetAttribute(self->saveoverrideusercheck, "FLOATING", "YES");
-        IupSetAttribute(self->saveoverrideusercheck, "VISIBLE", "NO");
-        IupSetAttribute(self->saveoverridehbox, "VISIBLE", "YES");
-        IupSetAttribute(self->saveoverridehbox, "VISIBLE", "NO");
-    }
-    IupRefresh(self->saveoverridehbox);
+    string dir    = 0;
+    bool override = ssdStringOut(self->ss->settings, _S"ftl/saveoverride", &dir);
+    bool user     = override && strEq(dir, OVERRIDE_USER);
 
-    return parent_update();
+    cxuiCheckSetValue(self->saveoverridecheck, override);
+    cxuiCheckSetValue(self->saveoverrideusercheck, user);
+    if (override && !user) {
+        pathToPlatform(&dir, dir);
+        pageSetText(self->saveoverridetext, dir);
+    }
+    cxuiWidgetSetVisible(self->saveoverrideusercheck, override);
+    cxuiWidgetSetVisible(self->saveoverridebox, override && !user);
+
+    strDestroy(&dir);
+    return true;
 }
 
 _objinit_guaranteed bool SetupPage_init(_In_ SetupPage* self)
@@ -501,6 +377,7 @@ void SetupPage_destroy(_In_ SetupPage* self)
     // Autogen begins -----
     saDestroy(&self->langids);
     saDestroy(&self->langnames);
+    strDestroy(&self->compat);
     // Autogen ends -------
 }
 

@@ -15,13 +15,14 @@
 #include <cx/log.h>
 #include <cx/settings.h>
 #include <cx/sys.h>
+#include <cxui/entry.h>
 
-DEFINE_ENTRY_POINT
+CXUI_DEFINE_ENTRY_POINT;
 
 VFS* filesys;
 Subspace subspace = { .listenaddr = 0x7f000001 };
 
-#define SETTINGS_VER 1
+#define SETTINGS_VER 2
 
 static void parseArgs(Subspace* ss, VFS* vfs)
 {
@@ -193,7 +194,7 @@ void subspaceUpdateUI(Subspace* ss)
     ssuiUpdate(ss->ui);
 }
 
-static upgradeSettings(SSDNode* settings)
+static void upgradeSettings(SSDNode* settings)
 {
     int curver    = ssdVal(int32, settings, _S"configver", 0);
     string tmpstr = 0;
@@ -203,6 +204,17 @@ static upgradeSettings(SSDNode* settings)
         ssdStringOut(settings, _S"ftl/saveoverride", &tmpstr);
         if (strEq(tmpstr, _S"user/"))
             ssdSet(settings, _S"ftl/saveoverride", false, stvar(string, _S"[User]"));
+    }
+
+    if (curver < 2) {
+        // The window size was in quarters of a character's 6 pixels of width and eighths of its 15
+        // of height, frame included. Now it's the inside, in device-independent pixels.
+        int32 width  = ssdVal(int32, settings, _S"ui/size/width", 0);
+        int32 height = ssdVal(int32, settings, _S"ui/size/height", 0);
+        if (width > 0 && height > 0) {
+            ssdSet(settings, _S"ui/size/width", false, stvar(int32, width * 6 / 4 - 16));
+            ssdSet(settings, _S"ui/size/height", false, stvar(int32, height * 15 / 8 - 39));
+        }
     }
 
     ssdSet(settings, _S"configver", false, stvar(int32, SETTINGS_VER));

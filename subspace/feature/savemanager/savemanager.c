@@ -17,6 +17,7 @@
 #include "run/runinfo.h"
 #include "util/pathfilter.h"
 #include "util/pathsubst.h"
+#include "ui/subspaceui.h"
 
 static LazyInitState savefilevars_init_state;
 static hashtable savefilevars;
