@@ -12,6 +12,8 @@
 #define TCPBUF_SEND 65536
 #define TCPBUF_RECV 65536
 
+#define FLUSH_TIMEOUT 5   // seconds without progress
+
 saDeclare(ControlField);
 
 static const uint8_t syncmagic[4] = { 0x0e, 0x19, 0x01, 0x17 };
@@ -29,7 +31,10 @@ static void sendNotify(StreamBuffer* sb, size_t sz, void* ctx)
 bool sendToSocket(StreamBuffer* sb, const uint8_t* buf, size_t off, size_t sz, void* ctx)
 {
     ControlState* cs = (ControlState*)ctx;
-    intptr_t bsent   = send(cs->sock, buf, sz, 0);
+    if (cs->lastsent < off)
+        return false;   // the part before this one wasn't sent completely, so this has to wait
+
+    intptr_t bsent = send(cs->sock, buf, sz, 0);
     cs->lastsent += bsent > 0 ? bsent : 0;
     return false;   // always peek, because send() might short write and we don't want to consume
                     // all the data
@@ -82,6 +87,25 @@ bool controlSendBuffer(ControlState* cs)
             break;   // couldn't send all of it, buffer might be full
     }
     return ret;
+}
+
+bool controlFlush(ControlState* cs)
+{
+    while (sbufCAvail(cs->sendbuf) > 0) {
+        if (controlSendBuffer(cs))
+            continue;
+
+        fd_set wset;
+        struct timeval sto = { .tv_sec = FLUSH_TIMEOUT };
+        FD_ZERO(&wset);
+        FD_SET(cs->sock, &wset);
+        if (select((int)cs->sock + 1, NULL, &wset, NULL, &sto) <= 0)
+            return false;   // the other side isn't reading
+
+        if (!controlSendBuffer(cs))
+            return false;   // the connection is gone
+    }
+    return true;
 }
 
 bool controlMsgReady(ControlState* cs)

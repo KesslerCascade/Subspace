@@ -84,7 +84,7 @@ void symbolReport(ControlState* cs, addr_t base)
     for (int i = 0; i < count; i++) {
         reportSymbol(cs, base, &symbolList[i], saved, count);
     }
-    while (controlSendBuffer(cs)) { }
+    controlFlush(cs);
 
     xaFree(saved);
 }
