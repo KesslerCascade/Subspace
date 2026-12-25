@@ -29,3 +29,12 @@ DWORD __stdcall sc_GetModuleFileNameW(HANDLE hModule, LPWSTR lpFilename, DWORD n
     strToUTF16(settings.gamePath, lpFilename, len);
     return len;
 }
+
+#ifdef SUBSPACE_TEST
+// FTL 1.6.12 and later refuse to start if a mutex with their name exists. Leave out the name so that
+// tests can run beside another instance.
+HANDLE __stdcall sc_CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL initialOwner, LPCSTR name)
+{
+    return CreateMutexA(attributes, initialOwner, NULL);
+}
+#endif

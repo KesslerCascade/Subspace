@@ -29,6 +29,9 @@ static DWORD overrideKernel32(const char* name)
 {
     SCOVR(GetModuleFileNameA);
     SCOVR(GetModuleFileNameW);
+#ifdef SUBSPACE_TEST
+    SCOVR(CreateMutexA);
+#endif
     return 0;
 }
 
