@@ -6,6 +6,7 @@
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
 #include "ftl/completeship.h"
+#include "ftl/location.h"
 #include "ftl/projectilefactory.h"
 #include "ftl/scorekeeper.h"
 #include "ftl/shipmanager.h"
@@ -14,6 +15,7 @@
 #include "ftl/stdlib.h"
 #include "ftl/weaponsystem.h"
 #include "ftl/worldmanager.h"
+#include "feature/seededruns.h"
 #include "input/keybinds.h"
 #include "control.h"
 
@@ -140,6 +142,45 @@ static void cmdTestState(ControlMsg* msg, hashtable fields)
     controlClientQueue(rmsg);
 }
 
+// The beacons of the sector: position, visits, event and text of each
+static void cmdTestMap(ControlMsg* msg, hashtable fields)
+{
+    ControlMsg* rmsg = controlMsgCreate(_S"TestMap");
+    string beacons   = 0;
+
+    if (gameGui()) {
+        StarMap* map = WorldManager_starMap(CApp_world(theApp));
+        vector* locs = StarMap_locations(map);
+        for (Location** l = locs->start; l != locs->finish; l++) {
+            char buf[256];
+            Pointf* pos      = (Pointf*)*l;   // the first member
+            LocationEvent* e = Location_event(*l);
+            ftl_snprintf(buf,
+                         sizeof(buf),
+                         "%d,%d,%d,%s,%s",
+                         (int)pos->x,
+                         (int)pos->y,
+                         Location_visited(*l),
+                         e ? LocationEvent_eventName(e)->buf : "",
+                         e ? ((basic_string*)e)->buf : "");   // the first member too
+            // some texts are literal, long and with lines of their own
+            buf[sizeof(buf) - 1] = 0;
+            for (char* c = buf; *c; c++) {
+                if (*c < 32 || *c > 126)
+                    *c = '_';
+            }
+            strAppend(&beacons, (strref)buf);
+            strAppend(&beacons, _S"\n");
+        }
+        cfieldSet(rmsg, _S"mapseed", int32, StarMap_sectorMapSeed(map));
+        cfieldSet(rmsg, _S"sectorseed", int32, StarMap_currentSectorSeed(map));
+        cfieldSet(rmsg, _S"stable", bool, seededRunActive());
+    }
+    cfieldSet(rmsg, _S"beacons", string, beacons);
+    strDestroy(&beacons);
+    controlClientQueue(rmsg);
+}
+
 void testDriverInit(void)
 {
     symResolve(ftlbase, CommandGui_RunCommand);
@@ -151,6 +192,7 @@ void registerTestCmds(void)
     controlClientRegister(_S"TestShot", cmdTestShot);
     controlClientRegister(_S"TestPause", cmdTestPause);
     controlClientRegister(_S"TestState", cmdTestState);
+    controlClientRegister(_S"TestMap", cmdTestMap);
 }
 
 #endif

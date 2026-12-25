@@ -10,6 +10,7 @@
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
 #include "patch/patchlist.h"
+#include "seededruns.h"
 #include "tweaks.h"
 
 static basic_string creditsStr;
@@ -108,6 +109,12 @@ void tweaksPostGameSave()
     gs.postGameSaveInProgress = false;
 
     tweaksFinalizeSave();
+
+    basic_string sfile;
+    basic_string_reset(&sfile);
+    FileHelper_getSaveFile(&sfile);
+    seededRunSave((strref)sfile.buf);
+    basic_string_destroy(&sfile);
 
     gs.ignoreFileDeletion = true;   // the game keeps trying to delete the file every frame, don't
                                     // let it yet

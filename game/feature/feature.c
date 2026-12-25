@@ -37,6 +37,7 @@ void registerAllFeatures()
     registerFeature(&RunTracker_feature);
     registerFeature(&SaveManager_feature);
     registerFeature(&Screenshot_feature);
+    registerFeature(&SeededRuns_feature);
     registerFeature(&Tweaks_feature);
     registerFeature(&WeaponTraining_feature);
 }

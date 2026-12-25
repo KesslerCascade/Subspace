@@ -1,4 +1,5 @@
 #include "control/controlclient.h"
+#include "feature/seededruns.h"
 #include "feature/tweaks.h"
 #include "feature/weapontraining.h"
 #include "ftl/blueprintmanager.h"
@@ -29,12 +30,15 @@ int subspace_WorldManager_LoadGame_pre(WorldManager* self, basic_string* file)
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = true;
 
+    seededRunBeginLoad(file ? (strref)file->buf : NULL);
+
     return 1;
 }
 
 void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
 {
     gc.replacingShip = false;
+    seededRunEndLoad();
 
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = false;

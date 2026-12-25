@@ -1,5 +1,6 @@
 #include "control/controlclient.h"
 
+#include "feature/seededruns.h"
 #include "ftl/filehelper.h"
 #include "ftl/mainmenu.h"
 #include "hook/hook.h"
@@ -17,6 +18,7 @@ int subspace_MenuMenu_Open_pre(MainMenu* self)
 
     // if we were practicing, going to the main menu cancels it
     gs.practiceMode = false;
+    seededRunEnd();
 
     if (gs.deleteSaveOnMenu) {
         gs.ignoreFileDeletion = false;

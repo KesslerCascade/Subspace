@@ -501,3 +501,14 @@ FuncInfo FUNCINFO(StarMap_AdvanceWorldLevel) = {
     .args    = { { 4, ARG_PTR, REG_ECX, false } },
     .rettype = RET_VOID
 };
+
+DisasmTrace StarMap_GenerateMap_Clear_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(StarMap_GenerateMap),
+    .ops  = { { DT_OP(SKIP), .imin = 40, .imax = 85 },
+             { I_CALL },                                         // CALL StarMap::DeleteMap
+              { I_MOV, .argf = { ARG_REG }, .args = { { REG_ECX } } },   // this = Generator
+              { I_CALL, .argout = { DT_OUT_SYM1 } },              // CALL EventGenerator::Clear
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(EventGenerator_Clear) }
+};

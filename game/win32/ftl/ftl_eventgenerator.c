@@ -50,3 +50,34 @@ DisasmTrace EventGenerator_GetBaseEvent_trace = {
               { DT_OP(FINISH) } },
     .out  = { &SYM(srandom32) }
 };
+
+DisasmTrace EventGenerator_Clear_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(EventGenerator_Clear),
+    .ops  = { { DT_OP(SKIP), .imin = 1, .imax = 26 },
+             { I_ADD, .argout = { 0, DT_OUT_SYM1 } },   // &textLists, to put the used ones back
+              { DT_OP(SKIP), .imin = 40, .imax = 90 },
+             { I_ADD,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .addr = sizeof(EventText) } } },   // the next EventText to free
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(EventGenerator_textLists_offset) }
+};
+
+Symbol SYM(EventGenerator_textLists_offset) = {
+    SYMNAME("EventGenerator->textLists"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &EventGenerator_Clear_trace }, { 0 } }
+};
+
+Symbol SYM(EventGenerator_Clear) = {
+    SYMNAME("EventGenerator::Clear"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &StarMap_GenerateMap_Clear_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN14EventGenerator5ClearEv" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(EventGenerator_Clear) = {
+    .nargs   = 1,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false } },
+    .rettype = RET_VOID
+};

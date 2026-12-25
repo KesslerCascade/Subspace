@@ -11,6 +11,7 @@
 #include "util/lcg.h"
 #include "osdep.h"
 #include "savemanager.h"
+#include "seededruns.h"
 
 void saveManagerAutoSave(WorldManager* world)
 {
@@ -39,6 +40,7 @@ void saveManagerAutoSave(WorldManager* world)
     xa_free(tempfn);
 
     WorldManager_SaveGame(world);
+    seededRunSave(gs.saveFileOverride);
 
     // notify main process to pick up the save file
     ControlMsg* msg = controlMsgCreate(_S"AutoSave");

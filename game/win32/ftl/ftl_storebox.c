@@ -273,3 +273,51 @@ FuncInfo FUNCINFO(Store_CreateStoreBoxes) = {
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true }, { 4, ARG_PTR, 0, true } },
     .rettype = RET_VOID
 };
+
+DisasmTrace Store_OnInit_trace = {
+    .c    = DTRACE_CALLS,
+    .csym = &SYM(Store_CreateStoreBoxes),
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 90, .imax = 145 },
+             // the sections after the last one, types[sectionCount] and on
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 4 }, { .addr = STORE_SECTION_NONE } },
+                .argout = { DT_OUT_SYM2 } },
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 4 }, { .addr = STORE_SECTION_NONE } } },
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 4 }, { .addr = STORE_SECTION_NONE } } },
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 4 }, { .addr = STORE_SECTION_NONE } } },
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(Store_OnInit), &SYM(Store_types_offset) }
+};
+
+Symbol SYM(Store_OnInit) = {
+    SYMNAME("Store::OnInit"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &Store_OnInit_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN5Store6OnInitEP11ShipManagerP9Equipmenti" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(Store_OnInit) = {
+    .nargs   = 4,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false },
+                { 4, ARG_PTR, 0, true },
+                { 4, ARG_PTR, 0, true },
+                { 4, ARG_INT, 0, true } },
+    .rettype = RET_VOID
+};
+
+Symbol SYM(Store_types_offset) = {
+    SYMNAME("Store->types"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &Store_OnInit_trace }, { 0 } }
+};

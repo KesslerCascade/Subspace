@@ -1,6 +1,7 @@
 #include "control/controlclient.h"
 #include "control/runlog.h"
 #include "feature/runtracker.h"
+#include "feature/seededruns.h"
 #include "feature/weapontraining.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
@@ -26,6 +27,7 @@
 int subspace_WorldManager_CreateNewGame_pre(WorldManager* self)
 {
     gc.creatingGame = true;
+    seededRunNew(TutorialManager_Running(Tutorial));
     return 1;
 }
 

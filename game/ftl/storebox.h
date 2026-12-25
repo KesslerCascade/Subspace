@@ -42,3 +42,15 @@ DECLFUNC(WeaponStoreBox_Purchase);
 // Fills one section of the store; type says what it sells
 typedef void (*FUNCTYPE(Store_CreateStoreBoxes))(Store* self, int type, Equipment* equip);
 DECLFUNC(Store_CreateStoreBoxes);
+
+// Chooses what the sections of a new store sell, and fills them
+typedef void (*FUNCTYPE(Store_OnInit))(Store* self, ShipManager* ship, Equipment* equip,
+                                       int sectorLevel);
+DECLFUNC(Store_OnInit);
+
+#define STORE_SECTIONS     4
+#define STORE_SECTION_NONE 7
+
+// int[STORE_SECTIONS]
+DECLSYM(Store_types_offset);
+#define Store_types(store) (&MEMBER(ftlbase, Store, store, int, types))

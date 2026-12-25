@@ -135,6 +135,7 @@ add_executable(subspacegame
     feature/runtracker.c
     feature/savemanager.c
     feature/screenshot.c
+    feature/seededruns.c
     feature/timewarp.c
     feature/tweaks.c
     feature/weapontraining.c
@@ -152,6 +153,7 @@ add_executable(subspacegame
     hook/achievementtracker/achievementtracker_onloop.c
     hook/achievementtracker/achievementtracker_setachievement.c
     hook/blueprintmanager/blueprintmanager_getshipblueprint.c
+    hook/blueprintmanager/blueprintmanager_getunusedcrewname.c
     hook/capp/capp_onexecute.c
     hook/capp/capp_onkeydown.c
     hook/capp/capp_onloop.c
@@ -171,6 +173,8 @@ add_executable(subspacegame
     hook/crewmember/crewequipbox_removeitem.c
     hook/dronesystem/dronesystem_powerdrone.c
     hook/equipment/equipment_mouseup.c
+    hook/eventgenerator/eventgenerator_clear.c
+    hook/eventgenerator/eventgenerator_getbaseevent.c
     hook/filehelper/filehelper_deleteallsavefiles.c
     hook/filehelper/filehelper_deletefile.c
     hook/filehelper/filehelper_getsavefile.c
@@ -180,6 +184,7 @@ add_executable(subspacegame
     hook/gameover/gameover_setvictory.c
     hook/hackingsystem/hackingsystem_getspenddrone.c
     hook/mainmenu/mainmenu_open.c
+    hook/misc/misc_random32.c
     hook/mousecontrol/mousecontrol_onrender.c
     hook/resourcecontrol/resourcecontrol_renderloadingbar.c
     hook/scorekeeper/scorekeeper_various.c
@@ -197,9 +202,15 @@ add_executable(subspacegame
     hook/shipstatus/shipstatus_onrender.c
     hook/shipsystem/shipsystem_getexploded.c
     hook/soundcontrol/soundcontrol_startplaylist.c
+    hook/starmap/starmap_addquest.c
+    hook/starmap/starmap_advanceworldlevel.c
     hook/starmap/starmap_generatemap.c
+    hook/starmap/starmap_generatesectormap.c
+    hook/starmap/starmap_turnintofleetlocation.c
     hook/starmap/starmap_updatedangerzone.c
     hook/storebox/storebox_purchase.c
+    hook/storebox/store_createstoreboxes.c
+    hook/storebox/store_oninit.c
     hook/textlibrary/textlibrary_gettext.c
     hook/weaponsystem/weaponsystem_onloop.c
     hook/upgrades/upgrades_confirm.c
@@ -224,6 +235,7 @@ add_executable(subspacegame
     log/gamelog.c
     test/testdriver.c
     util/lcg.c
+    util/savedata.c
     patch/patch.c
     subspacegame.c
     version.c
