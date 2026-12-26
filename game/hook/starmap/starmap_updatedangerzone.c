@@ -23,7 +23,7 @@ int subspace_StarMap_UpdateDangerZone_pre(StarMap *self)
 
 void subspace_StarMap_UpdateDangerZone_post(StarMap* self)
 {
-    seededRunEndScope();
+    seededRunEndFleetMove(self);
 }
 
 // ---- Patch ----------------

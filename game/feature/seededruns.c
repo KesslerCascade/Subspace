@@ -404,12 +404,17 @@ void seededRunBeginFleetMove(StarMap* map)
         return;
 
     // This runs every frame while the player waits. At the end of it, it may make the next event.
-    bool running = StarMap_waiting_running(map);
-    if (running && !waiting)
+    if (StarMap_waiting_running(map) && !waiting)
         run.waits++;
-    waiting = running;
 
     beginScope(seedFor(SEED_FLEET_MOVE, sectorSeed(), run.beacon, run.visits, run.waits));
+}
+
+void seededRunEndFleetMove(StarMap* map)
+{
+    // It isn't called again after the wait, so this has to notice the end
+    waiting = StarMap_waiting_running(map);
+    seededRunEndScope();
 }
 
 // ---- Events ----------------
@@ -420,11 +425,21 @@ void seededRunBeginQuest(basic_string* name)
         beginScope(seedFor(SEED_QUEST, sectorSeed(), hashName(name), 0, 0));
 }
 
+static bool startsWith(basic_string* name, const char* prefix)
+{
+    size_t len = strlen(prefix);
+    return name->len >= len && !memcmp(name->buf, prefix, len);
+}
+
 bool seededRunBeginLoadEvent(basic_string* name, int seed)
 {
     // The events of quests are made again when a game loads. AddQuest starts with this, so it is
     // the same event.
     if (!run.stable || !gc.loadingGame || makingSector || scope > 0 || seed != -1)
+        return false;
+
+    // So is the one from waiting without fuel, but FTL has saved a seed for that and just set it
+    if (startsWith(name, "NO_FUEL") || startsWith(name, "FUEL_ESCAPE"))
         return false;
 
     seededRunBeginQuest(name);

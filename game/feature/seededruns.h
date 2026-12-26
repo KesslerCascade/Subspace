@@ -46,6 +46,7 @@ void seededRunInitStore(Store* store);
 void seededRunBeginStoreSection(int type);
 void seededRunBeginFleetBeacon(StarMap* map, Location* loc);
 void seededRunBeginFleetMove(StarMap* map);
+void seededRunEndFleetMove(StarMap* map);
 void seededRunBeginQuest(basic_string* name);
 void seededRunBeginCrewName(void);
 void seededRunEndScope(void);
