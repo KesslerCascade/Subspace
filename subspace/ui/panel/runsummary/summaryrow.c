@@ -30,7 +30,7 @@ void SummaryRow_destroy(_In_ SummaryRow* self)
     strDestroy(&self->name);
     strDestroy(&self->shortname);
     strDestroy(&self->tip);
-    objRelease(&self->icon);
+    strDestroy(&self->iconname);
     strDestroy(&self->price);
     strDestroy(&self->fatesector);
     // Autogen ends -------

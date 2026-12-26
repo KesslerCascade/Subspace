@@ -235,18 +235,31 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_image(_In_ SubspaceUI* self, _In_opt_ strr
 }
 
 _Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ strref type,
-                                                _In_opt_ strref name)
+                                                _In_opt_ strref name, float32 scale, int32 maxw,
+                                                int32 maxh)
 {
     CxUiImage* ret = NULL;
     string key     = 0;
-    strNConcat(&key, _S"game:", type, _S"/", name);
+    strFormat(&key,
+              _S"game:${string1}/${string2}@${int1},${int2},${int3}",
+              stvar(strref, type),
+              stvar(strref, name),
+              stvar(int32, (int32)(scale * 96 + 0.5f)),
+              stvar(int32, maxw),
+              stvar(int32, maxh));
 
     if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {
         GameData* data = subspaceData(self->ss);
         if (data && gamedataState(data) == GD_Available) {
-            Image* img = gameImageLoad(data->ftldat, type, name);
-            if (img)
-                ret = cxuiImageCreateRGBA(img->width, img->height, img->width * 4, img->pixels);
+            Image* img = gameImageLoad(data, type, name);
+            if (img) {
+                float32 fit = min(scale,
+                                  min((float32)maxw / img->width, (float32)maxh / img->height));
+                int32 w     = max((int32)(img->width * fit + 0.5f), 1);
+                int32 h     = max((int32)(img->height * fit + 0.5f), 1);
+                if (gameImageResize(img, w, h))
+                    ret = cxuiImageCreateRGBA(w, h, w * 4, img->pixels);
+            }
             objRelease(&img);
         }
         objRelease(&data);

@@ -1,8 +1,6 @@
 #include "run/summarytracker.cxh"
 #include <cxui.h>
 
-class CxUiImage;
-
 // A row of the panel as it's shown: the bar of a sector or a line below it
 class SummaryRow {
     bool bar;
@@ -14,7 +12,8 @@ class SummaryRow {
     SummaryTotals totals;   // of a bar
 
     // of a line
-    object[CxUiImage] icon; // one of the game's
+    strref icontype;        // of one of the game's pictures
+    string iconname;
     strref image;           // or one of ours
     string price;
     strref fateimage;

@@ -31,6 +31,7 @@ _objinit_guaranteed bool GameData_init(_In_ GameData* self)
     rwlockInit(&self->lock);
     htInit(&self->text, string, string, 16);
     htInit(&self->blueprints, string, object, 16);
+    htInit(&self->animframes, string, object, 16);
     return true;
     // Autogen ends -------
 }
@@ -151,6 +152,31 @@ _Ret_opt_valid_ Blueprint* GameData_getBlueprint(_In_ GameData* self, _In_opt_ s
     return ret;
 }
 
+bool GameData_animFrame(_In_ GameData* self, _In_opt_ strref type, _In_opt_ strref name, _Out_ string* path, _Out_ int* x, _Out_ int* y, _Out_ int* w, _Out_ int* h)
+{
+    bool ret         = false;
+    AnimFrame* frame = NULL;
+    string key       = 0;
+    *x = *y = *w = *h = 0;
+
+    GameData_blueprintKey(&key, type, name);
+    withReadLock (&self->lock) {
+        if (self->_state == GD_Available &&
+            htFind(self->animframes, string, key, object, &frame, HT_Borrow)) {
+            AnimSheet* sheet = frame->sheet;
+            strDup(path, sheet->path);
+            *w  = sheet->framewidth;
+            *h  = sheet->frameheight;
+            *x  = frame->column * sheet->framewidth;
+            *y  = sheet->height - (frame->row + 1) * sheet->frameheight;
+            ret = *w > 0 && *h > 0 && *x >= 0 && *y >= 0;
+        }
+    }
+
+    strDestroy(&key);
+    return ret;
+}
+
 void GameData_destroy(_In_ GameData* self)
 {
     // Autogen begins -----
@@ -159,6 +185,7 @@ void GameData_destroy(_In_ GameData* self)
     objRelease(&self->loaded);
     htDestroy(&self->text);
     htDestroy(&self->blueprints);
+    htDestroy(&self->animframes);
     // Autogen ends -------
 }
 

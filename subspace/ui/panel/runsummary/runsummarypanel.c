@@ -23,10 +23,11 @@
 
 #define BAR_LINE 18
 #define BAR_PAD 2
-#define BAR_ICON 15
+#define BAR_ICON 16
 #define LINE_HEIGHT 20
-#define ICON_COLUMN 28
-#define ICON_WIDTH 25
+#define ICON_COLUMN 40
+#define ICON_COLUMN_NARROW 28
+#define ICON_PAD 3
 #define ICON_HEIGHT 18
 #define FATE_COLUMN 34
 #define PRICE_COLUMN 40
@@ -215,7 +216,7 @@ static void addLine(RunSummaryPanel* self, GameData* data, SummaryLine* line)
 {
     SummaryRow* row = summaryrowCreate(false);
     Blueprint* bp   = NULL;
-    string title = 0, icon = 0;
+    string title    = 0;
 
     switch (line->kind) {
     case SUMMARY_Item:
@@ -224,16 +225,17 @@ static void addLine(RunSummaryPanel* self, GameData* data, SummaryLine* line)
         blueprintTitle(data, bp, false, line->name, &title);
         if (strEq(line->type, _S"Augment"))
             row->image = _S"augment";
-        else if (bp)
-            row->icon = objAcquire(ssuiGameImage(self->ui, line->type, bp->icon));
+        else
+            row->icontype = strEq(line->type, _S"Weapon") ? _S"Weapon" : _S"Drone";
+        strDup(&row->iconname, line->name);
         break;
     case SUMMARY_System:
         bp = gamedataGetBlueprint(data, _S"System", line->name);
         blueprintTitle(data, bp, false, line->name, &title);
         strDup(&row->name, title);
-        strDup(&icon, line->name);
-        strLower(&icon);   // the log has it capitalized
-        row->icon = objAcquire(ssuiGameImage(self->ui, _S"System", icon));
+        row->icontype = _S"System";
+        strDup(&row->iconname, line->name);
+        strLower(&row->iconname);   // the log has it capitalized
         break;
     case SUMMARY_Crew:
         bp = gamedataGetBlueprint(data, _S"Crew", line->type);
@@ -241,7 +243,8 @@ static void addLine(RunSummaryPanel* self, GameData* data, SummaryLine* line)
         strDup(&row->name, strEmpty(line->name) ? title : line->name);
         if (!strEmpty(line->name))
             strNConcat(&title, line->name, _S" (", title, _S")");
-        row->icon = objAcquire(ssuiGameImage(self->ui, _S"Crew", line->type));
+        row->icontype = _S"Crew";
+        strDup(&row->iconname, line->type);
         break;
     case SUMMARY_Victory:
         strDup(&row->name, langGet(self->ss, _S"summary_victory"));
@@ -280,7 +283,6 @@ static void addLine(RunSummaryPanel* self, GameData* data, SummaryLine* line)
         tipNumber(self, &row->tip, _S"summary_tip_soldfor", line->soldfor);
 
     strDestroy(&title);
-    strDestroy(&icon);
     objRelease(&bp);
     saPushC(&self->rows, object, &row);
 }
@@ -408,7 +410,10 @@ static void rebuild(RunSummaryPanel* self)
         self->follow = runinfoIsRecording(run);
         cxuiDScrollBarSetPos(self->scroll, 0);
     }
-    if (summary && data) {
+    // without the game's files the names in the log have to do
+    if (!data)
+        data = gamedataCreate();
+    if (summary) {
         withReadLock (&summary->lock) {
             addRows(self, data, run, summary);
         }
@@ -423,18 +428,15 @@ static void rebuild(RunSummaryPanel* self)
 
 // -------- Drawing
 
-static int32 drawImageAt(CxUiDraw* d, CxUiImage* img, float32 scale, int32 x, int32 y, int32 h,
-                         int32 maxw, int32 maxh)
+// Draws a picture that has the right size already, and returns its width
+static int32 drawImageAt(CxUiDraw* d, CxUiImage* img, int32 x, int32 y, int32 h)
 {
     if (!img)
         return 0;
 
     CxUiSize sz = cxuiImageSize(img);
-    float32 fit = min(scale, min((float32)maxw / sz.w, (float32)maxh / sz.h));
-    int32 iw    = max((int32)(sz.w * fit + 0.5f), 1);
-    int32 ih    = max((int32)(sz.h * fit + 0.5f), 1);
-    cxuiDrawImage(d, img, NULL, (CxUiRect){ x, y + (h - ih) / 2, iw, ih });
-    return iw;
+    cxuiDrawImage(d, img, NULL, (CxUiRect){ x, y + (h - sz.h) / 2, sz.w, sz.h });
+    return sz.w;
 }
 
 typedef struct BarCell {
@@ -447,24 +449,15 @@ typedef struct BarCell {
 
 static CxUiImage* cellImage(RunSummaryPanel* self, BarCell* cell, float32 scale)
 {
-    return cell->game ? ssuiGameImage(self->ui, _S"Resource", cell->game) :
-                        ssuiImage(self->ui, cell->image, scale);
+    int32 icon = cxuiPx(self->canvas, BAR_ICON);
+    return cell->game ?
+        ssuiGameImage(self->ui, _S"Resource", cell->game, scale, icon * 2, icon) :
+        ssuiImage(self->ui, cell->image, scale);
 }
 
 static void drawCell(RunSummaryPanel* self, CxUiDraw* d, BarCell* cell, CxUiRect box)
 {
-    float32 scale = cxuiDrawScale(d);
-    int32 icon    = cxuiPx(self->canvas, BAR_ICON);
-
-    // our own are already made for the scale
-    int32 w = drawImageAt(d,
-                          cellImage(self, cell, scale),
-                          cell->game ? scale : 1,
-                          box.x,
-                          box.y,
-                          box.h,
-                          icon * 2,
-                          icon);
+    int32 w = drawImageAt(d, cellImage(self, cell, cxuiDrawScale(d)), box.x, box.y, box.h);
     w += cxuiPx(self->canvas, 3);
     cxuiDrawTextBox(d,
                     cxuiWidgetFont(self->canvas),
@@ -477,13 +470,9 @@ static void drawCell(RunSummaryPanel* self, CxUiDraw* d, BarCell* cell, CxUiRect
 static int32 cellWidth(RunSummaryPanel* self, BarCell* cell, float32 scale)
 {
     int32 ret      = cxuiFontAdvance(cxuiWidgetFont(self->canvas), cell->text);
-    int32 icon     = cxuiPx(self->canvas, BAR_ICON);
     CxUiImage* img = cellImage(self, cell, scale);
-    if (img) {
-        CxUiSize sz = cxuiImageSize(img);
-        float32 fit = min(cell->game ? scale : 1, min((float32)icon * 2 / sz.w, (float32)icon / sz.h));
-        ret += (int32)(sz.w * fit + 0.5f) + cxuiPx(self->canvas, 3);
-    }
+    if (img)
+        ret += cxuiImageSize(img).w + cxuiPx(self->canvas, 3);
     return ret;
 }
 
@@ -605,30 +594,28 @@ static void drawLine(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, Summar
     cxuiDrawFill(d, box.x, box.y + h, box.w, edge, colorLineEdge);
 
     // the picture goes in the middle of its column
-    CxUiImage* img = row->icon ? row->icon : ssuiImage(self->ui, row->image, scale);
-    if (img) {
-        float32 iscale = row->icon ? scale : 1;
-        int32 maxw = cxuiPx(cv, ICON_WIDTH), maxh = cxuiPx(cv, ICON_HEIGHT);
-        CxUiSize sz = cxuiImageSize(img);
-        float32 fit = min(iscale, min((float32)maxw / sz.w, (float32)maxh / sz.h));
-        int32 x     = box.x + cxuiPx(cv, 2) + (cxuiPx(cv, ICON_COLUMN) - (int32)(sz.w * fit)) / 2;
-        drawImageAt(d, img, iscale, x, box.y, h, maxw, maxh);
-    }
+    int32 column   = cxuiPx(cv, width == WIDTH_Narrow ? ICON_COLUMN_NARROW : ICON_COLUMN);
+    CxUiImage* img = row->icontype ? ssuiGameImage(self->ui,
+                                                   row->icontype,
+                                                   row->iconname,
+                                                   scale,
+                                                   column - cxuiPx(cv, ICON_PAD),
+                                                   cxuiPx(cv, ICON_HEIGHT)) :
+                                     ssuiImage(self->ui, row->image, scale);
+    if (img)
+        drawImageAt(d,
+                    img,
+                    box.x + cxuiPx(cv, 2) + (column - cxuiImageSize(img).w) / 2,
+                    box.y,
+                    h);
 
-    int32 x = box.x + cxuiPx(cv, ICON_COLUMN + 5), right = box.x + box.w - cxuiPx(cv, 2);
+    int32 x = box.x + column + cxuiPx(cv, 5), right = box.x + box.w - cxuiPx(cv, 2);
 
     // a name may have that column in a narrow panel if nothing is there
     if (row->fateimage || width != WIDTH_Narrow)
         right -= cxuiPx(cv, FATE_COLUMN);
     if (row->fateimage) {
-        int32 w = drawImageAt(d,
-                              ssuiImage(self->ui, row->fateimage, scale),
-                              1,
-                              right,
-                              box.y,
-                              h,
-                              h,
-                              h) +
+        int32 w = drawImageAt(d, ssuiImage(self->ui, row->fateimage, scale), right, box.y, h) +
             cxuiPx(cv, 4);
         cxuiDrawTextBox(d,
                         font,

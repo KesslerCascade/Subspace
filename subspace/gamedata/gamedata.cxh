@@ -19,6 +19,7 @@ class GameData {
     object[TRGate] loaded;
     hashtable[string,string] text;       // language translations
     hashtable[string,object] blueprints; // by gamedataBlueprintKey
+    hashtable[string,object] animframes; // of animations and weapons, by gamedataBlueprintKey
 
     factory create();
     bool load(Subspace* ss, VFS* parentvfs, strref ftldir);
@@ -28,6 +29,8 @@ class GameData {
     strref getTextD(strref key, strref def);
     // Weapon, Drone, Augment, System, Crew or Ship, and FTL's internal name
     [opt] Blueprint* getBlueprint(strref type, strref name);
+    // Finds the picture of an anim or weaponAnim: its file in the game's img and the place in it
+    bool animFrame(strref type, strref name, [out] string* path, [out] int* x, [out] int* y, [out] int* w, [out] int* h);
     standalone void blueprintKey(string* out, strref type, strref name);
 }
 

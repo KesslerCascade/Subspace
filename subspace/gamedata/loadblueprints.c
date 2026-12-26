@@ -17,6 +17,7 @@
 static const char* blueprintFiles[] = { "/data/blueprints.xml",
                                         "/data/dlcBlueprints.xml",
                                         "/data/dlcBlueprintsOverwrite.xml" };
+static const char* animationFiles[] = { "/data/animations.xml", "/data/dlcAnimations.xml" };
 
 static const struct {
     const char* element;
@@ -68,17 +69,20 @@ static void loadBlueprint(GameData* data, strref type, cxml_element_node* node)
 
         cxml_element_node* el = (cxml_element_node*)child;
         cxml_string* tag      = &el->name.qname;
-        if (cxml_string_raw_equals(tag, "title")) {
+        if (cxml_string_cmp_raw_equals(tag, "title")) {
             strDup(&bp->titleid, attribute(el, "id"));
             strDup(&bp->title, elementText(el));
-        } else if (cxml_string_raw_equals(tag, "short")) {
+        } else if (cxml_string_cmp_raw_equals(tag, "short")) {
             strDup(&bp->shortid, attribute(el, "id"));
             strDup(&bp->shorttitle, elementText(el));
-        } else if (cxml_string_raw_equals(tag, "iconImage")) {
-            strDup(&bp->icon, elementText(el));
-        } else if (cxml_string_raw_equals(tag, "cost")) {
+        } else if (cxml_string_cmp_raw_equals(tag, "type")) {
+            strDup(&bp->kind, elementText(el));
+        } else if (cxml_string_cmp_raw_equals(tag, "weaponArt") ||
+                   cxml_string_cmp_raw_equals(tag, "droneImage")) {
+            strDup(&bp->image, elementText(el));
+        } else if (cxml_string_cmp_raw_equals(tag, "cost")) {
             strToInt32(&bp->cost, elementText(el), 10, 0);
-        } else if (cxml_string_raw_equals(tag, "health")) {
+        } else if (cxml_string_cmp_raw_equals(tag, "health")) {
             strToInt32(&bp->health, attribute(el, "amount"), 10, 0);
         }
     }
@@ -91,37 +95,108 @@ static void loadBlueprint(GameData* data, strref type, cxml_element_node* node)
     strDestroy(&key);
 }
 
+static void loadBlueprints(GameData* data, hashtable* sheets, cxml_element_node* node)
+{
+    for (int i = 0; i < sizeof(blueprintTypes) / sizeof(blueprintTypes[0]); i++) {
+        if (cxml_string_cmp_raw_equals(&node->name.qname, blueprintTypes[i].element)) {
+            loadBlueprint(data, (strref)blueprintTypes[i].type, node);
+            break;
+        }
+    }
+}
+
+static int32 numAttribute(cxml_element_node* node, const char* name)
+{
+    int32 ret = 0;
+    strToInt32(&ret, attribute(node, name), 10, 0);
+    return ret;
+}
+
+static void loadAnimation(GameData* data, hashtable* sheets, cxml_element_node* node)
+{
+    AnimSheet* sheet = NULL;
+    strref name      = attribute(node, "name");
+    cxml_string* tag = &node->name.qname;
+
+    if (cxml_string_cmp_raw_equals(tag, "animSheet")) {
+        sheet = animsheetCreate();
+        strDup(&sheet->path, elementText(node));
+        sheet->height      = numAttribute(node, "h");
+        sheet->framewidth  = numAttribute(node, "fw");
+        sheet->frameheight = numAttribute(node, "fh");
+        htInsertC(sheets, strref, name, object, &sheet);
+        return;
+    }
+
+    bool weapon = cxml_string_cmp_raw_equals(tag, "weaponAnim");
+    if (!weapon && !cxml_string_cmp_raw_equals(tag, "anim"))
+        return;
+
+    int32 column = 0, row = 0, charged = 0;
+    cxml_for_each(child, &node->children)
+    {
+        if (_cxml_get_node_type(child) != CXML_ELEM_NODE)
+            continue;
+
+        cxml_element_node* el = (cxml_element_node*)child;
+        tag                   = &el->name.qname;
+        if (cxml_string_cmp_raw_equals(tag, "sheet")) {
+            // Some names are used twice. The one that counts is the last before the animation
+            htFind(*sheets, strref, elementText(el), object, &sheet, HT_Borrow);
+        } else if (cxml_string_cmp_raw_equals(tag, "desc")) {
+            column = numAttribute(el, "x");
+            row    = numAttribute(el, "y");
+        } else if (cxml_string_cmp_raw_equals(tag, "chargedFrame")) {
+            strToInt32(&charged, elementText(el), 10, 0);
+        }
+    }
+    if (!sheet)
+        return;
+
+    AnimFrame* frame = animframeCreate(sheet);
+    frame->column    = column + charged;
+    frame->row       = row;
+
+    string key = 0;
+    gamedataBlueprintKey(&key, weapon ? _S"weaponAnim" : _S"anim", name);
+    withWriteLock (&data->lock) {
+        htInsertC(&data->animframes, string, key, object, &frame);
+    }
+    strDestroy(&key);
+}
+
+typedef void (*loadNode)(GameData* data, hashtable* sheets, cxml_element_node* node);
+
+static void loadFile(GameData* data, hashtable* sheets, strref fname, loadNode load)
+{
+    if (!vfsExist(data->ftldat, fname))
+        return;
+
+    cxml_root_node* root = cxml_load_file(data->ftldat, fname, true);
+    if (root && root->root_element) {
+        cxml_for_each(child, &root->root_element->children)
+        {
+            if (_cxml_get_node_type(child) == CXML_ELEM_NODE)
+                load(data, sheets, (cxml_element_node*)child);
+        }
+    } else {
+        logFmt(Warn, _S"Could not read ${string}", stvar(strref, fname));
+    }
+    if (root)
+        cxml_destroy(root);
+}
+
 uint32 LoadBlueprints_run(_In_ LoadBlueprints* self, _In_ TaskQueue* tq, _In_ TQWorker* worker,
                           _Inout_ TaskControl* tcon)
 {
-    for (int i = 0; i < sizeof(blueprintFiles) / sizeof(blueprintFiles[0]); i++) {
-        strref fname = (strref)blueprintFiles[i];
-        if (!vfsExist(self->data->ftldat, fname))
-            continue;
+    for (int i = 0; i < sizeof(blueprintFiles) / sizeof(blueprintFiles[0]); i++)
+        loadFile(self->data, NULL, (strref)blueprintFiles[i], loadBlueprints);
 
-        cxml_root_node* root = cxml_load_file(self->data->ftldat, fname, true);
-        if (!root || !root->root_element) {
-            logFmt(Warn, _S"Could not read ${string}", stvar(strref, fname));
-            if (root)
-                cxml_destroy(root);
-            continue;
-        }
-
-        cxml_for_each(child, &root->root_element->children)
-        {
-            if (_cxml_get_node_type(child) != CXML_ELEM_NODE)
-                continue;
-
-            cxml_element_node* node = (cxml_element_node*)child;
-            for (int j = 0; j < sizeof(blueprintTypes) / sizeof(blueprintTypes[0]); j++) {
-                if (cxml_string_raw_equals(&node->name.qname, blueprintTypes[j].element)) {
-                    loadBlueprint(self->data, (strref)blueprintTypes[j].type, node);
-                    break;
-                }
-            }
-        }
-        cxml_destroy(root);
-    }
+    hashtable sheets = 0;
+    htInit(&sheets, string, object, 16);
+    for (int i = 0; i < sizeof(animationFiles) / sizeof(animationFiles[0]); i++)
+        loadFile(self->data, &sheets, (strref)animationFiles[i], loadAnimation);
+    htDestroy(&sheets);
 
     // The game's texts are enough for most of the program, so this never fails
     return TASK_Result_Success;

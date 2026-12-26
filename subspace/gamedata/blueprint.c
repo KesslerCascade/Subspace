@@ -19,6 +19,25 @@ _objfactory_guaranteed Blueprint* Blueprint_create()
     return self;
 }
 
+_objfactory_guaranteed AnimSheet* AnimSheet_create()
+{
+    AnimSheet* self;
+    self = objInstCreate(AnimSheet);
+
+    objInstInit(self);
+    return self;
+}
+
+_objfactory_guaranteed AnimFrame* AnimFrame_create(AnimSheet* sheet)
+{
+    AnimFrame* self;
+    self        = objInstCreate(AnimFrame);
+    self->sheet = objAcquire(sheet);
+
+    objInstInit(self);
+    return self;
+}
+
 void Blueprint_destroy(_In_ Blueprint* self)
 {
     // Autogen begins -----
@@ -26,7 +45,22 @@ void Blueprint_destroy(_In_ Blueprint* self)
     strDestroy(&self->titleid);
     strDestroy(&self->shorttitle);
     strDestroy(&self->shortid);
-    strDestroy(&self->icon);
+    strDestroy(&self->kind);
+    strDestroy(&self->image);
+    // Autogen ends -------
+}
+
+void AnimSheet_destroy(_In_ AnimSheet* self)
+{
+    // Autogen begins -----
+    strDestroy(&self->path);
+    // Autogen ends -------
+}
+
+void AnimFrame_destroy(_In_ AnimFrame* self)
+{
+    // Autogen begins -----
+    objRelease(&self->sheet);
     // Autogen ends -------
 }
 
