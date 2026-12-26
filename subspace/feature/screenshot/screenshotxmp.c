@@ -77,11 +77,9 @@ bool Screenshot_populateXMP(_In_ Screenshot* self, string* out, RunInfo* run, in
         strAppend(&xmp, temp);
     }
 
-    uint32 seed = 0;
-    if (cfieldVal(uint32, fields, _S"seed", &seed)) {
-        strFormat(&temp,
-                  _S"<ftl:Seed>${uint}</ftl:Seed>",
-                  stvar(uint32, seed));
+    rf = cfieldString(fields, _S"meta_seed");
+    if (rf) {
+        strFormat(&temp, _S"<ftl:Seed>${string}</ftl:Seed>", stvar(strref, rf));
         strAppend(&xmp, temp);
     }
     strAppend(&xmp, _S"</rdf:Description>\n");

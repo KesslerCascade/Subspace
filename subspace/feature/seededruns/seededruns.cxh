@@ -1,0 +1,10 @@
+#include "feature/feature.cxh"
+
+class SeededRuns extends SubspaceFeature {
+    // What new runs get. A seed of 0 is a random one.
+    void getNext([out] int32* seed, [out] bool* stable);
+    void setNext(int32 seed, bool stable);
+
+    factory create(Subspace *ss);
+    override applyDefaultSettings;
+}

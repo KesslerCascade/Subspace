@@ -19,6 +19,9 @@
 #include "util/pathsubst.h"
 #include "ui/subspaceui.h"
 
+// Subspace's own data about a saved game is in a file beside it with this added to the name
+#define SAVEDATA_EXT _S".subspace"
+
 static LazyInitState savefilevars_init_state;
 static hashtable savefilevars;
 
@@ -134,6 +137,18 @@ bool SaveManager_autoSave(_In_ SaveManager* self, RunInfo* run, _In_opt_ strref 
     return ret;
 }
 
+void SaveManager_deleteTemp(_In_ SaveManager* self, _In_opt_ strref fname)
+{
+    VFS* fs     = self->ss->rootfs;
+    string data = 0;
+
+    strConcat(&data, fname, SAVEDATA_EXT);
+    vfsDelete(fs, fname);
+    if (vfsExist(fs, data))
+        vfsDelete(fs, data);
+    strDestroy(&data);
+}
+
 // -------- SaveManagerCopy --------
 
 _objfactory_guaranteed SaveManagerCopy*
@@ -161,6 +176,7 @@ uint32 SaveManagerCopy_run(_In_ SaveManagerCopy* self, _In_ TaskQueue* tq, _In_ 
     Subspace* ss = self->smgr->ss;
 
     string destpathreal = 0;
+    string data = 0, destdata = 0;
     string rundir       = 0;
     DbStmt* stmt        = NULL;
     runinfoGetRunDir(self->run, &rundir);
@@ -186,6 +202,10 @@ uint32 SaveManagerCopy_run(_In_ SaveManagerCopy* self, _In_ TaskQueue* tq, _In_ 
     // copy file into place
     if (!vfsCopy(ss->rootfs, self->fname, destpathreal))
         goto out;
+    strConcat(&data, self->fname, SAVEDATA_EXT);
+    strConcat(&destdata, destpathreal, SAVEDATA_EXT);
+    if (vfsExist(ss->rootfs, data) && !vfsCopy(ss->rootfs, data, destdata))
+        logFmt(Error, _S"Could not copy ${string}", stvar(strref, data));
 
     // successfully copied the file; update it in the DB
     stmt = dbstmtCreate(ss->db,
@@ -202,10 +222,12 @@ uint32 SaveManagerCopy_run(_In_ SaveManagerCopy* self, _In_ TaskQueue* tq, _In_ 
 out:
     objRelease(&stmt);
     strDestroy(&destpathreal);
+    strDestroy(&data);
+    strDestroy(&destdata);
     strDestroy(&rundir);
 
     // either way delete the temporary subspace save
-    vfsDelete(ss->rootfs, self->fname);
+    savemanagerDeleteTemp(self->smgr, self->fname);
     return TASK_Result_Success;
 }
 

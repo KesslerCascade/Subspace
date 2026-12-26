@@ -8,6 +8,8 @@ class SaveManager extends SubspaceFeature {
     override applyDefaultSettings;
 
     bool autoSave(RunInfo* run, strref fname);
+    // Deletes a save that the game made for us, with the file of Subspace's own data beside it
+    void deleteTemp(strref fname);
 }
 
 class SaveManagerCopy extends ComplexTask {

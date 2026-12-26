@@ -24,7 +24,9 @@ static bool dbCreateRuns(sqlite3* db)
                      "crew_hired INTEGER NOT NULL DEFAULT 0,"
                      "scrap_actual INTEGER NOT NULL DEFAULT 0,"
                      "damage_taken INTEGER NOT NULL DEFAULT 0,"
-                     "rundir TEXT"
+                     "rundir TEXT,"
+                     "stableid INTEGER NOT NULL DEFAULT 0,"
+                     "ae INTEGER NOT NULL DEFAULT -1"
                      ")",
                      NULL,
                      NULL,
@@ -349,6 +351,28 @@ static bool dbUpgradeV3Saves(sqlite3* db)
     return ret;
 }
 
+static bool dbUpgradeV4Runs(sqlite3* db)
+{
+    bool ret = true;
+
+    // no run so far is a stable one, and whether they had Advanced Edition isn't known
+    if (sqlite3_exec(db,
+                     "ALTER TABLE runs ADD COLUMN stableid INTEGER NOT NULL DEFAULT 0",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK)
+        ret = false;
+
+    if (sqlite3_exec(db,
+                     "ALTER TABLE runs ADD COLUMN ae INTEGER NOT NULL DEFAULT -1",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK)
+        ret = false;
+
+    return ret;
+}
+
 static bool updateVer(sqlite3* db, int newver)
 {
     bool ret = false;
@@ -395,6 +419,11 @@ static bool dbUpgradeFromV3(sqlite3* db, int* destver)
     return dbUpgradeV3Runs(db) && dbUpgradeV3Saves(db);
 }
 
+static bool dbUpgradeFromV4(sqlite3* db, int* destver)
+{
+    return dbUpgradeV4Runs(db);
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -413,6 +442,9 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 3:
         ret = dbUpgradeFromV3(db, &destver);
+        break;
+    case 4:
+        ret = dbUpgradeFromV4(db, &destver);
         break;
     default:
         ret = false;

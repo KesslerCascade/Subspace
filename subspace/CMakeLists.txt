@@ -43,6 +43,7 @@ set(SUBSPACE_AUTOGEN
     feature/savemanager/savemanagerpage.cxh
     feature/screenshot/screenshot.cxh
     feature/screenshot/screenshotpage.cxh
+    feature/seededruns/seededruns.cxh
     feature/timewarp/timewarp.cxh
     feature/timewarp/timewarppage.cxh
     feature/tweaks/tweaks.cxh
@@ -136,6 +137,7 @@ add_executable(subspace
     feature/screenshot/screenshotpage.c
     feature/screenshot/screenshotpng.c
     feature/screenshot/screenshotxmp.c
+    feature/seededruns/seededruns.c
     feature/timewarp/timewarp.c
     feature/timewarp/timewarppage.c
     feature/tweaks/tweaks.c
@@ -195,6 +197,7 @@ add_executable(subspace
     ui/win/mainwinmenu.c
     ui/win/quitconfirm.c
     ui/win/runhistory.c
+    ui/win/seeddialog.c
     ui/win/settingswin.c
     util/pathfilter.c
     util/pathsubst.c

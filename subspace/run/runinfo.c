@@ -29,6 +29,7 @@ _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
 
     self->ss    = ss;
     self->runid = -1;
+    self->ae    = -1;
 
     objInstInit(self);
     return self;
@@ -75,13 +76,15 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
 
     DbStmt*
         stmt = dbPrepare(self->ss->db,
-                         _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start) VALUES "
-                          "(?, ?, ?, ?, ?)");
+                         _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, "
+                          "stableid, ae) VALUES (?, ?, ?, ?, ?, ?, ?)");
     dbstmtBind(stmt, 1, stvar(int32, seed));
     dbstmtBind(stmt, 2, stvar(strref, shipType));
     dbstmtBind(stmt, 3, stvar(strref, shipName));
     dbstmtBind(stmt, 4, stvar(int32, difficulty));
     dbstmtBind(stmt, 5, stvar(int64, now));
+    dbstmtBind(stmt, 6, stvar(int64, self->stableid));
+    dbstmtBind(stmt, 7, stvar(int32, self->ae));
     if (dbstmtExec(stmt)) {
         withWriteLock (&self->lock) {
             self->runid = dbLastId(self->ss->db);
@@ -123,13 +126,15 @@ static void loadSectors(Database* db, int64 runid, sa_SectorInfo* out)
 static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType, strref shipName,
                                         int difficulty, int beacons)
 {
-    // try to find this run if it exists
+    // Try to find this run if it exists. There may be several after a restart with the same seed,
+    // but FTL has only one saved game, which is the newest one's.
     DbStmt* stmt = dbPrepare(
         self->ss->db,
         _S
         "SELECT runid, start, savepoint, sectorpoint, beacons_explored, ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
         "FROM runs "
-        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? AND result = 0 AND end = 0");
+        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? AND result = 0 AND end = 0 "
+        "AND stableid = ? ORDER BY runid DESC LIMIT 1");
     if (!stmt)
         return;
 
@@ -138,6 +143,7 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
     dbstmtBind(stmt, 3, stvar(strref, shipName));
     dbstmtBind(stmt, 4, stvar(int32, difficulty));
     dbstmtBind(stmt, 5, stvar(int32, beacons));
+    dbstmtBind(stmt, 6, stvar(int64, self->stableid));
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to find run!");
 
@@ -191,7 +197,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
         self->ss->db,
         _S
         "SELECT start, end, savepoint, sectorpoint, seed, shiptype, shipname, difficulty, result, beacons_explored, ships_defeated, "
-        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
+        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae "
         "FROM runs WHERE runid = ?");
     if (!stmt)
         return false;
@@ -200,7 +206,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to load run!");
 
-    if (saSize(stmt->row) == 16) {
+    if (saSize(stmt->row) == 18) {
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, runid, &loadsectors);
@@ -225,6 +231,8 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
             stConvert(int32, &self->scrapActual, stvar, stmt->row.a[13]);
             stConvert(int32, &self->damageTaken, stvar, stmt->row.a[14]);
             stConvert(string, &self->runDir, stvar, stmt->row.a[15]);
+            stConvert(int64, &self->stableid, stvar, stmt->row.a[16]);
+            stConvert(int32, &self->ae, stvar, stmt->row.a[17]);
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;

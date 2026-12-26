@@ -28,6 +28,7 @@ void registerAllFeatures(FeatureRegistry *reg)
     registerFeature(reg, runtrackerCreate(ss));
     registerFeature(reg, savemanagerCreate(ss));
     registerFeature(reg, screenshotCreate(ss));
+    registerFeature(reg, seededrunsCreate(ss));
     registerFeature(reg, timewarpCreate(ss));
     registerFeature(reg, tweaksCreate(ss));
     registerFeature(reg, weapontrainingCreate(ss));

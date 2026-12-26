@@ -210,6 +210,9 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_image(_In_ SubspaceUI* self, _In_opt_ strr
     CxUiImage* ret = NULL;
     int32 dpi      = (int32)(scale * 96 + 0.5f);
     string key = 0, path = 0;
+    if (strEmpty(name))
+        return NULL;
+
     strFormat(&key, _S"${string}@${int}", stvar(strref, name), stvar(int32, dpi));
 
     if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {

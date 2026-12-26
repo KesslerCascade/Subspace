@@ -11,12 +11,14 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include "db/database.h"
+#include "feature/featureregistry.h"
 #include "gamemgr/gameinst.h"
 #include "run/rundb.h"
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
 #include "ui/win/mainwin.h"
+#include "ui/win/seeddialog.h"
 
 #define PAGESIZE 100
 
@@ -33,6 +35,7 @@ static const ColumnInfo columns[RHC_Count] = {
     [RHC_Result]     = { _S"runhistory_col_result", _S"result", 0 },
     [RHC_ShipType]   = { _S"runhistory_col_shiptype", _S"shiptype", 0 },
     [RHC_ShipName]   = { _S"runhistory_col_shipname", _S"shipname", 180 },
+    [RHC_Seed]       = { _S"runhistory_col_seed", _S"seed", 0 },
     [RHC_Sector]     = { _S"runhistory_col_sector", _S"sectorpoint", 0 },
     [RHC_Difficulty] = { _S"runhistory_col_difficulty", _S"difficulty", 0 },
     [RHC_Category]   = { _S"runhistory_col_category", NULL, 100 },
@@ -60,6 +63,8 @@ _objinit_guaranteed bool RunHistoryWin_init(_In_ RunHistoryWin* self)
     // Autogen begins -----
     saInit(&self->runids, int64, 1);
     saInit(&self->results, int32, 1);
+    saInit(&self->seeds, int32, 1);
+    saInit(&self->stable, bool, 1);
     return true;
     // Autogen ends -------
 }
@@ -104,6 +109,16 @@ static void loadSelected(RunHistoryWin* self)
 static CxUiResult onLoad(stvlist* cvars, CxUiActivateEvent* ev)
 {
     loadSelected(stvlNextPtr(cvars));
+    return CXUI_Handled;
+}
+
+static CxUiResult onUseSeed(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    RunHistoryWin* self = stvlNextPtr(cvars);
+    int64 row           = cxuiGridSelected(self->grid);
+
+    if (row >= 0 && row < saSize(self->seeds))
+        changeSeedTo(self->ss, self->win, self->seeds.a[row], self->stable.a[row]);
     return CXUI_Handled;
 }
 
@@ -287,6 +302,7 @@ bool RunHistoryWin_make(_In_ RunHistoryWin* self)
     self->loadbtn       = pageWinButton(row, langGet(ss, _S"runhistory_load"), onLoad, self);
     CxUiButton* editbtn = pageWinButton(row, langGet(ss, _S"runhistory_edit"), NULL, self);
     cxuiWidgetSetEnabled(editbtn, false);
+    self->seedbtn = pageWinButton(row, langGet(ss, _S"runhistory_useseed"), onUseSeed, self);
     pageFill(row);
     self->deletebtn  = pageWinButton(row, langGet(ss, _S"runhistory_delete"), onDelete, self);
     self->abandonbtn = pageWinButton(row, langGet(ss, _S"runhistory_abandon"), onAbandon, self);
@@ -329,10 +345,13 @@ static DbStmt* runQuery(RunHistoryWin* self, int limit, int offset, bool counton
     else
         strDup(
             &sql,
-            _S"SELECT runid, start, result, shiptype, shipname, sectorpoint, difficulty FROM runs");
+            _S"SELECT runid, start, result, shiptype, shipname, sectorpoint, difficulty, seed, stableid "
+              "FROM runs");
 
     if (!strEmpty(searchlike)) {
-        strAppend(&sql, _S" WHERE shiptype LIKE ? OR shipname LIKE ?");
+        strAppend(&sql,
+                  _S" WHERE shiptype LIKE ? OR shipname LIKE ? "
+                    "OR (CASE WHEN stableid THEN 'S' ELSE '' END || seed) LIKE ?");
     }
 
     if (!countonly) {
@@ -354,8 +373,7 @@ static DbStmt* runQuery(RunHistoryWin* self, int limit, int offset, bool counton
 
     int bc = 1;
     if (!strEmpty(searchlike)) {
-        dbstmtBind(ret, bc++, stvar(strref, searchlike));
-        dbstmtBind(ret, bc++, stvar(strref, searchlike));
+        for (int i = 0; i < 3; i++) dbstmtBind(ret, bc++, stvar(strref, searchlike));
     }
 
     if (limit > 0)
@@ -418,9 +436,9 @@ static strref difficultyName(RunHistoryWin* self, int32 difficulty)
 // Adds a row from the database to the grid
 static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
 {
-    string start = 0, shiptype = 0, shipkey = 0, shipname = 0, sector = 0;
-    int64 runid = 0, starttime = 0, sectorpoint = 0;
-    int32 result = 0, difficulty = 0;
+    string start = 0, shiptype = 0, shipkey = 0, shipname = 0, seedtext = 0, sector = 0;
+    int64 runid = 0, starttime = 0, sectorpoint = 0, stableid = 0;
+    int32 result = 0, difficulty = 0, seed = 0;
 
     stConvert(int64, &runid, stvar, cols.a[0]);
     stConvert(int64, &starttime, stvar, cols.a[1]);
@@ -429,9 +447,12 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
     stConvert(string, &shipname, stvar, cols.a[4]);
     stConvert(int64, &sectorpoint, stvar, cols.a[5]);
     stConvert(int32, &difficulty, stvar, cols.a[6]);
+    stConvert(int32, &seed, stvar, cols.a[7]);
+    stConvert(int64, &stableid, stvar, cols.a[8]);
 
     formatStart(self, &start, starttime);
     strConcat(&shipkey, _S"ship_shortname_", shiptype);
+    seedFormat(&seedtext, seed, stableid != 0);
     spointFormat(&sector, sectorpoint);
 
     int64 row = cxuiListStoreAppend(self->store,
@@ -439,6 +460,7 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
                                     resultName(self, result),
                                     langGetD(self->ss, shipkey, shiptype),
                                     shipname,
+                                    seedtext,
                                     sector,
                                     difficultyName(self, difficulty));
     if (runid == activeid)
@@ -446,11 +468,14 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
 
     saPush(&self->runids, int64, runid);
     saPush(&self->results, int32, result);
+    saPush(&self->seeds, int32, seed);
+    saPush(&self->stable, bool, stableid != 0);
 
     strDestroy(&start);
     strDestroy(&shiptype);
     strDestroy(&shipkey);
     strDestroy(&shipname);
+    strDestroy(&seedtext);
     strDestroy(&sector);
 }
 
@@ -482,8 +507,10 @@ void RunHistoryWin_query(_In_ RunHistoryWin* self)
 
     saClear(&self->runids);
     saClear(&self->results);
+    saClear(&self->seeds);
+    saClear(&self->stable);
     cxuiListStoreClear(self->store);
-    while (dbstmtExec(stmt) && saSize(stmt->row) == 7) {
+    while (dbstmtExec(stmt) && saSize(stmt->row) == 9) {
         addRow(self, stmt->row, activeid);
     }
     objRelease(&stmt);
@@ -524,6 +551,7 @@ void RunHistoryWin_updateButtons(_In_ RunHistoryWin* self)
     bool ongoing = valid && self->results.a[row] == RUN_Active;
 
     cxuiWidgetSetEnabled(self->loadbtn, valid);
+    cxuiWidgetSetEnabled(self->seedbtn, valid && fregIsEnabled(self->ss->freg, _S"SeededRuns"));
     cxuiWidgetSetEnabled(self->abandonbtn, ongoing && !active);
     cxuiWidgetSetEnabled(self->deletebtn, valid && !active);
 }
@@ -544,6 +572,8 @@ void RunHistoryWin_destroy(_In_ RunHistoryWin* self)
     objRelease(&self->searchtimer);
     saDestroy(&self->runids);
     saDestroy(&self->results);
+    saDestroy(&self->seeds);
+    saDestroy(&self->stable);
     // Autogen ends -------
 }
 

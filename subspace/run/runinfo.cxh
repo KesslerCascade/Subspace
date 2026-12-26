@@ -33,6 +33,8 @@ class RunInfo {
 
     int64 runid;        // -1 if not tracked
     int32 seed;
+    int64 stableid;     // tells apart stable runs with the same seed; 0 if it isn't stable
+    int32 ae;           // whether it has Advanced Edition; -1 if not known
     string shipType;
     string shipName;
     int32 difficulty;

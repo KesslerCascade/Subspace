@@ -79,7 +79,7 @@ static void drawButton(FlowText* self, CxUiDraw* d, CxUiRect r)
     int32 x = r.x + (int32)(7 * scale);
     if (icon)
         cxuiDrawImage(d, icon, NULL, (CxUiRect){ x, r.y + (r.h - isz.h) / 2, isz.w, isz.h });
-    x += isz.w + (int32)(4 * scale);
+    x += isz.w + (int32)((icon ? 4 : 2) * scale);
     cxuiDrawTextBox(d,
                     self->btnfont,
                     (CxUiRect){ x, r.y, r.x + r.w - x, r.h },
@@ -177,7 +177,8 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
 
     cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorPanel);
     foreach (sarray, idx, FlowPara*, para, self->paras) {
-        y = drawPara(self, ev->draw, para, y, x, sz.w - x * 2);
+        if (!para->hidden)
+            y = drawPara(self, ev->draw, para, y, x, sz.w - x * 2);
     }
 
     if (self->progress >= 0) {
@@ -289,6 +290,18 @@ void FlowText_setButtonEnabled(_In_ FlowText* self, bool enabled)
         return;
 
     self->btnenabled = enabled;
+    cxuiCanvasInvalidateAll(self->canvas);
+}
+
+void FlowText_setButtonText(_In_ FlowText* self, _In_opt_ strref before)
+{
+    foreach (sarray, idx, FlowPara*, para, self->paras) {
+        if (para->button) {
+            strDup(&para->text, before);
+            para->hidden = strEmpty(before);
+            flowtextSetButtonEnabled(self, !para->hidden);
+        }
+    }
     cxuiCanvasInvalidateAll(self->canvas);
 }
 

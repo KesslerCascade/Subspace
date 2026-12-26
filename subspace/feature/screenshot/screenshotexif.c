@@ -183,9 +183,9 @@ bool Screenshot_populateEXIF(_In_ Screenshot* self, uint8** buf, uint32* bufsz, 
         strAppend(&exifcomment, temp);
     }
 
-    uint32 seed = 0;
-    if (cfieldVal(uint32, fields, _S"seed", &seed)) {
-        strFormat(&temp, _S"Seed: ${uint}\r\n", stvar(uint32, seed));
+    rf = cfieldString(fields, _S"meta_seed");
+    if (rf) {
+        strFormat(&temp, _S"Seed: ${string}\r\n", stvar(strref, rf));
         strAppend(&exifcomment, temp);
     }
 

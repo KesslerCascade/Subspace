@@ -10,6 +10,7 @@ class FlowPara {
     float32 size;
     bool bold;
     bool button;
+    bool hidden;
     int32 gap;          // space below it, in device-independent pixels
 
     object[CxUiFont] font;
@@ -39,6 +40,8 @@ class FlowText {
     void add(strref text, float32 size, bool bold, int32 gap);
     void addButton(strref before, strref title, strref image, strref after, float32 size, int32 gap, uiActionFn action);
     void setButtonEnabled(bool enabled);
+    // Sets the text before the button, or hides its paragraph if there is none
+    void setButtonText([in] [opt] strref before);
     void setProgress(float32 value);
     init();
 }

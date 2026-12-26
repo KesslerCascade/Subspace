@@ -7,10 +7,12 @@
 #include "ui/win/about.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/runhistory.h"
+#include "ui/win/seeddialog.h"
 
 enum MainMenuItems {
     MENU_RunHistory = 1,
     MENU_LoadPractice,
+    MENU_Seed,
     MENU_About,
     MENU_Exit,
 };
@@ -76,7 +78,9 @@ void MainWin_showMenu(_In_ MainWin* self)
 
     uiMenuAdd(menu, MENU_RunHistory, langGet(ss, _S"menu_runhistory"), true);
     uiMenuAddSeparator(menu);
-    if (fregIsEnabled(ss->freg, _S"PracticeMode")) {
+    bool practice = fregIsEnabled(ss->freg, _S"PracticeMode");
+    bool seeds    = fregIsEnabled(ss->freg, _S"SeededRuns");
+    if (practice) {
         GameInst* inst      = subspaceGame(ss);
         GameInstState state = inst ? ginstGetState(inst) : GI_Init;
         objRelease(&inst);
@@ -85,8 +89,11 @@ void MainWin_showMenu(_In_ MainWin* self)
                   MENU_LoadPractice,
                   langGet(ss, _S"practicemode_load"),
                   state == GI_Menu || state == GI_Practice);
-        uiMenuAddSeparator(menu);
     }
+    if (seeds)
+        uiMenuAdd(menu, MENU_Seed, langGet(ss, _S"seededruns_menu"), true);
+    if (practice || seeds)
+        uiMenuAddSeparator(menu);
     uiMenuAdd(menu, MENU_About, langGet(ss, _S"menu_about"), true);
     uiMenuAdd(menu, MENU_Exit, langGet(ss, _S"menu_exit"), true);
 
@@ -97,6 +104,9 @@ void MainWin_showMenu(_In_ MainWin* self)
         break;
     case MENU_LoadPractice:
         loadPractice(self);
+        break;
+    case MENU_Seed:
+        changeSeed(ss, self->win);
         break;
     case MENU_About:
         showAbout(ss);

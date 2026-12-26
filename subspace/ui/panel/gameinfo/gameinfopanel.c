@@ -10,12 +10,16 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "feature/featureregistry.h"
+#include "feature/seededruns/seededruns.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/panel/gameinfo/statlayoutinfo.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
+#include "ui/win/mainwin.h"
+#include "ui/win/seeddialog.h"
 
 #define HEADER_HEIGHT 42
 #define FOOTER_HEIGHT 22
@@ -35,6 +39,35 @@ _objfactory_guaranteed GameInfoPanel* GameInfoPanel_create(SubspaceUI* ui)
     self->name = _S"gameinfo";
     objInstInit(self);
     return self;
+}
+
+static void onChangeSeed(SubspaceUI* ui)
+{
+    changeSeed(ui->ss, ui->mainw->win);
+}
+
+// Says which seed the next run will have, unless it is like without Subspace
+static void updateNextSeed(GameInfoPanel* self)
+{
+    Subspace* ss        = self->ss;
+    SeededRuns* feature = fregGet(SeededRuns, ss->freg);
+    int32 seed          = 0;
+    bool stable         = false;
+    string name = 0, text = 0;
+
+    if (feature && featureIsEnabled(feature))
+        seededrunsGetNext(feature, &seed, &stable);
+
+    if (seed != 0)
+        seedFormat(&name, seed, stable);
+    else if (stable)
+        strConcat(&name, langGet(ss, _S"seededruns_random"), _S" (S)");
+    if (!strEmpty(name))
+        strNConcat(&text, langGet(ss, _S"seededruns_next"), _S" ", name);
+
+    flowtextSetButtonText(self->atmenu, text);
+    strDestroy(&name);
+    strDestroy(&text);
 }
 
 static void playGame(SubspaceUI* ui)
@@ -285,7 +318,16 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
 
     self->atmenu = makeMessage(self, _S"ftl_waitingforrun", 20);
     flowtextAdd(self->atmenu, langGet(ss, _S"ftl_newgame"), 12, false, 20);
-    flowtextAdd(self->atmenu, langGet(ss, _S"ftl_gopractice"), 12, false, 0);
+    flowtextAdd(self->atmenu, langGet(ss, _S"ftl_gopractice"), 12, false, 20);
+    flowtextAddButton(self->atmenu,
+                      NULL,
+                      langGet(ss, _S"seededruns_change"),
+                      NULL,
+                      NULL,
+                      12,
+                      0,
+                      onChangeSeed);
+    updateNextSeed(self);
 
     self->tutorial = makeMessage(self, _S"ftl_tutorial_title", 10);
     flowtextAdd(self->tutorial, langGet(ss, _S"ftl_tutorial_text"), 12, false, 0);
@@ -366,7 +408,14 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
 
         strDup(&self->difficulty, langGet(self->ss, diffstr));
 
-        strFormat(&self->seed, langGet(self->ss, _S"runinfo_seed_format"), stvar(int32, run->seed));
+        seedFormat(&temp, run->seed, run->stableid != 0);
+        strFormat(&self->seed, langGet(self->ss, _S"runinfo_seed_format"), stvar(string, temp));
+        if (run->stableid != 0 && run->ae >= 0) {
+            strNConcat(&self->seed,
+                       self->seed,
+                       _S", ",
+                       langGet(self->ss, run->ae ? _S"runinfo_ae" : _S"runinfo_no_ae"));
+        }
 
         if (run->result == RUN_Victory) {
             strDup(&self->result, langGet(self->ss, _S"runinfo_victory"));
@@ -508,6 +557,7 @@ bool GameInfoPanel_update(_In_ GameInfoPanel* self)
     }
 
     if (st == GI_Menu) {
+        updateNextSeed(self);
         gotoSubPanel(self, self->atmenu->canvas);
         goto out;
     }

@@ -84,6 +84,9 @@ bool subspaceMount(Subspace* ss);
 void subspaceUnmount(Subspace* ss);
 void subspaceUpdateUI(Subspace* ss);    // use sparingly, updates entire UI
 void spointFormat(string* out, int64 spoint);
+// The seed of a stable run is written with an S before the number
+void seedFormat(string* out, int32 seed, bool stable);
+bool seedParse(int32* seed, bool* stable, strref text);
 GameInst* subspaceGame(Subspace* ss);   // acquires gameinst, must release!
 void subspaceSetGame(Subspace* ss, GameInst* game);
 bool subspaceIsGame(Subspace* ss, GameInst* game);

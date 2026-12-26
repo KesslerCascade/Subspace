@@ -39,7 +39,7 @@ static void ssfilevars_init(void* dummy)
     htInsert(&ssfilevars, string, _S"beacon", string, _S"${string[beacon];0}");
     htInsert(&ssfilevars, string, _S"sector", string, _S"${string[sector];0}");
     htInsert(&ssfilevars, string, _S"difficulty", string, _S"${string[difficulty];0}");
-    htInsert(&ssfilevars, string, _S"seed", string, _S"${uint[seed];0}");
+    htInsert(&ssfilevars, string, _S"seed", string, _S"${string[seed];0}");
 }
 
 _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
@@ -224,7 +224,11 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     htInsert(&ivars, string, _S"minute", uint32, tp.minute);
     htInsert(&ivars, string, _S"second", uint32, tp.second);
 
-    htInsert(&ivars, string, _S"seed", uint32, cfieldValD(uint32, fields, _S"seed", 0));
+    seedFormat(&temp,
+               cfieldValD(uint32, fields, _S"seed", 0),
+               cfieldValD(bool, fields, _S"stable", false));
+    htInsert(&svars, string, _S"seed", string, temp);
+    htInsert(&fields, string, _S"meta_seed", stvar, stvar(strref, temp));
 
     int difficulty = cfieldValD(int32, fields, _S"difficulty", 0);
     string diffstr = _S"difficulty_unknown";

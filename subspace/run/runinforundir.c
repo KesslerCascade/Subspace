@@ -23,7 +23,7 @@ static void rundirvars_init(void* dummy)
     htInsert(&rundirvars, string, _S"shipname", string, _S"${string[shipname];The Nameless One}");
     htInsert(&rundirvars, string, _S"shiptype", string, _S"${string[shiptype];Unknown A}");
     htInsert(&rundirvars, string, _S"difficulty", string, _S"${string[difficulty];Impossible}");
-    htInsert(&rundirvars, string, _S"seed", string, _S"${uint[seed];0}");
+    htInsert(&rundirvars, string, _S"seed", string, _S"${string[seed];0}");
 }
 
 bool RunInfo_getRunDir(_In_ RunInfo* self, string* out)
@@ -65,7 +65,9 @@ bool RunInfo_getRunDir(_In_ RunInfo* self, string* out)
         htInsert(&ivars, string, _S"hour", uint32, tp.hour);
         htInsert(&ivars, string, _S"minute", uint32, tp.minute);
         htInsert(&ivars, string, _S"second", uint32, tp.second);
-        htInsert(&ivars, string, _S"seed", uint32, self->seed);
+
+        seedFormat(&temp, self->seed, self->stableid != 0);
+        htInsert(&svars, string, _S"seed", string, temp);
 
         htInsert(&svars, string, _S"shipname", string, self->shipName);
 

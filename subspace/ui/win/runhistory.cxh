@@ -10,6 +10,7 @@ typedef enum RunHistoryColumn {
     RHC_Result,
     RHC_ShipType,
     RHC_ShipName,
+    RHC_Seed,
     RHC_Sector,
     RHC_Difficulty,
     RHC_Category,
@@ -38,6 +39,7 @@ class RunHistoryWin {
     CxUiButton *pgup;
     CxUiButton *pgdown;
     CxUiButton *loadbtn;
+    CxUiButton *seedbtn;
     CxUiButton *abandonbtn;
     CxUiButton *deletebtn;
 
@@ -48,6 +50,8 @@ class RunHistoryWin {
 
     sarray[int64] runids;       // of each row
     sarray[int32] results;      // of each row, RunResult
+    sarray[int32] seeds;        // of each row
+    sarray[bool] stable;        // of each row, whether it is a stable run
 
     bool make();
     void show();
