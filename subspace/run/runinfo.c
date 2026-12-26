@@ -19,6 +19,7 @@
 #include "run/logent.h"
 #include "run/logrelay.h"
 #include "run/scraptracker.h"
+#include "run/summarytracker.h"
 #include "ui/subspaceui.h"
 
 _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
@@ -417,6 +418,16 @@ ScrapTracker* RunInfo_getScrap(_In_ RunInfo* self)
     return ret;
 }
 
+SummaryTracker* RunInfo_getSummary(_In_ RunInfo* self)
+{
+    SummaryTracker* ret = NULL;
+    withReadLock (&self->lock) {
+        ret = objAcquire(self->summary);
+    }
+
+    return ret;
+}
+
 void RunInfo_updateStats(_In_ RunInfo* self, int ships, int beacons, int scrap, int crew)
 {
     if (self->recording) {
@@ -725,11 +736,13 @@ void RunInfo_setFocused(_In_ RunInfo* self, bool focused)
     withWriteLock (&self->lock) {
         if (self->focused != focused) {
             if (focused) {
-                self->hull  = hulltrackerCreate(self);
-                self->scrap = scraptrackerCreate(self);
+                self->hull    = hulltrackerCreate(self);
+                self->scrap   = scraptrackerCreate(self);
+                self->summary = summarytrackerCreate(self);
             } else {
                 objRelease(&self->hull);
                 objRelease(&self->scrap);
+                objRelease(&self->summary);
             }
             self->focused = focused;
         }
@@ -778,6 +791,7 @@ void RunInfo_destroy(_In_ RunInfo* self)
     saDestroy(&self->sectors);
     objRelease(&self->hull);
     objRelease(&self->scrap);
+    objRelease(&self->summary);
     // Autogen ends -------
 }
 

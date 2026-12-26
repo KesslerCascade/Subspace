@@ -9,7 +9,9 @@
 #include "ui/subspaceui.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "gamedata/gamedata.h"
 
+#include "ui/image/gameimage.h"
 #include "ui/image/imageload.h"
 #include "ui/util/uiupdatedispatch.h"
 #include "ui/win/mainwin.h"
@@ -229,6 +231,32 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_image(_In_ SubspaceUI* self, _In_opt_ strr
 
     strDestroy(&key);
     strDestroy(&path);
+    return ret;
+}
+
+_Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ strref type,
+                                                _In_opt_ strref name)
+{
+    CxUiImage* ret = NULL;
+    string key     = 0;
+    strNConcat(&key, _S"game:", type, _S"/", name);
+
+    if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {
+        GameData* data = subspaceData(self->ss);
+        if (data && gamedataState(data) == GD_Available) {
+            Image* img = gameImageLoad(data->ftldat, type, name);
+            if (img)
+                ret = cxuiImageCreateRGBA(img->width, img->height, img->width * 4, img->pixels);
+            objRelease(&img);
+        }
+        objRelease(&data);
+        if (ret) {
+            htelem elem = htInsertC(&self->images, string, key, object, &ret);
+            ret         = (CxUiImage*)hteVal(self->images, object, elem);
+        }
+    }
+
+    strDestroy(&key);
     return ret;
 }
 

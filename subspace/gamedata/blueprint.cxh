@@ -1,0 +1,14 @@
+#include "subspace.h"
+
+// What FTL's data says about an item, a system, a race or a ship. Never changes once loaded.
+class Blueprint {
+    string title;
+    string titleid;         // key of the title in the game's texts, if it has one
+    string shorttitle;
+    string shortid;
+    string icon;            // iconImage, for weapons and drones
+    int32 cost;
+    int32 health;           // hull of a ship
+
+    factory create();
+}

@@ -2,6 +2,8 @@
 #include <cx/fs/vfsobj.cxh>
 #include <cx/taskqueue.cxh>
 
+class Blueprint;
+
 typedef enum GameDataState {
     GD_Init,
     GD_Loading,
@@ -16,6 +18,7 @@ class GameData {
     GameDataState _state;
     object[TRGate] loaded;
     hashtable[string,string] text;       // language translations
+    hashtable[string,object] blueprints; // by gamedataBlueprintKey
 
     factory create();
     bool load(Subspace* ss, VFS* parentvfs, strref ftldir);
@@ -23,6 +26,9 @@ class GameData {
     void wait(ComplexTask *task);   // make a task wait for data
     strref getText(strref key);
     strref getTextD(strref key, strref def);
+    // Weapon, Drone, Augment, System, Crew or Ship, and FTL's internal name
+    [opt] Blueprint* getBlueprint(strref type, strref name);
+    standalone void blueprintKey(string* out, strref type, strref name);
 }
 
 class GameDataLoader extends ComplexTask {

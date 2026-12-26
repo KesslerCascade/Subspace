@@ -10,6 +10,8 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <pkgfs/pkgfs.h>
+#include "gamedata/blueprint.h"
+#include "gamedata/loadblueprints.h"
 #include "gamedata/loadtext.h"
 
 _objfactory_guaranteed GameData* GameData_create()
@@ -28,6 +30,7 @@ _objinit_guaranteed bool GameData_init(_In_ GameData* self)
     // Autogen begins -----
     rwlockInit(&self->lock);
     htInit(&self->text, string, string, 16);
+    htInit(&self->blueprints, string, object, 16);
     return true;
     // Autogen ends -------
 }
@@ -125,6 +128,29 @@ strref GameData_getText(_In_ GameData* self, _In_opt_ strref key)
     return GameData_getTextD(self, key, key);
 }
 
+void GameData_blueprintKey(string* out, _In_opt_ strref type, _In_opt_ strref name)
+{
+    // the log has the names of systems capitalized
+    strNConcat(out, type, _S"/", name);
+    strLower(out);
+}
+
+_Ret_opt_valid_ Blueprint* GameData_getBlueprint(_In_ GameData* self, _In_opt_ strref type,
+                                                 _In_opt_ strref name)
+{
+    Blueprint* ret = NULL;
+    string key     = 0;
+
+    GameData_blueprintKey(&key, type, name);
+    withReadLock (&self->lock) {
+        if (self->_state == GD_Available)
+            htFind(self->blueprints, string, key, object, &ret);
+    }
+
+    strDestroy(&key);
+    return ret;
+}
+
 void GameData_destroy(_In_ GameData* self)
 {
     // Autogen begins -----
@@ -132,6 +158,7 @@ void GameData_destroy(_In_ GameData* self)
     rwlockDestroy(&self->lock);
     objRelease(&self->loaded);
     htDestroy(&self->text);
+    htDestroy(&self->blueprints);
     // Autogen ends -------
 }
 
@@ -148,6 +175,10 @@ _objfactory_guaranteed GameDataLoader* GameDataLoader_create(Subspace* ss, GameD
     ComplexTask* task;
 
     task = ComplexTask(loadtextCreate(ss, data));
+    ctaskRequireTask(self, task, false);
+    tqRun(ss->workq, &task);
+
+    task = ComplexTask(loadblueprintsCreate(ss, data));
     ctaskRequireTask(self, task, false);
     tqRun(ss->workq, &task);
 

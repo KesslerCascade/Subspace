@@ -24,6 +24,7 @@ typedef enum {
 
 class ScrapTracker;
 class HullTracker;
+class SummaryTracker;
 
 class LogEnt;
 class RunInfo {
@@ -67,6 +68,7 @@ class RunInfo {
     // Trackers
     object[HullTracker] hull;
     object[ScrapTracker] scrap;
+    object[SummaryTracker] summary;
 
     factory create(Subspace *ss);
     void newGame(int seed, strref shipType, strref shipName, int difficulty);
@@ -95,6 +97,7 @@ class RunInfo {
     void listSectors(sa_int64* out);
     HullTracker *getHull();
     ScrapTracker *getScrap();
+    SummaryTracker *getSummary();
 
     int32 score();
 

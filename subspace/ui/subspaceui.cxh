@@ -37,6 +37,8 @@ class RunHistoryWin;
     void updateSettings(strref page);
 
     [opt] CxUiImage* image(strref name, float32 scale);
+    // One of FTL's own pictures, at its own size; see gameImageLoad
+    [opt] CxUiImage* gameImage(strref type, strref name);
 
     bool listen(ObjInst* listener, uiNotifyCallback func, strref event);
     unbound void _notify(strref event, int n, stvar params[]);

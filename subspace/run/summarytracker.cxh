@@ -1,0 +1,104 @@
+#include "subspace.h"
+#include "ui/subspaceui.cxh"
+#include "logrelay.cxh"
+
+class RunInfo;
+
+typedef enum SummaryKind {
+    SUMMARY_Item,
+    SUMMARY_System,
+    SUMMARY_Crew,
+    SUMMARY_Victory,
+    SUMMARY_Defeat
+} SummaryKind;
+
+// What became of an item or a crew member. From SUMFATE_Sold on, they are no longer on the ship.
+typedef enum SummaryFate {
+    SUMFATE_None,
+    SUMFATE_Installed,
+    SUMFATE_Cargo,
+    SUMFATE_Sold,
+    SUMFATE_Lost,
+    SUMFATE_Died,
+    SUMFATE_Dismissed
+} SummaryFate;
+
+typedef struct SummaryResource {
+    int32 start;            // on entering the sector
+    int32 end;              // on leaving it, or now
+    int32 gained;
+    int32 used;
+} SummaryResource;
+
+typedef struct SummaryTotals {
+    bool haveresources;     // logs of older versions don't have all of it
+    bool havestores;
+    bool havehull;
+    SummaryResource fuel;
+    SummaryResource missiles;
+    SummaryResource drones;
+
+    int32 scrapcollected;
+    int32 scrapsold;        // from selling items
+    int32 scrapspent;       // or lost
+
+    int32 beacons;          // 0 if unknown
+    int32 stores;
+
+    int32 hull;             // on leaving the sector, or now
+    int32 hullmax;
+    int32 damage;
+    int32 repaired;
+} SummaryTotals;
+
+// Something that came aboard, or the end of the run
+class SummaryLine {
+    SummaryKind kind;
+    string type;            // Weapon, Drone or Augment; the race of a crew member
+    string name;            // FTL's internal name; the name of a crew member, if known
+    string location;        // of an item
+    int32 paid;
+    int32 soldfor;
+    SummaryFate fate;
+    int64 fatesector;       // where it was sold, lost and so on
+
+    factory create(SummaryKind kind, strref type, strref name);
+}
+
+class SummarySector {
+    int64 sectorpoint;
+    string type;
+    SummaryTotals totals;
+    sarray[object[SummaryLine]] lines;
+
+    factory create(int64 sectorpoint);
+}
+
+// A change of scrap in an older log, which doesn't say what it was for
+class SummaryDeal {
+    int32 amount;
+    int64 sectorpoint;
+    int64 savepoint;
+
+    factory create(int32 amount, int64 sectorpoint, int64 savepoint);
+}
+
+// Sums up each sector and follows what became of items and crew. Notifies the UI with Summary_Update.
+class SummaryTracker implements LogSubscriber {
+    Subspace *ss;
+    RWLock lock;            // hold it to read the rest
+
+    sarray[object[SummarySector]] sectors;
+    sarray[object[SummaryLine]] start;      // what the ship had at the beginning
+
+    unbound void clear();
+
+    // Used while going through the log
+    sarray[object[SummaryLine]] aboard;     // in the order they came
+    sarray[object[SummaryDeal]] deals;
+    int32 spentstore;       // price of what is being bought, by the kind of thing
+    int32 spentsystem;
+    int32 spentcrew;
+
+    factory create(RunInfo* run);
+}

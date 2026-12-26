@@ -1,0 +1,8 @@
+#include "gamedata.cxh"
+
+class LoadBlueprints extends ComplexTask {
+    Subspace* ss;
+    object[GameData] data;
+
+    factory create(Subspace* ss, GameData* data);
+}

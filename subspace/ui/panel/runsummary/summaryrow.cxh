@@ -1,0 +1,26 @@
+#include "run/summarytracker.cxh"
+#include <cxui.h>
+
+class CxUiImage;
+
+// A row of the panel as it's shown: the bar of a sector or a line below it
+class SummaryRow {
+    bool bar;
+    int64 sectorpoint;      // of a bar, 0 for the one of what the ship started with
+    string number;          // of the sector
+    string name;
+    string shortname;       // for a narrow panel
+    string tip;
+    SummaryTotals totals;   // of a bar
+
+    // of a line
+    object[CxUiImage] icon; // one of the game's
+    strref image;           // or one of ours
+    string price;
+    strref fateimage;
+    string fatesector;
+    CxUiColor color;        // of the name
+    CxUiColor fatecolor;
+
+    factory create(bool bar);
+}

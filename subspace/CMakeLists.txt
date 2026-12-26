@@ -48,7 +48,9 @@ set(SUBSPACE_AUTOGEN
     feature/tweaks/tweaks.cxh
     feature/tweaks/tweakspage.cxh
     feature/weapontraining/weapontraining.cxh
+    gamedata/blueprint.cxh
     gamedata/gamedata.cxh
+    gamedata/loadblueprints.cxh
     gamedata/loadtext.cxh
     gamemgr/gameinst.cxh
     gamemgr/gamemgr.cxh
@@ -61,6 +63,7 @@ set(SUBSPACE_AUTOGEN
     run/runinfo.cxh
     run/scraptracker.cxh
     run/sectorinfo.cxh
+    run/summarytracker.cxh
     ui/subspaceui.cxh
     ui/image/image.cxh
     ui/image/imageload.cxh
@@ -74,6 +77,7 @@ set(SUBSPACE_AUTOGEN
     ui/panel/gameinfo/statlayoutinfo.cxh
     ui/panel/hullgraph/hullgraphpanel.cxh
     ui/panel/runsummary/runsummarypanel.cxh
+    ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
     ui/panel/welcome/welcomepanel.cxh
@@ -137,7 +141,9 @@ add_executable(subspace
     feature/tweaks/tweaks.c
     feature/tweaks/tweakspage.c
     feature/weapontraining/weapontraining.c
+    gamedata/blueprint.c
     gamedata/gamedata.c
+    gamedata/loadblueprints.c
     gamedata/loadtext.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
@@ -154,7 +160,9 @@ add_executable(subspace
     run/runinforundir.c
     run/scraptracker.c
     run/sectorinfo.c
+    run/summarytracker.c
     ui/subspaceui.c
+    ui/image/gameimage.c
     ui/image/image.c
     ui/image/imageload.c
     ui/image/imageresample.c
@@ -171,6 +179,7 @@ add_executable(subspace
     ui/panel/gameinfo/statlayoutinfo.c
     ui/panel/hullgraph/hullgraphpanel.c
     ui/panel/runsummary/runsummarypanel.c
+    ui/panel/runsummary/summaryrow.c
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/welcomepanel.c

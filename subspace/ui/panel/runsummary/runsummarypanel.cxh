@@ -1,6 +1,29 @@
 #include "ui/panel/panel.cxh"
+#include "ui/panel/runsummary/summaryrow.cxh"
+
+class CxUiBox;
+class CxUiCanvas;
+class CxUiDScrollBar;
+class CxUiFont;
+class RunInfo;
 
 class RunSummaryPanel extends Panel {
+    object[CxUiBox] box;
+    object[CxUiCanvas] canvas;
+    object[CxUiDScrollBar] scroll;
+    object[CxUiFont] barfont;
+
+    sarray[object[SummaryRow]] rows;
+    int32 hover;                    // row under the mouse, or -1
+
+    int64 runid;                    // the run that is shown
+    int64 runstart;
+    [sorted] sarray[int64] folded;  // sectors without their lines
+    bool follow;                    // stay at the end when lines are added
+
+    void onUpdate(strref event, stvlist *params);
+
     factory create(SubspaceUI *ui);
     override make;
+    override update;
 }
