@@ -351,7 +351,7 @@ static DbStmt* runQuery(RunHistoryWin* self, int limit, int offset, bool counton
     if (!strEmpty(searchlike)) {
         strAppend(&sql,
                   _S" WHERE shiptype LIKE ? OR shipname LIKE ? "
-                    "OR (CASE WHEN stableid THEN 'S' ELSE '' END || seed) LIKE ?");
+                    "OR (CASE WHEN stableid THEN 'S-' ELSE '' END || seed) LIKE ?");
     }
 
     if (!countonly) {

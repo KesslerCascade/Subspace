@@ -215,7 +215,7 @@ void seededRunRenderHangar(void)
     if (settings->seed == 0)
         snprintf(buf, sizeof(buf), "Seed: Random (S)");
     else
-        snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S" : "", settings->seed);
+        snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S-" : "", settings->seed);
 
     // under the Start button
     GL_Color color = { 1, 0.86f, 0.67f, 1 };

@@ -25,7 +25,7 @@ void spointFormat(string* out, int64 spoint)
 
 void seedFormat(string* out, int32 seed, bool stable)
 {
-    strFormat(out, stable ? _S"S${int}" : _S"${int}", stvar(int32, seed));
+    strFormat(out, stable ? _S"S-${int}" : _S"${int}", stvar(int32, seed));
 }
 
 bool seedParse(int32* seed, bool* stable, strref text)
@@ -36,7 +36,7 @@ bool seedParse(int32* seed, bool* stable, strref text)
     strTrim(&num, text, NULL);
     *stable = strBeginsWithi(num, _S"S");
     if (*stable)
-        strSubStr(&num, num, 1, strEnd);
+        strSubStr(&num, num, strGetChar(num, 1) == '-' ? 2 : 1, strEnd);
 
     // no signs
     uint8 first = strGetChar(num, 0);
