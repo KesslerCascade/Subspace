@@ -38,6 +38,7 @@ if(WIN32)
         win32/ftl/ftl_cevent.c
         win32/ftl/ftl_cfps.c
         win32/ftl/ftl_creditscreen.c
+        win32/ftl/ftl_crewmember.c
         win32/ftl/ftl_combatcontrol.c
         win32/ftl/ftl_commandgui.c
         win32/ftl/ftl_completeship.c
@@ -159,12 +160,14 @@ add_executable(subspacegame
     hook/csurface/csurface_finishframe.c
     hook/csurface/csurface_gl_blitframebuffer.c
     hook/combatcontrol/combatcontrol_rendertarget.c
+    hook/commandgui/commandgui_createnewstore.c
     hook/commandgui/commandgui_getcommand.c
     hook/commandgui/commandgui_isgameover.c
     hook/commandgui/commandgui_keydown.c
     hook/commandgui/commandgui_onloop.c
     hook/commandgui/commandgui_renderpause.c
     hook/commandgui/commandgui_renderstatic.c
+    hook/crewmember/crewequipbox_removeitem.c
     hook/dronesystem/dronesystem_powerdrone.c
     hook/equipment/equipment_mouseup.c
     hook/filehelper/filehelper_deleteallsavefiles.c
@@ -199,6 +202,7 @@ add_executable(subspacegame
     hook/textlibrary/textlibrary_gettext.c
     hook/weaponsystem/weaponsystem_onloop.c
     hook/upgrades/upgrades_confirm.c
+    hook/worldmanager/worldmanager_checkfornewlocation.c
     hook/worldmanager/worldmanager_createlocation.c
     hook/worldmanager/worldmanager_createnewgame.c
     hook/worldmanager/worldmanager_createship.c
@@ -210,6 +214,7 @@ add_executable(subspacegame
     hook/worldmanager/worldmanager_updatelocation.c
     input/keybinds.c
     input/keyboard.c
+    inventory/crew.c
     inventory/inventory.c
     inventory/invscan.c
     inventory/resources.c

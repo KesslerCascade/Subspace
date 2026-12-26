@@ -77,6 +77,9 @@ DECLFUNC(CommandGui_OnInit);
 typedef void (*FUNCTYPE(CommandGui_LinkMap))(CommandGui* self, StarMap* map);
 DECLFUNC(CommandGui_LinkMap);
 
+typedef Store* (*FUNCTYPE(CommandGui_CreateNewStore))(CommandGui* self, int worldLevel);
+DECLFUNC(CommandGui_CreateNewStore);
+
 typedef int (*FUNCTYPE(CommandGui_GetCommand))(CommandGui* self);
 DECLFUNC(CommandGui_GetCommand);
 

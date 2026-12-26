@@ -35,3 +35,7 @@ extern LogEntSpec Log_SystemAdd;
 extern LogEntSpec Log_SystemRemove;
 extern LogEntSpec Log_Upgrade;
 extern LogEntSpec Log_CrewHire;
+extern LogEntSpec Log_CrewAdd;
+extern LogEntSpec Log_CrewRemove;
+extern LogEntSpec Log_CrewRename;
+extern LogEntSpec Log_Store;

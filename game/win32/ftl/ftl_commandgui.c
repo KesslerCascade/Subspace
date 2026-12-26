@@ -350,6 +350,20 @@ FuncInfo FUNCINFO(CommandGui_LinkMap) = {
     .rettype = RET_VOID
 };
 
+// Only called for a store that didn't exist before
+Symbol SYM(CommandGui_CreateNewStore) = {
+    SYMNAME("CommandGui::CreateNewStore"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateStore_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN10CommandGui14CreateNewStoreEi" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(CommandGui_CreateNewStore) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true } },
+    .rettype = RET_PTR
+};
+
 INITWRAP(CommandGui_GetCommand);
 Symbol SYM(CommandGui_GetCommand) = {
     SYMNAME("CommandGui::GetCommand"),

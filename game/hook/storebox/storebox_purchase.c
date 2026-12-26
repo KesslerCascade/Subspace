@@ -1,9 +1,8 @@
-#include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/runtracker.h"
-#include "ftl/blueprintmanager.h"
 #include "ftl/storebox.h"
 #include "hook/hook.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
 #include "inventory/systems.h"
@@ -26,6 +25,7 @@ static void scan(void)
         invScan();
         resourceScan();
         systemScan();
+        crewScan();
     }
 }
 
@@ -127,8 +127,6 @@ void subspace_WeaponStoreBox_Purchase_post(WeaponStoreBox* self)
 int subspace_CrewStoreBox_Purchase_pre(CrewStoreBox* self)
 {
     purchaseBegin(_S"StoreCrew");
-    if (RunTracker_feature.enabled)
-        runLogSend(&Log_CrewHire, Blueprint_name(CrewStoreBox_blueprint(self))->buf);
     return 1;
 }
 
@@ -198,6 +196,5 @@ Patch patch_StoreBox_Purchase = {
                         &SYM(SystemStoreBox_Purchase),
                         &SYM(WeaponStoreBox_Purchase),
                         &SYM(SystemStoreBox_Confirm),
-                        &SYM(CrewStoreBox_blueprint_offset),
                         0 }
 };

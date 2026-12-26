@@ -3,6 +3,7 @@
 #include "feature/feature.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/commandgui.h"
+#include "ftl/crewmember.h"
 #include "ftl/drone.h"
 #include "ftl/dronesystem.h"
 #include "ftl/equipment.h"
@@ -83,11 +84,14 @@ Patch* RunTracker_patches[] = {
     &patch_ShipManager_JumpLeave,
     &patch_ShipSystem_GetExploded,
     &patch_StarMap_UpdateDangerZone,
+    &patch_WorldManager_CheckForNewLocation,
     &patch_WorldManager_CreateLocation,
     &patch_WorldManager_UpdateLocation,
     &patch_WorldManager_CreateShip,
     &patch_BlueprintManager_GetShipBlueprint,
+    &patch_CommandGui_CreateNewStore,
     &patch_CommandGui_GetCommand,
+    &patch_CrewEquipBox_RemoveItem,
     &patch_FTLButton_OnRender,
     &patch_WorldManager_ModifyResources,
     &patch_StoreBox_Purchase,
@@ -123,5 +127,13 @@ SubspaceFeature RunTracker_feature = {
                         &SYM(BlueprintManager_Blueprints),
                         &SYM(BlueprintManager_GetAugmentBlueprint),
                         &SYM(Blueprint_cost_offset),
+                        &SYM(CrewMember_bDead_offset),
+                        &SYM(CrewMember_clone_ready_offset),
+                        &SYM(CrewMember_species_offset),
+                        &SYM(CrewMember_crewNameLong_offset),
+                        &SYM(CrewMember_CountForVictory),
+                        &SYM(CrewMember_vtable_CountForVictory_offset),
+                        &SYM(CrewMemberFactory_Factory),
+                        &SYM(CrewMemberFactory_crewMembers_offset),
                         0 }
 };

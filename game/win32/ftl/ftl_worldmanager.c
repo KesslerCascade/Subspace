@@ -663,3 +663,43 @@ FuncInfo FUNCINFO(WorldManager_UpdateLocation) = {
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
     .rettype = RET_VOID
 };
+
+DisasmTrace WorldManager_CreateStore_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_UpdateLocation),
+    .ops  = { { DT_OP(SKIP), .imin = 9, .imax = 16 },
+             { I_CMP,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },
+             { I_JNZ },
+             { DT_OP(SKIP), .imin = 4, .imax = 14 },
+             { I_CALL },   // CALL CheckStatusEffects
+              { DT_OP(SKIP), .imin = 2, .imax = 4 },
+             { I_MOV, .argf = { ARG_REG }, .args = { { REG_ESP } } },   // event
+              { DT_OP(CALL) },
+             { I_PUSH, .outip = DT_OUT_SYM1 },          // WorldManager::CreateStore
+              { DT_OP(SKIP), .imin = 9, .imax = 15 },
+             { I_MOV, .argcap = { 0, DT_CAPTURE1 } },   // if (!event->pStore
+              { I_TEST },
+             { DT_OP(SKIP), .imin = 1, .imax = 3, .flow = DT_FLOW_JMP_BOTH },
+             { I_CMP,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },   // && event->store)
+              { DT_OP(SKIP), .imin = 4, .imax = 8, .flow = DT_FLOW_JMP_BOTH },
+             { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL CommandGui::CreateNewStore
+              { I_MOV,
+                .argf   = { ARG_ADDR, ARG_REG },
+                .args   = { { 0 }, { REG_EAX } },
+                .argcap = { DT_MATCH1 } },            // event->pStore = the new store
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(WorldManager_CreateStore),         // DT_OUT_SYM1
+              &SYM(CommandGui_CreateNewStore) }
+};
+
+Symbol SYM(WorldManager_CreateStore) = {
+    SYMNAME("WorldManager::CreateStore"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateStore_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name = "_ZN12WorldManager11CreateStoreEP13LocationEvent" },
+             { 0 } }
+};

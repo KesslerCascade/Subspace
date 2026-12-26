@@ -9,6 +9,7 @@
 #include "ftl/shipmanager.h"
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
 #include "inventory/systems.h"
@@ -68,6 +69,8 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         resourceScan();
         systemReset();
         systemScan();
+        crewReset();
+        crewScan();
         upgradeReset();
     }
 

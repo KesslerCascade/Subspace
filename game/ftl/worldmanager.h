@@ -21,6 +21,7 @@ extern DisasmTrace WorldManager_ModifyResources_trace;
 extern DisasmTrace WorldManager_OnLoop_trace;
 extern DisasmTrace WorldManager_OnLoop_Mantis_trace;
 extern DisasmTrace WorldManager_CreateLocation_trace;
+extern DisasmTrace WorldManager_CreateStore_trace;
 
 typedef int (*FUNCTYPE(WorldManager_ctor))(WorldManager* self);
 DECLFUNC(WorldManager_ctor);
@@ -61,6 +62,8 @@ DECLFUNC(WorldManager_CreateLocation);
 
 typedef void (*FUNCTYPE(WorldManager_UpdateLocation))(WorldManager* self, LocationEvent* loc);
 DECLFUNC(WorldManager_UpdateLocation);
+
+DECLSYM(WorldManager_CreateStore);
 
 typedef CompleteShip* (*FUNCTYPE(WorldManager_CreateShip))(WorldManager* self, ShipEvent* ship,
                                                            bool boss);

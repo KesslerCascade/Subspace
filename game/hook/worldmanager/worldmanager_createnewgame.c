@@ -10,6 +10,7 @@
 #include "ftl/starmap.h"
 #include "ftl/tutorialmanager.h"
 #include "ftl/worldmanager.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
 #include "inventory/systems.h"
@@ -69,6 +70,8 @@ void subspace_WorldManager_CreateNewGame_post(WorldManager* self)
         invScan();
         systemReset();
         systemScan();
+        crewReset();
+        crewScan();
         eventSourceFinish(Inv, &origsrc);
 
         eventSourceSet(Resource, &origsrc, _S"Starting");

@@ -1,5 +1,6 @@
 #include "feature/runtracker.h"
 #include "ftl/worldmanager.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
 #include "inventory/systems.h"
@@ -19,6 +20,7 @@ int subspace_WorldManager_ModifyResources_pre(WorldManager* self, LocationEvent*
         invScan();
         resourceScan();
         systemScan();
+        crewScan();
     }
 
     eventSourceSet(Scrap, &eventsrc_scrap, _S"Event");
@@ -35,6 +37,7 @@ LocationEvent* subspace_WorldManager_ModifyResources_post(LocationEvent* ret, Wo
         invScan();
         resourceScan();
         systemScan();
+        crewScan();
     }
 
     eventSourceFinish(Scrap, &eventsrc_scrap);

@@ -9,6 +9,7 @@
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
+#include "inventory/crew.h"
 #include "patch/patchlist.h"
 
 // ---- Hooks ----------------
@@ -17,6 +18,9 @@ int subspace_GameOver_SetVictory_pre(GameOver* self, bool victory, basic_string*
                                      void* crew)
 {
     if (RunTracker_feature.enabled) {
+        // whoever died last does so before the run ends
+        crewScan();
+
         if (victory) {
             runLogSend(&Log_Victory);
         } else {

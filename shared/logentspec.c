@@ -16,9 +16,11 @@ LogEntSpec Log_HullDamage = {
     .paramNames = { "source",  "amount" }
 };
 
-LogEntSpec Log_Victory = { .id = "Victory", .numParams = 0 };
+// these end the run, so they are sent after anything else that happened
+LogEntSpec Log_Victory = { .id = "Victory", .numParams = 0, .priority = 20 };
 LogEntSpec Log_Defeat  = { .id         = "Defeat",
                            .numParams  = 1,
+                           .priority   = 20,
                            .paramTypes = { LP_STRING },
                            .paramNames = { "reason" } };
 LogEntSpec Log_Abandon = { .id         = "Abandon",
@@ -133,8 +135,41 @@ LogEntSpec Log_Upgrade = {
     .paramNames = { "name",    "from", "to",   "cost" }
 };
 
+// Crew. The race is FTL's internal name for it. Two of the same race can have the same name, so number
+// says which one it is, starting at 1 for the one that joined first.
+
+LogEntSpec Log_CrewAdd = {
+    .id         = "CrewAdd",
+    .numParams  = 3,
+    .priority   = 16,
+    .paramTypes = { LP_STRING, LP_STRING, LP_STRING },
+    .paramNames = { "source",  "race",    "name"    }
+};
+
+// Only those who are gone for good. The source is Dismissed if the player did it on the crew screen,
+// Event if an event took them, or else Died.
+LogEntSpec Log_CrewRemove = {
+    .id         = "CrewRemove",
+    .numParams  = 4,
+    .priority   = 14,
+    .paramTypes = { LP_STRING, LP_STRING, LP_STRING, LP_INT   },
+    .paramNames = { "source",  "race",    "name",    "number" }
+};
+
+LogEntSpec Log_CrewRename = {
+    .id         = "CrewRename",
+    .numParams  = 4,
+    .priority   = 15,
+    .paramTypes = { LP_STRING, LP_STRING, LP_STRING, LP_INT   },
+    .paramNames = { "race",    "from",    "to",      "number" }
+};
+
+// In older logs only, a crew member bought in a store
 LogEntSpec Log_CrewHire = { .id         = "CrewHire",
                             .numParams  = 1,
                             .priority   = 16,
                             .paramTypes = { LP_STRING },
                             .paramNames = { "race" } };
+
+// A store appeared at the beacon, either on arriving or later through an event
+LogEntSpec Log_Store = { .id = "Store", .numParams = 0, .priority = 12 };
