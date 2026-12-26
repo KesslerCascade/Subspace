@@ -2,6 +2,7 @@
 
 #include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/seededruns.h"
 #include "feature/weapontraining.h"
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
@@ -56,9 +57,13 @@ void practiceLoad()
         basic_string_set_str(&fname, gs.practiceSave);
         // this call doesn't go through our hook, which would do the same
         weaponTrainingReset();
+        gc.loadingGame   = true;
         gc.replacingShip = true;
+        seededRunBeginLoad(gs.practiceSave);
         WorldManager_LoadGame(world, &fname);
+        seededRunEndLoad();
         gc.replacingShip = false;
+        gc.loadingGame   = false;
         basic_string_destroy(&fname);
 
         // without this the game stays at the menu after loading
