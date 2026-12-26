@@ -41,6 +41,7 @@ extern Patch patch_ResourceControl_RenderLoadingBar;
 extern Patch patch_ScoreKeeper_Various;
 extern Patch patch_Ship_DamageHull;
 extern Patch patch_Ship_ProjectileStrike;
+extern Patch patch_ShipBuilder_OnRender;
 extern Patch patch_ShipManager_AddWeapon;
 extern Patch patch_ShipManager_ModifyDroneCount;
 extern Patch patch_ShipManager_ModifyScrapCount;

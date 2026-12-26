@@ -64,6 +64,7 @@ typedef struct PowerManager PowerManager;
 typedef struct ProjectileFactory ProjectileFactory;
 typedef struct ResourceControl ResourceControl;
 typedef struct ScoreKeeper ScoreKeeper;
+typedef struct ShipBuilder ShipBuilder;
 typedef struct ShipEvent ShipEvent;
 typedef struct ShipManager ShipManager;
 typedef struct ShipObject ShipObject;

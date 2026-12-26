@@ -2,6 +2,7 @@
 #include "ftl/scorekeeper.h"
 #include "hook/disasmtrace.h"
 
+INITWRAP(Settings_GetDlcEnabled);
 Symbol SYM(Settings_GetDlcEnabled) = {
     SYMNAME("Settings::GetDlcEnabled"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ScoreKeeper_Save_trace },

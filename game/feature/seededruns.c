@@ -8,8 +8,12 @@
 #include "ftl/capp.h"
 #include "ftl/eventgenerator.h"
 #include "ftl/filehelper.h"
+#include "ftl/graphics/colors.h"
+#include "ftl/graphics/csurface.h"
+#include "ftl/graphics/freetype.h"
 #include "ftl/location.h"
 #include "ftl/misc.h"
+#include "ftl/settings.h"
 #include "ftl/starmap.h"
 #include "ftl/storebox.h"
 #include "ftl/worldmanager.h"
@@ -52,6 +56,10 @@ typedef struct SeededRun {
 } SeededRun;
 
 #define MAX_SCOPE 8
+
+#define HANGAR_FONT 13
+#define HANGAR_X    1234
+#define HANGAR_Y    98
 
 static SeededRun run;
 static SeededRun loaded;
@@ -189,6 +197,34 @@ void seededRunNew(bool tutorial)
 void seededRunEnd(void)
 {
     reset();
+}
+
+void seededRunDescribe(ControlMsg* msg)
+{
+    cfieldSet(msg, _S"stableid", int64, (int64_t)run.id);
+    cfieldSet(msg, _S"ae", bool, Settings_GetDlcEnabled());
+}
+
+void seededRunRenderHangar(void)
+{
+    SeededRunsSettings* settings = SeededRuns_feature.settings;
+    if (!SeededRuns_feature.enabled || (settings->seed == 0 && !settings->stable))
+        return;
+
+    char buf[32];
+    if (settings->seed == 0)
+        snprintf(buf, sizeof(buf), "Seed: Random (S)");
+    else
+        snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S" : "", settings->seed);
+
+    // under the Start button
+    GL_Color color = { 1, 0.86f, 0.67f, 1 };
+    basic_string text;
+    basic_string_set(&text, buf);
+    CSurface_GL_SetColor(color);
+    easy_printRightAlign(HANGAR_FONT, HANGAR_X, HANGAR_Y, &text);
+    basic_string_destroy(&text);
+    CSurface_GL_SetColor(COLOR_WHITE);
 }
 
 void seededRunSave(strref savefile)
@@ -463,6 +499,7 @@ Patch* SeededRuns_patches[] = { &patch_BlueprintManager_GetUnusedCrewName,
                                 &patch_FileHelper_deleteFile,
                                 &patch_MainMenu_Open,
                                 &patch_Misc_random32,
+                                &patch_ShipBuilder_OnRender,
                                 &patch_StarMap_AddQuest,
                                 &patch_StarMap_AdvanceWorldLevel,
                                 &patch_StarMap_GenerateMap,
@@ -490,8 +527,10 @@ SubspaceFeature SeededRuns_feature = {
     .settingsspec    = &SeededRuns_spec,
     .requiredPatches = SeededRuns_patches,
     .requiredSymbols = { &SYM(CApp_world_offset),
+                        &SYM(CSurface_GL_SetColor),
                         &SYM(EventGenerator_textLists_offset),
                         &SYM(FileHelper_getSaveFile),
+                        &SYM(freetype_easy_printRightAlign),
                         &SYM(Location_visited_offset),
                         &SYM(StarMap_bSecretSector_offset),
                         &SYM(StarMap_currentSectorSeed_offset),

@@ -7,6 +7,7 @@
 #include "ftl/completeship.h"
 #include "ftl/globals.h"
 #include "ftl/scorekeeper.h"
+#include "ftl/settings.h"
 #include "ftl/shipmanager.h"
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
@@ -58,6 +59,7 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         cfieldSet(msg, _S"name", strref, (strref)shipName->data.buf);
         cfieldSet(msg, _S"seed", int32, seed);
         cfieldSet(msg, _S"difficulty", int32, g_Settings_difficulty);
+        seededRunDescribe(msg);
         cfieldSet(msg, _S"beacons", int32, stats[1].current);
         controlClientQueue(msg);
 
@@ -106,6 +108,7 @@ Patch patch_WorldManager_LoadGame = {
                         &SYM(ShipBlueprint_blueprintName_offset),
                         &SYM(ShipBlueprint_name_offset),
                         &SYM(Settings_difficulty),
+                        &SYM(Settings_GetDlcEnabled),
                         &SYM(ScoreKeeper_Keeper),
                         0 }
 };

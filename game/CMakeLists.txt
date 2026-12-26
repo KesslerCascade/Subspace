@@ -63,6 +63,7 @@ if(WIN32)
         win32/ftl/ftl_scorekeeper.c
         win32/ftl/ftl_settings.c
         win32/ftl/ftl_ship.c
+        win32/ftl/ftl_shipbuilder.c
         win32/ftl/ftl_shipgraph.c
         win32/ftl/ftl_shipmanager.c
         win32/ftl/ftl_shipobject.c
@@ -190,6 +191,7 @@ add_executable(subspacegame
     hook/scorekeeper/scorekeeper_various.c
     hook/ship/ship_damagehull.c
     hook/ship/ship_projectilestrike.c
+    hook/shipbuilder/shipbuilder_onrender.c
     hook/shipmanager/shipmanager_addweapon.c
     hook/shipmanager/shipmanager_damagearea.c
     hook/shipmanager/shipmanager_damagebeam.c

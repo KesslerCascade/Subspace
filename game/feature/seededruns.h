@@ -1,5 +1,6 @@
 #pragma once
 
+#include "control.h"
 #include "feature.h"
 #include "ftl/ftl.h"
 #include "ftl/struct.h"
@@ -15,6 +16,12 @@ extern SaveDataModule SeededRuns_savedata;
 
 // Whether the current run is a stable one. It remains one if the feature is turned off.
 bool seededRunActive(void);
+
+// Adds what the main process should know to a message about a new or loaded game
+void seededRunDescribe(ControlMsg* msg);
+
+// Shows which seed the next run will have, unless it is like without Subspace
+void seededRunRenderHangar(void);
 
 // FTL's random numbers in a stable run
 int32_t seededRunRandom(void);
