@@ -45,7 +45,8 @@ typedef void (*FUNCTYPE(StarMap_TurnIntoFleetLocation))(StarMap* self, Location*
 DECLFUNC(StarMap_TurnIntoFleetLocation);
 
 // The string is a copy that belongs to the caller
-typedef void (*FUNCTYPE(StarMap_AddQuest))(StarMap* self, basic_string* name, bool force);
+// Returns whether the quest is on the current map; if not, it is for the next sector
+typedef bool (*FUNCTYPE(StarMap_AddQuest))(StarMap* self, basic_string* name, bool force);
 DECLFUNC(StarMap_AddQuest);
 
 typedef void (*FUNCTYPE(StarMap_AdvanceWorldLevel))(StarMap* self);

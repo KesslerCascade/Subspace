@@ -468,7 +468,7 @@ FuncInfo FUNCINFO(StarMap_AddQuest) = {
     .nargs   = 3,
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_INT, 0, true } },
-    .rettype = RET_VOID
+    .rettype = RET_INT
 };
 
 Symbol SYM(StarMap_locations_offset) = {

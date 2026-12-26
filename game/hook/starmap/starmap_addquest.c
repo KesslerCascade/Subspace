@@ -11,9 +11,10 @@ int subspace_StarMap_AddQuest_pre(StarMap* self, basic_string* name, bool force)
     return 1;
 }
 
-void subspace_StarMap_AddQuest_post(StarMap* self, basic_string* name, bool force)
+bool subspace_StarMap_AddQuest_post(bool ret, StarMap* self, basic_string* name, bool force)
 {
     seededRunEndScope();
+    return ret;
 }
 
 // ---- Patch ----------------
