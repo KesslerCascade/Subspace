@@ -16,8 +16,7 @@
 
 // In device-independent pixels
 #define LIST_WIDTH  390
-// whole pixels at every quarter scale without the border, so that a list that fits has no scroll bar
-#define LIST_HEIGHT 426
+#define LIST_HEIGHT 427
 #define ROW_HEIGHT  23
 #define KEY_WIDTH   84
 

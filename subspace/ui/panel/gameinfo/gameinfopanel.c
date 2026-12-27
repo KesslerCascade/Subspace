@@ -223,17 +223,10 @@ static void updateScroll(GameInfoPanel* self)
     cxuiDScrollBarSetRange(self->scroll, lay.allrows * lay.rowh, sz.h);
 }
 
-static bool postedScroll(stvlist* cvars, stvlist* args)
-{
-    updateScroll(stvlAtObj(cvars, 0, GameInfoPanel));
-    return true;
-}
-
 static CxUiResult statsResize(stvlist* cvars, CxUiResizeEvent* ev)
 {
     GameInfoPanel* self = stvlNextPtr(cvars);
-    // the scroll bar can't be shown while the window is being laid out
-    cxuiPost(closureCreate(postedScroll, stvar(object, self)));
+    updateScroll(self);
     cxuiCanvasInvalidateAll(self->stats);
     return CXUI_Default;
 }
