@@ -787,10 +787,10 @@ DisasmTrace ShipManager_DePowerDrone_trace = {
     .cstr = "Shouldn't be powering drones, no drone system\n",
     .mod  = DTRACE_MOD_FUNCSTART,
     .ops  = { { I_PUSH, .outip = DT_OUT_SYM1 },
-             { DT_OP(SKIP), .imin = 9, .imax = 17 },
+             { DT_OP(SKIP), .imin = 9, .imax = 17, .flow = DT_FLOW_JMP_BOTH },
              { I_MOV,
-                .argf   = { ARG_REG, ARG_REG },
-                .args   = { { REG_ECX }, { ARG_ADDR } },
+                .argf   = { ARG_REG, ARG_ADDR },
+                .args   = { { REG_ECX } },
                 .argsym = { 0, &SYM(ShipManager_droneSystem_offset) } },   // this->droneSystem
               { DT_OP(SKIP), .imin = 2, .imax = 7 },
              { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL DroneSystem::DePowerDrone
