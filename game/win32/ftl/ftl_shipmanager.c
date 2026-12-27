@@ -594,7 +594,7 @@ DisasmTrace ShipManager_DePowerWeapon_trace = {
                                                                                // stack
                                                                                // params
               { DT_OP(FINISH) } },
-    .out  = { &SYM(ShipManager_PowerWeapon) }
+    .out  = { &SYM(ShipManager_DePowerWeapon) }
 };
 
 Symbol SYM(ShipManager_DePowerWeapon) = {
