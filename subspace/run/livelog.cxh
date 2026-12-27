@@ -4,8 +4,8 @@
 
 // Where the file goes and what it looks like
 enum LiveLogFlags {
-    LIVELOG_CSV   = 1,   // JSON Lines otherwise
-    LIVELOG_Fixed = 2,   // always the same file, started again for each run
+    LIVELOG_CSV    = 1,   // JSON Lines otherwise
+    LIVELOG_Custom = 2,   // one file with the user's name for it, started again for each run
 };
 
 class LiveLog;
@@ -16,6 +16,7 @@ typedef struct LiveLogBatch {
     flags_t flags;
     bool runlog;    // what the user wants in it
     bool combat;
+    string name;    // for LIVELOG_Custom
     string text;
 } LiveLogBatch;
 
@@ -31,8 +32,9 @@ class LiveLog {
     VFSFile *file;
     int64 runid;                // of the file, or the one that failed
     flags_t flags;
+    string name;
     bool failed;
-    int64 fixedruns[2];         // the last run in each of the fixed files, JSON Lines and CSV
+    hashtable[string,int64] customruns;     // the last run in each of the custom files
 
     // Starts a batch
     // @return false if there is nothing to write to; the batch can't be used then

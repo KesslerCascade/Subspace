@@ -21,6 +21,9 @@ typedef struct LogRow {
     stvar* params;     // as many as the spec has
 } LogRow;
 
+// Makes a file name, without the extension, out of what the user typed as the name of the live log
+void logCustomName(string* name, strref typed);
+
 // Adds the run as a JSON object, without a line break
 // @param line Make it a line of a live log, which has it among the entries
 void logRunJson(string* out, RunInfo* run, bool line);

@@ -9,6 +9,7 @@ class RunTrackerPage extends SettingsPage {
     CxUiCheck *live;
     CxUiRadioGroup *liveformat;
     CxUiRadioGroup *livefile;
+    CxUiTextField *livename;
     CxUiCheck *liverunlog;
     CxUiCheck *livecombat;
 

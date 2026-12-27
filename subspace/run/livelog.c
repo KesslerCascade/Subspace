@@ -39,11 +39,13 @@ _objinit_guaranteed bool LiveLog_init(_In_ LiveLog* self)
         tqStart(self->queue);
     eventInit(&self->stopped);
 
+    htInit(&self->customruns, string, int64, 8);
     logCsvColumns(&self->columns, true, true);
     return true;
     // Autogen begins -----
     saInit(&self->columns, string, 1);
     eventInit(&self->stopped);
+    htInit(&self->customruns, string, int64, 16);
     return true;
     // Autogen ends -------
 }
@@ -87,11 +89,15 @@ static bool openFile(LiveLog* self, RunInfo* run)
     bool csv   = self->flags & LIVELOG_CSV;
     bool again = true;   // it is continued if it is there
     bool ret   = false;
-    string path = 0, text = 0;
+    string path = 0, text = 0, key = 0;
 
-    if (self->flags & LIVELOG_Fixed) {
+    if (self->flags & LIVELOG_Custom) {
+        int64 last = 0;
+        strConcat(&key, self->name, csv ? _S".csv" : _S".jsonl");
+        strLower(&key);
+        htFind(self->customruns, string, key, int64, &last);
+        again = last == self->runid;
         strDup(&path, RUNDIR_FILENAME);
-        again = self->fixedruns[csv] == self->runid;
     } else {
         if (!runinfoGetRunDir(run, &path))
             goto out;
@@ -101,14 +107,15 @@ static bool openFile(LiveLog* self, RunInfo* run)
         goto out;
     strNConcat(&path,
                path,
-               self->flags & LIVELOG_Fixed ? _S"/live" : _S"/log",
+               _S"/",
+               self->flags & LIVELOG_Custom ? self->name : _S"log",
                csv ? _S".csv" : _S".jsonl");
 
     self->file = vfsOpen(fs, path, FS_Read | FS_Write | FS_Create | (again ? 0 : FS_Truncate));
     if (!self->file)
         goto out;
-    if (self->flags & LIVELOG_Fixed)
-        self->fixedruns[csv] = self->runid;
+    if (self->flags & LIVELOG_Custom)
+        htInsert(&self->customruns, string, key, int64, self->runid);
 
     int64 size = fileSeek(self->file, 0, FS_End);
     if (size > 0) {
@@ -131,6 +138,7 @@ static bool openFile(LiveLog* self, RunInfo* run)
 out:
     strDestroy(&path);
     strDestroy(&text);
+    strDestroy(&key);
     return ret;
 }
 
@@ -140,15 +148,17 @@ static bool writeTask(stvlist* cvars, stvlist* args)
     RunInfo* run  = stvlNextObj(cvars, RunInfo);
     flags_t flags = 0;
     int64 runid   = 0;
-    string text   = 0;   // belongs to the closure
+    string name = 0, text = 0;   // belong to the closure
     stvlNext(cvars, int64, &runid);
     stvlNext(cvars, uint32, &flags);
+    stvlNext(cvars, string, &name);
     stvlNext(cvars, string, &text);
 
-    if (runid != self->runid || flags != self->flags) {
+    if (runid != self->runid || flags != self->flags || !strEq(name, self->name)) {
         closeFile(self);
-        self->runid  = runid;
-        self->flags  = flags;
+        self->runid = runid;
+        self->flags = flags;
+        strDup(&self->name, name);
         self->failed = false;
     }
     if (self->failed)
@@ -202,8 +212,11 @@ bool LiveLog_begin(_In_ LiveLog* self, LiveLogBatch* batch, RunInfo* run)
     ssdStringOutD(rt->settings, _S"livelog/format", &format, _S"jsonl");
     if (strEq(format, _S"csv"))
         batch->flags |= LIVELOG_CSV;
-    if (ssdVal(bool, rt->settings, _S"livelog/fixed", false))
-        batch->flags |= LIVELOG_Fixed;
+    if (ssdVal(bool, rt->settings, _S"livelog/custom", false)) {
+        batch->flags |= LIVELOG_Custom;
+        ssdStringOutD(rt->settings, _S"livelog/filename", &format, NULL);
+        logCustomName(&batch->name, format);
+    }
     strDestroy(&format);
     return true;
 }
@@ -234,8 +247,10 @@ void LiveLog_send(_In_ LiveLog* self, LiveLogBatch* batch)
                              stvar(object, batch->run),
                              stvar(int64, batch->run->runid),
                              stvar(uint32, batch->flags),
+                             stvar(string, batch->name),
                              stvar(string, batch->text)));
     }
+    strDestroy(&batch->name);
     strDestroy(&batch->text);
 }
 
@@ -263,6 +278,8 @@ void LiveLog_destroy(_In_ LiveLog* self)
     objRelease(&self->queue);
     saDestroy(&self->columns);
     eventDestroy(&self->stopped);
+    strDestroy(&self->name);
+    htDestroy(&self->customruns);
     // Autogen ends -------
 }
 

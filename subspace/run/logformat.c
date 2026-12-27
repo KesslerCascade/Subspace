@@ -3,6 +3,7 @@
 #include <cx/serialize/jsonout.h>
 #include <cx/time.h>
 #include "run/logspec.h"
+#include "util/pathfilter.h"
 
 static strref shipNames[]       = { _S"Player", _S"Enemy" };
 static strref resultNames[]     = { _S"Active", _S"Victory", _S"Defeat", _S"Abandoned" };
@@ -83,6 +84,22 @@ static bool paramText(string* out, LogParamEnum type, stvar val)
         strFromInt64(out, num, 10);
         return false;
     }
+}
+
+void logCustomName(string* name, strref typed)
+{
+    string temp = 0;
+    strDup(&temp, typed);
+    // it is added according to the format
+    if (strEndsWithi(temp, _S".jsonl"))
+        strSubStrI(&temp, 0, -6);
+    else if (strEndsWithi(temp, _S".csv"))
+        strSubStrI(&temp, 0, -4);
+
+    pathFilter(name, temp);
+    if (strEmpty(*name))
+        strDup(name, _S"live");
+    strDestroy(&temp);
 }
 
 // ---- JSON ----------------

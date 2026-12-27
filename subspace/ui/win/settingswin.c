@@ -67,6 +67,14 @@ static CxUiResult onCloseButton(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onClose(stvlist* cvars, CxUiCloseEvent* ev)
+{
+    SettingsWin* self = stvlNextPtr(cvars);
+    // some text fields save what was typed when they lose the focus
+    cxuiFocus(self->pagelist);
+    return CXUI_Default;
+}
+
 static CxUiResult onListChange(stvlist* cvars, CxUiChangeEvent* ev)
 {
     SettingsWin* self = stvlNextPtr(cvars);
@@ -102,6 +110,7 @@ bool SettingsWin_make(_In_ SettingsWin* self)
                            .size   = { SETTINGSWIN_WIDTH, SETTINGSWIN_HEIGHT },
                            .sizing = CXUI_SIZE_Fixed,
                            .theme  = CXUI_Theme_Light });
+    cxuiOnClose(self->win, onClose, stvar(ptr, self));
 
     CxUiBox* outer = cxuiBoxCreate(
         &(CxUiBoxDesc){ .orient = CXUI_ORIENT_V, .margin = { 10, 12, 10, 13 }, .gap = 18 });
