@@ -109,6 +109,8 @@ class RunInfo {
     SummaryTracker *getSummary();
 
     int32 score();
+    // How long it was played, without the time away from it, or -1 if that isn't known
+    int64 playTime();
 
     void finish(RunResult result);
 }

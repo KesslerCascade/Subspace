@@ -78,6 +78,7 @@ set(SUBSPACE_AUTOGEN
     ui/page/features/featurespage.cxh
     ui/page/keybinds/keybindspage.cxh
     ui/page/setup/setuppage.cxh
+    ui/page/summaryimage/summaryimagepage.cxh
     ui/panel/panel.cxh
     ui/panel/gameinfo/gameinfopanel.cxh
     ui/panel/gameinfo/statlayoutinfo.cxh
@@ -87,6 +88,7 @@ set(SUBSPACE_AUTOGEN
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
     ui/panel/welcome/welcomepanel.cxh
+    ui/summaryimage/summaryimage.cxh
     ui/util/uiupdatedispatch.cxh
     ui/widget/barchart.cxh
     ui/widget/dock.cxh
@@ -190,6 +192,7 @@ add_executable(subspace
     ui/page/features/featurespage.c
     ui/page/keybinds/keybindspage.c
     ui/page/setup/setuppage.c
+    ui/page/summaryimage/summaryimagepage.c
     ui/panel/panel.c
     ui/panel/gameinfo/gameinfopanel.c
     ui/panel/gameinfo/statlayoutinfo.c
@@ -200,6 +203,7 @@ add_executable(subspace
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/welcomepanel.c
+    ui/summaryimage/summaryimage.c
     ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c

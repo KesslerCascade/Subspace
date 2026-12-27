@@ -178,6 +178,8 @@ _Ret_maybenull_ Image* gameImageLoad(_In_ GameData* data, strref type, strref na
         img = loadWeapon(data, bp);
     else if (bp && strEq(type, _S"Drone"))
         img = loadDrone(data, bp, name);
+    else if (bp && strEq(type, _S"Ship"))
+        img = loadPng(data->ftldat, _S"customizeUI/miniship_", bp->image, NULL);
     objRelease(&bp);
 
     Image* ret = img && img->pixels ? trim(img) : NULL;

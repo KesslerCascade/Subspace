@@ -7,7 +7,7 @@ class Blueprint {
     string shorttitle;
     string shortid;
     string kind;            // of a drone, such as DEFENSE
-    string image;           // weaponArt of a weapon, droneImage of a drone that flies
+    string image;           // weaponArt of a weapon, droneImage of a drone that flies, img of a ship
     int32 cost;
     int32 health;           // hull of a ship
 

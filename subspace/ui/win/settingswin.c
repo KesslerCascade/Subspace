@@ -13,6 +13,7 @@
 #include "ui/page/features/featurespage.h"
 #include "ui/page/keybinds/keybindspage.h"
 #include "ui/page/setup/setuppage.h"
+#include "ui/page/summaryimage/summaryimagepage.h"
 #include "ui/subspaceui.h"
 #include "ui/win/mainwin.h"
 
@@ -27,6 +28,8 @@ static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
     p = SettingsPage(featurespageCreate(ui));
     saPushC(&self->pages, object, &p);
     p = SettingsPage(keybindspageCreate(ui));
+    saPushC(&self->pages, object, &p);
+    p = SettingsPage(summaryimagepageCreate(ui));
     saPushC(&self->pages, object, &p);
 
     // register pages that belong to features

@@ -21,6 +21,7 @@
 #include "ui/panel/sectordetail/sectordetailpanel.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
+#include "ui/summaryimage/share.h"
 #include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
 #include "quitconfirm.h"
@@ -100,6 +101,36 @@ static void togglePause(SubspaceUI* ui)
     if (rt && !featureIsLocked(rt)) {
         runtrackerPause(rt, !runtrackerIsPaused(rt));
         mainwinUpdate(ui->mainw);
+    }
+}
+
+static void updateShareButton(MainWin* self, bool copied)
+{
+    if (copied)
+        imagebuttonSetImages(self->sharebtn, _S"share-done", _S"share-done", _S"share-done");
+    else
+        imagebuttonSetImages(self->sharebtn, _S"share", _S"share-hover", _S"share-disabled");
+    cxuiWidgetSetTip(self->sharebtn->canvas,
+                     langGet(self->ss, copied ? _S"share_done" : _S"share_tip"));
+}
+
+static CxUiResult onShareTimer(stvlist* cvars, CxUiTimerEvent* ev)
+{
+    updateShareButton(stvlNextPtr(cvars), false);
+    return CXUI_Handled;
+}
+
+static void shareRun(SubspaceUI* ui)
+{
+    MainWin* self = ui->mainw;
+    if (summaryImageCopy(ui)) {
+        updateShareButton(self, true);
+        cxuiTimerStart(self->sharetimer);
+    } else {
+        cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = self->win,
+                                              .title  = langGet(ui->ss, _S"subspace_title"),
+                                              .text   = langGet(ui->ss, _S"share_failed"),
+                                              .kind   = CXUI_MB_Error });
     }
 }
 
@@ -209,6 +240,9 @@ bool MainWin_make(_In_ MainWin* self)
     imagebuttonSetImages(self->settingsbtn, _S"settings", _S"settings-hover", _S"settings");
     addButton(self, sidebar, &self->runtrackerbtn, _S"runtracker_ready", togglePause);
     cxuiWidgetSetVisible(self->runtrackerbtn->canvas, false);
+    addButton(self, sidebar, &self->sharebtn, _S"share_tip", shareRun);
+    updateShareButton(self, false);
+    self->sharetimer = cxuiTimerCreate(timeS(2), CXUI_Timer_OneShot, onShareTimer, stvar(ptr, self));
 
     CxUiPanel* line = cxuiPanelCreate(&(CxUiPanelDesc){ .bg = colorBorder });
     cxuiWidgetSetNaturalSize(line, cxuiLen(1), cxuiLen(1));
@@ -306,6 +340,10 @@ void MainWin_update(_In_ MainWin* self)
     }
     cxuiWidgetSetVisible(self->runtrackerbtn->canvas, havert);
 
+    RunInfo* shown = subspaceRun(ss);
+    imagebuttonSetEnabled(self->sharebtn, shown != NULL);
+    objRelease(&shown);
+
     objRelease(&inst);
 }
 
@@ -336,9 +374,12 @@ void MainWin_finish(_In_ MainWin* self)
 {
     if (self->timer)
         cxuiTimerStop(self->timer);
+    if (self->sharetimer)
+        cxuiTimerStop(self->sharetimer);
     if (self->win)
         cxuiDestroy(self->win);
     objRelease(&self->timer);
+    objRelease(&self->sharetimer);
     objRelease(&self->win);
 }
 
@@ -351,6 +392,8 @@ void MainWin_destroy(_In_ MainWin* self)
     objRelease(&self->playbtn);
     objRelease(&self->settingsbtn);
     objRelease(&self->runtrackerbtn);
+    objRelease(&self->sharebtn);
+    objRelease(&self->sharetimer);
     objRelease(&self->zbox);
     objRelease(&self->dock);
     objRelease(&self->timer);

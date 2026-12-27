@@ -22,6 +22,8 @@ class MainWin {
     object[ImageButton] playbtn;
     object[ImageButton] settingsbtn;
     object[ImageButton] runtrackerbtn;
+    object[ImageButton] sharebtn;
+    object[CxUiTimer] sharetimer;   // while the button says that the picture was copied
     object[CxUiZBox] zbox;      // the welcome panel or the dock
     object[Dock] dock;
     object[CxUiTimer] timer;

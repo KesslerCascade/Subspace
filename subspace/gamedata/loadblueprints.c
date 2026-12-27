@@ -62,6 +62,8 @@ static void loadBlueprint(GameData* data, strref type, cxml_element_node* node)
         return;
 
     Blueprint* bp = blueprintCreate();
+    if (strEq(type, _S"Ship"))
+        strDup(&bp->image, attribute(node, "img"));
     cxml_for_each(child, &node->children)
     {
         if (_cxml_get_node_type(child) != CXML_ELEM_NODE)

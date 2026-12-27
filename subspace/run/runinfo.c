@@ -520,6 +520,32 @@ int32 RunInfo_score(_In_ RunInfo* self)
                    diffScale);
 }
 
+// The longest time between two entries in the log that counts as playing
+#define PLAY_GAP timeS(600)
+
+int64 RunInfo_playTime(_In_ RunInfo* self)
+{
+    int64 ret = -1, runid;
+    withReadLock (&self->lock) {
+        runid = self->runid;
+    }
+    if (runid == -1)
+        return ret;
+
+    DbStmt* stmt = dbPrepare(self->ss->db,
+                             _S"SELECT ifnull(sum(min(time - last, ?)), -1) FROM "
+                             "(SELECT time, lag(time) OVER (ORDER BY time) AS last FROM log WHERE "
+                             "runid = ?)");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(int64, PLAY_GAP));
+        dbstmtBind(stmt, 2, stvar(int64, runid));
+        if (dbstmtExec(stmt) && saSize(stmt->row) == 1)
+            stConvert(int64, &ret, stvar, stmt->row.a[0]);
+        objRelease(&stmt);
+    }
+    return ret;
+}
+
 void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, float64 gametime,
                     _In_opt_ strref id, stvar params[LOG_MAX_PARAMS])
 {
