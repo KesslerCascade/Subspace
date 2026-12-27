@@ -46,24 +46,24 @@ static void onChangeSeed(SubspaceUI* ui)
     changeSeed(ui->ss, ui->mainw->win);
 }
 
-// Says which seed the next run will have, unless it is like without Subspace
+// Says which seed the next run will have, if the feature is on
 static void updateNextSeed(GameInfoPanel* self)
 {
     Subspace* ss        = self->ss;
     SeededRuns* feature = fregGet(SeededRuns, ss->freg);
-    int32 seed          = 0;
-    bool stable         = false;
     string name = 0, text = 0;
 
-    if (feature && featureIsEnabled(feature))
+    if (feature && featureIsEnabled(feature)) {
+        int32 seed;
+        bool stable;
         seededrunsGetNext(feature, &seed, &stable);
 
-    if (seed != 0)
-        seedFormat(&name, seed, stable);
-    else if (stable)
-        strConcat(&name, langGet(ss, _S"seededruns_random"), _S" (S)");
-    if (!strEmpty(name))
+        if (seed != 0)
+            seedFormat(&name, seed, stable);
+        else
+            strConcat(&name, langGet(ss, _S"seededruns_random"), stable ? _S" (S)" : NULL);
         strNConcat(&text, langGet(ss, _S"seededruns_next"), _S" ", name);
+    }
 
     flowtextSetButtonText(self->atmenu, text);
     strDestroy(&name);

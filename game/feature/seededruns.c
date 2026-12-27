@@ -58,8 +58,8 @@ typedef struct SeededRun {
 #define MAX_SCOPE 8
 
 #define HANGAR_FONT 13
-#define HANGAR_X    1234
-#define HANGAR_Y    98
+#define HANGAR_X    958
+#define HANGAR_Y    18
 
 static SeededRun run;
 static SeededRun loaded;
@@ -217,7 +217,7 @@ void seededRunRenderHangar(void)
     else
         snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S-" : "", settings->seed);
 
-    // under the Start button
+    // left of the difficulty, where no tooltip covers it
     GL_Color color = { 1, 0.86f, 0.67f, 1 };
     basic_string text;
     basic_string_set(&text, buf);
