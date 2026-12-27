@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/controlclient.h"
 #include "feature/seededruns.h"
 #include "feature/tweaks.h"
@@ -81,6 +82,7 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
     }
 
     weaponTrainingReset();
+    combatReset();
 
     gs.sendAllStats = true;
     gc.loadingGame  = false;

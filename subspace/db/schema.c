@@ -200,41 +200,42 @@ static bool dbCreateLog(sqlite3* db)
 // copy and paste this because it's identical for now, but may change later
 static bool dbCreateCombatLog(sqlite3* db)
 {
-    bool ret = true;
-
+    // seq counts the entries of a run. Fights are counted too, from 1; an entry outside of one has 0.
     if (sqlite3_exec(db,
                      "CREATE TABLE combatlog ("
                      "runid INTEGER NOT NULL,"
+                     "seq INTEGER NOT NULL,"
                      "savepoint INTEGER NOT NULL,"
                      "sectorpoint INTEGER NOT NULL,"
+                     "fight INTEGER NOT NULL,"
                      "time INTEGER NOT NULL,"
                      "gametime REAL NOT NULL,"
                      "id TEXT NOT NULL,"
                      "param1,"
                      "param2,"
                      "param3,"
-                     "param4"
-                     ")",
+                     "param4,"
+                     "param5,"
+                     "param6,"
+                     "param7,"
+                     "param8,"
+                     "PRIMARY KEY (runid, seq)"
+                     ") WITHOUT ROWID",
                      NULL,
                      NULL,
-                     NULL) != SQLITE_OK)
-        ret = false;
-
-    if (sqlite3_exec(db, "CREATE INDEX combatlog_runid ON combatlog (runid)", NULL, NULL, NULL) !=
-        SQLITE_OK)
-        ret = false;
-
-    if (sqlite3_exec(db,
-                     "CREATE INDEX combatlog_runid_savepoint ON combatlog (runid, savepoint)",
-                     NULL,
-                     NULL,
-                     NULL) != SQLITE_OK)
-        ret = false;
-
-    if (!ret)
+                     NULL) != SQLITE_OK) {
         logStr(Error, _S"Failed to create combatlog table");
+        return false;
+    }
 
-    return ret;
+    return true;
+}
+
+// Nothing was ever saved in it before version 6
+static bool dbRecreateCombatLog(sqlite3* db)
+{
+    return sqlite3_exec(db, "DROP TABLE combatlog", NULL, NULL, NULL) == SQLITE_OK &&
+        dbCreateCombatLog(db);
 }
 
 bool dbCreateSchema(sqlite3* db)
@@ -317,11 +318,6 @@ static bool dbUpgradeV2RunLog(sqlite3* db)
 
     if (sqlite3_exec(db, "DROP TABLE log_old", NULL, NULL, NULL) != SQLITE_OK)
         ret = false;
-
-    // just drop combatlog, it isn't used by anything yet
-    if (sqlite3_exec(db, "DROP TABLE combatlog", NULL, NULL, NULL) != SQLITE_OK)
-        ret = false;
-    ret &= dbCreateCombatLog(db);
 
     return ret;
 }
@@ -424,6 +420,11 @@ static bool dbUpgradeFromV4(sqlite3* db, int* destver)
     return dbUpgradeV4Runs(db);
 }
 
+static bool dbUpgradeFromV5(sqlite3* db, int* destver)
+{
+    return dbRecreateCombatLog(db);
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -445,6 +446,9 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 4:
         ret = dbUpgradeFromV4(db, &destver);
+        break;
+    case 5:
+        ret = dbUpgradeFromV5(db, &destver);
         break;
     default:
         ret = false;

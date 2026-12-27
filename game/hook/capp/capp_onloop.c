@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/controlclient.h"
 #include "feature/feature.h"
 #include "feature/practicemode.h"
@@ -84,6 +85,7 @@ void subspace_CApp_OnLoop_post(CApp* self)
         screenshotCheckSound();
     }
 
+    combatFlush();
     controlClientProcessOutbound();
 }
 

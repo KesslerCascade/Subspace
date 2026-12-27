@@ -32,6 +32,7 @@ set(SUBSPACE_AUTOGEN
     db/dbstmt.cxh
     feature/feature.cxh
     feature/featureregistry.cxh
+    feature/combatlog/combatlog.cxh
     feature/frameadv/frameadv.cxh
     feature/infoblock/infoblock.cxh
     feature/infoblock/infoblockpage.cxh
@@ -101,6 +102,7 @@ add_executable(subspace
     control/controltask.c
     control/cmds/cmdautosave.c
     control/cmds/cmdbeacon.c
+    control/cmds/cmdcombatlog.c
     control/cmds/cmdfeaturestate.c
     control/cmds/cmdgameready.c
     control/cmds/cmdgamestart.c
@@ -122,6 +124,7 @@ add_executable(subspace
     feature/feature.c
     feature/features.c
     feature/featureregistry.c
+    feature/combatlog/combatlog.c
     feature/frameadv/frameadv.c
     feature/infoblock/infoblock.c
     feature/infoblock/infoblockpage.c
@@ -156,6 +159,7 @@ add_executable(subspace
     lang/langdb.c
     run/hulltracker.c
     run/logent.c
+    run/logspec.c
     run/logrelay.c
     run/rundb.c
     run/runinfo.c

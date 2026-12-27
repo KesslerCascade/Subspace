@@ -39,6 +39,11 @@ void runTrackerHandleUpdate(bool r)
     recording = r;
 }
 
+bool runTrackerRecording(void)
+{
+    return recording && RunTracker_feature.enabled;
+}
+
 bool runTrackerRenderWarning(void)
 {
     // if we're recording, check if we're still connected

@@ -71,6 +71,7 @@ if(WIN32)
         win32/ftl/ftl_shipsystem.c
         win32/ftl/ftl_sil.c
         win32/ftl/ftl_soundcontrol.c
+        win32/ftl/ftl_spacemanager.c
         win32/ftl/ftl_starmap.c
         win32/ftl/ftl_startup.c
         win32/ftl/ftl_stdlib.c
@@ -115,6 +116,8 @@ add_custom_command(
     VERBATIM)
 
 add_executable(subspacegame
+    combat/batch.c
+    combat/fight.c
     control/controlclient.c
     control/controlconnect.c
     control/messagequeue.c
@@ -128,6 +131,7 @@ add_executable(subspacegame
     control/cmds/cmdruntrackerupd.c
     control/cmds/cmdsaveandquit.c
     feature/base.c
+    feature/combatlog.c
     feature/feature.c
     feature/frameadv.c
     feature/infoblock.c

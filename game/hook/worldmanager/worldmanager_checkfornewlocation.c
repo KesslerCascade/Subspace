@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "feature/feature.h"
 #include "feature/runtracker.h"
 #include "ftl/worldmanager.h"
@@ -34,6 +35,8 @@ void subspace_WorldManager_ClearLocation_post(WorldManager* self)
 {
     if (checking && RunTracker_feature.enabled)
         crewScan();
+
+    combatClearLocation();
 }
 
 // ---- Patch ----------------

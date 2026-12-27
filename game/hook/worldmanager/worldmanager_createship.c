@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "ftl/globals.h"
@@ -34,6 +35,7 @@ CompleteShip*
 WorldManager_CreateShip_post(CompleteShip* ret, WorldManager* self, ShipEvent* ship, bool boss)
 {
     gc.loadingBossShip = false;
+    combatNewShip();
     return ret;
 }
 

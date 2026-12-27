@@ -29,6 +29,7 @@ void registerFeature(SubspaceFeature* feature)
 void registerAllFeatures()
 {
     registerFeature(&Base_feature);
+    registerFeature(&CombatLog_feature);
     registerFeature(&InfoBlock_feature);
     registerFeature(&TimeWarp_feature);
     registerFeature(&FrameAdv_feature);

@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/runtracker.h"
@@ -14,6 +15,7 @@ static EventSource jumpsrc;
 int ShipManager_JumpLeave_pre(ShipManager* self)
 {
     if (RunTracker_feature.enabled) {
+        combatPlayerJump();
         runLogSend(&Log_Jump);
         resourceScan();
     }

@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/controlclient.h"
 #include "control/runlog.h"
 #include "feature/runtracker.h"
@@ -87,6 +88,7 @@ void subspace_WorldManager_CreateNewGame_post(WorldManager* self)
     }
 
     weaponTrainingReset();
+    combatReset();
 
     gs.sendAllStats = true;
 }

@@ -92,6 +92,8 @@
     "settings_features_explainer": "Konsilo: Post kiam la agordo finiĝos, iru al la paĝo Trajtoj maldekstre kaj aktivigu unu aŭ plurajn funkciojn.\n\nDefaŭlte Subspace kondutas kiel pura simpla FTL. Ebligi funkciojn permesas al vi elekti precize kiujn modifojn vi volas uzi. Post kiam funkcioj estas aktivigitaj, pliaj agordoj aperos, kiujn oni povas uzi por plu agordi ilin.",
     "settings_features_instruction": "Alklaku la panelojn sube por ebligi aŭ malebligi la funkcion.",
     "feature_enabled": "Ebligita",
+    "feature_combatlog": "Batala Protokolo",
+    "feature_combatlog_desc": "Registras ĉiun pafon, trafon kaj ŝanĝon de ambaŭ ŝipoj dum bataloj. Postulas la funkcion Run Tracker.",
     "feature_frameadv": "Kadra Antaŭenigo",
     "feature_frameadv_desc": "Uzu klavon por antaŭenigi la ludstaton je unu kadro dum paŭzo, ankaŭ por oportuno por helpi ludantojn, kiuj trovas mikropaŭzon fizike malfacila.",
     "feature_infoblock": "Informo-Bloko",

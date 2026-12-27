@@ -100,7 +100,7 @@ static void loadSelected(RunHistoryWin* self)
 
     if (ok) {
         subspaceSetRun(self->ss, run);
-        runinfoReplayLog(run, false, 0, 0);
+        runinfoReplayLog(run, 0, 0);
         cxuiWindowClose(self->win);
     }
     objRelease(&run);

@@ -83,7 +83,7 @@ DisasmTrace CommandGui_SpaceBar_trace = {
     .out  = { &SYM(CommandGui_shipComplete_offset),    // DT_OUT_SYM1
               &SYM(CompleteShip_shipManager_offset),   // DT_OUT_SYM2
               &SYM(ShipManager_GetIsJumping),
-             &SYM(ShipManager_current_target_offset) }
+             &SYM(ShipManager_bJumping_offset) }
 };
 
 Symbol SYM(CommandGui_shipComplete_offset) = {
@@ -117,7 +117,7 @@ DisasmTrace CommandGui_RenderStatic_trace = {
               { DT_OP(SKIP), .imin = 0, .imax = 500 },
              { I_MOVZX,
                 .argf   = { 0, ARG_ADDR },
-                .argsym = { 0, &SYM(ShipManager_current_target_offset) } },
+                .argsym = { 0, &SYM(ShipManager_bJumping_offset) } },
              { I_TEST },
              { DT_OP(SKIP), .imin = 0, .imax = 3 },
              { DT_OP(LABEL), .val = 2 },

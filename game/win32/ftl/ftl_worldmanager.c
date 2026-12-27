@@ -12,6 +12,7 @@
 #include "ftl/shipgraph.h"
 #include "ftl/shipmanager.h"
 #include "ftl/shipobject.h"
+#include "ftl/spacemanager.h"
 #include "ftl/starmap.h"
 #include "ftl/tutorialmanager.h"
 #include "ftl/worldmanager.h"
@@ -702,4 +703,39 @@ Symbol SYM(WorldManager_CreateStore) = {
              { .type = SYMBOL_FIND_EXPORT,
                 .name = "_ZN12WorldManager11CreateStoreEP13LocationEvent" },
              { 0 } }
+};
+
+// The part of SaveGame that saves the enemy ship and what is going on in space
+DisasmTrace WorldManager_SaveGame_ship_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_SaveGame),
+    .ops  = { { DT_OP(SKIP), .imin = 100, .imax = 180 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL ShipManager::ExportShip
+              { DT_OP(SKIP), .imin = 2, .imax = 5 },
+             { I_ADD, .argf = { ARG_REG }, .args = { { REG_ECX } } },   // &enemy->shipAI
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_CALL },   // CALL ShipAI::Save
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_LEA,
+                .argf   = { ARG_REG },
+                .args   = { { REG_ECX } },
+                .argout = { 0, DT_OUT_SYM2 } },   // &this->space
+              { DT_OP(SKIP), .imin = 1, .imax = 3 },
+             { I_CALL, .argout = { DT_OUT_SYM3 } },   // CALL SpaceManager::SaveSpace
+              { DT_OP(SKIP), .imin = 3, .imax = 5 },
+             { I_CALL,
+                .argcap = { DT_CAPTURE1 },
+                .argout = { DT_OUT_SYM4 } },   // CALL ShipManager::ExportBattleState, player's ship
+              { DT_OP(SKIP), .imin = 4, .imax = 6 },
+             { I_CALL, .argf = { ARG_MATCH }, .argcap = { DT_MATCH1 } },   // and the enemy's
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_ExportShip),                                // DT_OUT_SYM1
+              &SYM(WorldManager_space_offset),                             // DT_OUT_SYM2
+              &SYM(SpaceManager_SaveSpace),                                // DT_OUT_SYM3
+              &SYM(ShipManager_ExportBattleState) }
+};
+
+Symbol SYM(WorldManager_space_offset) = {
+    SYMNAME("WorldManager->space"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_SaveGame_ship_trace }, { 0 } }
 };

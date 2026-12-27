@@ -70,6 +70,7 @@ typedef struct ShipManager ShipManager;
 typedef struct ShipObject ShipObject;
 typedef struct ShipStatus ShipStatus;
 typedef struct SoundControl SoundControl;
+typedef struct SpaceManager SpaceManager;
 typedef struct Sector Sector;
 typedef struct StarMap StarMap;
 typedef struct Store Store;

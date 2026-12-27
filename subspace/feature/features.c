@@ -21,6 +21,7 @@ void registerAllFeatures(FeatureRegistry *reg)
 {
     Subspace* ss = reg->ss;
 
+    registerFeature(reg, combatlogCreate(ss));
     registerFeature(reg, frameadvCreate(ss));
     registerFeature(reg, infoblockCreate(ss));
     registerFeature(reg, numerichullCreate(ss));

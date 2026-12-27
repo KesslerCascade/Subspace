@@ -71,6 +71,8 @@
     "settings_features_explainer": "Tip: Once setup is complete, go to the Features page on the left and activate one or more features.\n\nBy default Subspace behaves as pure vanilla FTL. Enabling features allows you to choose exactly which modifications you wish to use. Once features are activated, more settings will appear that can be used to configure them further.",
     "settings_features_instruction": "Click on the panels below to enable or disable the feature.",
     "feature_enabled": "Enabled",
+    "feature_combatlog": "Combat Log",
+    "feature_combatlog_desc": "Records every shot, hit and change of both ships during fights. Requires the Run Tracker feature.",
     "feature_frameadv": "Frame Advance",
     "feature_frameadv_desc": "Use a key to advance the game state by a single frame while paused, for convenience as well to assist players who find micropausing physically difficult.",
     "feature_infoblock": "Info Block",

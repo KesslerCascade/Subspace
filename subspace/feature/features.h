@@ -2,6 +2,7 @@
 
 #include "feature/featureregistry.h"
 
+#include "feature/combatlog/combatlog.h"
 #include "feature/frameadv/frameadv.h"
 #include "feature/infoblock/infoblock.h"
 #include "feature/numerichull/numerichull.h"

@@ -1,6 +1,7 @@
 #include "subspacegame.h"
 
 extern SubspaceFeature Base_feature;
+extern SubspaceFeature CombatLog_feature;
 extern SubspaceFeature FrameAdv_feature;
 extern SubspaceFeature InfoBlock_feature;
 extern SubspaceFeature NumericHull_feature;

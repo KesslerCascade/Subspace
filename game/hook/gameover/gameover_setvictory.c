@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/screenshot.h"
@@ -20,6 +21,7 @@ int subspace_GameOver_SetVictory_pre(GameOver* self, bool victory, basic_string*
     if (RunTracker_feature.enabled) {
         // whoever died last does so before the run ends
         crewScan();
+        combatGameOver(victory);
 
         if (victory) {
             runLogSend(&Log_Victory);

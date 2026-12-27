@@ -17,6 +17,7 @@ extern DisasmTrace ShipManager_GetDroneTotal_trace;
 extern DisasmTrace ShipManager_ModifyDroneCount_trace;
 extern DisasmTrace ShipManager_PowerDrone_trace;
 extern DisasmTrace ShipManager_DePowerDrone_trace;
+extern DisasmTrace ShipManager_ExportShip_trace;
 
 typedef bool (*FUNCTYPE(ShipManager_OnInit))(ShipManager* ship, ShipBlueprint* bluePrint,
                                              int level);
@@ -66,7 +67,7 @@ DECLFUNC(ShipManager_HasSystem);
 #define ShipManager_HasSystem(self, systemId) FCALL(ftlbase, ShipManager_HasSystem, self, systemId)
 
 DECLSYM(ShipManager_ship_offset);
-DECLSYM(ShipManager_current_target_offset);
+DECLSYM(ShipManager_bJumping_offset);
 DECLSYM(ShipManager_currentScrap_offset);
 DECLSYM(ShipManager_myBlueprint_offset);
 DECLSYM(ShipManager_myBlueprint_name_offset);
@@ -75,8 +76,13 @@ DECLSYM(ShipManager_bDestroyed_offset);
 DECLSYM(ShipManager_fuel_count_offset);
 
 #define ShipManager_ship(ship_manager) (&MEMBER(ftlbase, ShipManager, ship_manager, Ship, ship))
-#define ShipManager_current_target(ship_manager) \
-    (&MEMBER(ftlbase, ShipManager, ship_manager, ShipManager, current_target))
+// whether it is about to jump away
+#define ShipManager_bJumping(ship_manager) \
+    (MEMBER(ftlbase, ShipManager, ship_manager, bool, bJumping))
+
+DECLSYM(ShipManager_hostile_offset);
+#define ShipManager_hostile(ship_manager) \
+    (MEMBER(ftlbase, ShipManager, ship_manager, bool, hostile))
 
 #define ShipManager_currentScrap(ship_manager) \
     (MEMBER(ftlbase, ShipManager, ship_manager, int, currentScrap))
@@ -105,6 +111,10 @@ typedef bool (*FUNCTYPE(ShipManager_DamageBeam))(ShipManager* self, Pointf curre
 DECLFUNC(ShipManager_DamageBeam);
 
 DECLSYM(ShipManager_DamageSystem);
+
+// these save the ship, and what it is doing in a fight
+DECLSYM(ShipManager_ExportShip);
+DECLSYM(ShipManager_ExportBattleState);
 
 typedef int (*FUNCTYPE(ShipManager_GetWeaponTotal))(ShipManager* self);
 DECLFUNC(ShipManager_GetWeaponTotal);

@@ -62,9 +62,11 @@ Symbol SYM(ShipManager_ship_offset) = {
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageHull_trace }, { 0 } }
 };
 
-Symbol SYM(ShipManager_current_target_offset) = {
-    SYMNAME("ShipManager->current_target"),
-    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CommandGui_SpaceBar_trace }, { 0 } }
+Symbol SYM(ShipManager_bJumping_offset) = {
+    SYMNAME("ShipManager->bJumping"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CommandGui_SpaceBar_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_ExportShip_trace },
+             { 0 } }
 };
 
 Symbol SYM(ShipManager_bDestroyed_offset) = {
@@ -731,4 +733,57 @@ FuncInfo FUNCINFO(ShipManager_DePowerDrone) = {
 Symbol SYM(ShipManager_hackingSystem_offset) = {
     SYMNAME("ShipManager->hackingSystem"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_OnLoop_trace }, { 0 } }
+};
+
+Symbol SYM(ShipManager_ExportShip) = {
+    SYMNAME("ShipManager::ExportShip"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_SaveGame_ship_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager10ExportShipEi" },
+             { 0 } }
+};
+
+Symbol SYM(ShipManager_ExportBattleState) = {
+    SYMNAME("ShipManager::ExportBattleState"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_SaveGame_ship_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager17ExportBattleStateEi" },
+             { 0 } }
+};
+
+DisasmTrace ShipManager_ExportShip_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipManager_ExportShip),
+    .ops  = { { DT_OP(SKIP), .imin = 70, .imax = 130 },   // blueprint and the starting crew's names
+              { I_MOVZX,
+                .argf   = { 0, ARG_PTRSIZE },
+                .args   = { { 0 }, { .ptrsize = 1 } },
+                .argcap = { 0, DT_CAPTURE1 },
+                .argout = { 0, DT_OUT_SYM1 } },   // this->hostile
+              { I_MOV },
+             { I_MOV },
+             { I_CALL, .argcap = { DT_CAPTURE2 } },   // CALL FileHelper::writeInt
+              { I_MOVSS, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },   // this->jump_timer
+              { I_MOV },
+             { I_MOVSS },
+             { I_CALL, .argcap = { DT_CAPTURE3 } },   // CALL FileHelper::writeFloat
+              { I_MOVZX,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM2 } },   // this->bJumping
+              { I_MOV },
+             { I_MOV },
+             { I_CALL, .argf = { ARG_MATCH }, .argcap = { DT_MATCH2 } },   // writeInt
+              { I_MOVSS,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 } },   // this->jumpAnimation
+              { I_MOV },
+             { I_MOVSS },
+             { I_CALL, .argf = { ARG_MATCH }, .argcap = { DT_MATCH3 } },   // writeFloat
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_hostile_offset),                            // DT_OUT_SYM1
+              &SYM(ShipManager_bJumping_offset) }
+};
+
+Symbol SYM(ShipManager_hostile_offset) = {
+    SYMNAME("ShipManager->hostile"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_ExportShip_trace }, { 0 } }
 };

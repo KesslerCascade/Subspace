@@ -173,3 +173,192 @@ LogEntSpec Log_CrewHire = { .id         = "CrewHire",
 
 // A store appeared at the beacon, either on arriving or later through an event
 LogEntSpec Log_Store = { .id = "Store", .numParams = 0, .priority = 12 };
+
+// Combat log. These are sent together, see game/combat/combat.h. The ship is the one that the entry is
+// about: whose weapon it is, or who got hit. A shot has the same number in all entries about it; they
+// start at 1 again at each beacon. Weapons, drones, systems and races have FTL's internal names. Rooms
+// are numbered as FTL does, and -1 if it isn't in one.
+
+// The name is the enemy ship's blueprint, and stage that of the flagship or 0. The hazards are Asteroids,
+// Sun, Pulsar, Battery, Nebula and Storm, with commas between them. Resumed is set if the fight had
+// already started: after loading a saved game, or when the log was turned on.
+LogEntSpec Log_FightStart = {
+    .id          = "FightStart",
+    .combat      = true,
+    .numParams   = 8,
+    .paramTypes  = { LP_STRING, LP_INT, LP_INT,    LP_INT,      LP_INT,         LP_INT,  LP_STRING, LP_BOOL   },
+    .paramNames  = { "name",    "hull", "maxhull", "enemyhull", "enemymaxhull", "stage", "hazard",  "resumed" }
+};
+
+// The result is Destroyed, CrewKilled, Escaped, PlayerJumped, Peace or Defeat
+LogEntSpec Log_FightEnd = {
+    .id          = "FightEnd",
+    .combat      = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_STRING, LP_INT, LP_INT      },
+    .paramNames  = { "result",  "hull", "enemyhull" }
+};
+
+// The source is Weapon, Artillery, Drone, Battery, Surge or Crystal. The slot counts from 1, or is 0 if it
+// isn't in one.
+LogEntSpec Log_Shoot = {
+    .id          = "Shoot",
+    .combat      = true,
+    .numParams   = 5,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_STRING, LP_INT },
+    .paramNames  = { "ship",  "shot", "source",  "name",    "slot" }
+};
+
+// The result is Hit, Absorbed, Dodged, Missed, ShotDown or Collided. If another shot did it, that is by.
+LogEntSpec Log_ShotEnd = {
+    .id          = "ShotEnd",
+    .combat      = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_INT },
+    .paramNames  = { "ship",  "shot", "result",  "by"   }
+};
+
+// Damage to a ship, as much as it really took. The shot is 0 for anything else that did it, and then the
+// source says what.
+LogEntSpec Log_Hit = {
+    .id          = "Hit",
+    .combat      = true,
+    .numParams   = 8,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_INT, LP_STRING, LP_INT, LP_INT,      LP_INT },
+    .paramNames  = { "ship",  "shot", "source",  "room", "system",  "hull", "sysdamage", "ion"  }
+};
+
+// Damage to one of the crew by a shot. Here and below, crew is a number from a Crew entry.
+LogEntSpec Log_CrewHit = {
+    .id          = "CrewHit",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 5,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_INT, LP_INT, LP_INT   },
+    .paramNames  = { "ship",  "shot", "crew", "room", "amount" }
+};
+
+LogEntSpec Log_Shields = {
+    .id          = "Shields",
+    .combat      = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT,   LP_INT,      LP_INT  },
+    .paramNames  = { "ship",  "layers", "maxlayers", "super" }
+};
+
+// Ion is how much of it is locked, or -1 if it is while in use, such as a cloak
+LogEntSpec Log_System = {
+    .id          = "System",
+    .combat      = true,
+    .numParams   = 5,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT,   LP_INT,      LP_INT },
+    .paramNames  = { "ship",  "system",  "health", "maxhealth", "ion"  }
+};
+
+LogEntSpec Log_Power = {
+    .id          = "Power",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT  },
+    .paramNames  = { "ship",  "system",  "power" }
+};
+
+LogEntSpec Log_Cloak = {
+    .id          = "Cloak",
+    .combat      = true,
+    .numParams   = 2,
+    .paramTypes  = { LP_SHIP, LP_BOOL },
+    .paramNames  = { "ship",  "on"    }
+};
+
+LogEntSpec Log_Battery = {
+    .id          = "Battery",
+    .combat      = true,
+    .numParams   = 2,
+    .paramTypes  = { LP_SHIP, LP_BOOL },
+    .paramNames  = { "ship",  "on"    }
+};
+
+// The ship is the one that hacks. The state is Attached, Pulse or Ended.
+LogEntSpec Log_Hack = {
+    .id          = "Hack",
+    .combat      = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_STRING },
+    .paramNames  = { "ship",  "system",  "state"   }
+};
+
+// The ship is the crew member's own
+LogEntSpec Log_MindControl = {
+    .id          = "MindControl",
+    .combat      = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_BOOL },
+    .paramNames  = { "ship",  "crew", "on"    }
+};
+
+// The ship is the crew member's own
+LogEntSpec Log_Teleport = {
+    .id          = "Teleport",
+    .combat      = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_SHIP,  LP_INT },
+    .paramNames  = { "ship",  "crew", "toship", "room" }
+};
+
+// The state is Deployed, Off or Destroyed
+LogEntSpec Log_Drone = {
+    .id          = "Drone",
+    .combat      = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT,  LP_STRING, LP_STRING },
+    .paramNames  = { "ship",  "drone", "name",    "state"   }
+};
+
+LogEntSpec Log_RoomFire = {
+    .id          = "RoomFire",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_BOOL },
+    .paramNames  = { "ship",  "room", "on"    }
+};
+
+LogEntSpec Log_Breach = {
+    .id          = "Breach",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 3,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_BOOL },
+    .paramNames  = { "ship",  "room", "on"    }
+};
+
+// Sent once for everyone, when first seen
+LogEntSpec Log_Crew = {
+    .id          = "Crew",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_STRING },
+    .paramNames  = { "ship",  "crew", "name",    "race"    }
+};
+
+// The cause is Fire, Air, Fight, Heal or Other
+LogEntSpec Log_CrewHealth = {
+    .id          = "CrewHealth",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_INT,   LP_STRING },
+    .paramNames  = { "ship",  "crew", "health", "cause"   }
+};
+
+LogEntSpec Log_CrewDeath = {
+    .id          = "CrewDeath",
+    .combat      = true,
+    .hiddenEnemy = true,
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_INT, LP_STRING },
+    .paramNames  = { "ship",  "crew", "room", "cause"   }
+};

@@ -31,6 +31,8 @@ _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
     self->runid = -1;
     self->ae    = -1;
 
+    self->combatSeq = -1;
+
     objInstInit(self);
     return self;
 }
@@ -278,7 +280,7 @@ void RunInfo_loadGame(_In_ RunInfo* self, int seed, _In_opt_ strref shipType,
     // when loading a saved game, the run is automatically focused by the UI
     subspaceSetRun(self->ss, self);
     if (usetracker)
-        runinfoReplayLog(self, false, 0, 0);
+        runinfoReplayLog(self, 0, 0);
 }
 
 void RunInfo_finish(_In_ RunInfo* self, RunResult result)
@@ -547,8 +549,8 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
     string temp = 0;
     // save in database
     if (recording) {
-        string sql = ent->spec->combat ? _S"INSERT INTO combatlog " : _S"INSERT INTO log ";
-        strAppend(&sql, _S"(runid, savepoint, sectorpoint, time, gametime, id");
+        string sql = 0;
+        strDup(&sql, _S"INSERT INTO log (runid, savepoint, sectorpoint, time, gametime, id");
         for (int i = 0; i < spec->numParams; i++) {
             strFormat(&temp, _S", param${int}", stvar(int32, i + 1));
             strAppend(&sql, temp);
@@ -562,7 +564,7 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
         DbStmt* stmt = dbPrepare(self->ss->db, sql);
         strDestroy(&sql);
         if (!stmt)
-            return;
+            goto out;
 
         dbstmtBind(stmt, 1, stvar(int64, self->runid));
         dbstmtBind(stmt, 2, stvar(int64, savepoint));
@@ -577,8 +579,115 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
         if (!dbstmtExec(stmt))
             logStr(DevVerbose, _S"Failed to insert log entry");
 
-        objRelease(&ent);
         objRelease(&stmt);
+    }
+
+out:
+    strDestroy(&temp);
+    objRelease(&ent);
+}
+
+// Continues the numbers of an earlier session when a saved game is loaded
+static void loadCombatSeq(RunInfo* self)
+{
+    int32 seq = 0, fights = 0;
+
+    DbStmt* stmt = dbPrepare(self->ss->db,
+                             _S"SELECT ifnull(max(seq), 0), ifnull(max(fight), 0) FROM combatlog "
+                             "WHERE runid = ?");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(int64, self->runid));
+        if (dbstmtExec(stmt) && saSize(stmt->row) == 2) {
+            stConvert(int32, &seq, stvar, stmt->row.a[0]);
+            stConvert(int32, &fights, stvar, stmt->row.a[1]);
+        }
+        objRelease(&stmt);
+    }
+
+    self->combatSeq    = seq;
+    self->combatFights = fights;
+}
+
+#define COMBAT_COLUMNS (8 + LOG_MAX_PARAMS)
+#define COMBAT_ROWS    100   // most to insert at once
+
+void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, CombatEnt* ents,
+                       int count)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    int32 seq = 0, fight = 0;
+    bool infight   = false;
+    bool recording = false;
+
+    // nothing else writes to the combat log, and the messages of a game are handled one at a time
+    withWriteLock (&self->lock) {
+        recording = self->recording && self->runid != -1;
+        if (recording) {
+            if (self->combatSeq < 0)
+                loadCombatSeq(self);
+
+            savepoint   = max(SPOINT(beacons, 0), self->savepoint);
+            sectorpoint = max(SPOINT(sector, 0), self->sectorpoint);
+            seq         = self->combatSeq;
+            fight       = self->combatFights;
+            infight     = self->inFight;
+        }
+    }
+    if (!recording)
+        return;
+
+    string sql = 0;
+    // a single statement is a transaction of its own
+    for (int start = 0; start < count; start += COMBAT_ROWS) {
+        int rows = min(count - start, COMBAT_ROWS);
+
+        strDup(&sql,
+               _S"INSERT INTO combatlog (runid, seq, savepoint, sectorpoint, fight, time, gametime, "
+               "id, param1, param2, param3, param4, param5, param6, param7, param8) VALUES ");
+        for (int i = 0; i < rows; i++) {
+            strAppend(&sql,
+                      i == 0 ? _S"(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" :
+                               _S", (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        }
+
+        DbStmt* stmt = dbPrepare(self->ss->db, sql);
+        if (!stmt)
+            break;
+
+        for (int i = 0; i < rows; i++) {
+            CombatEnt* ent = &ents[start + i];
+            if (ent->spec == &Log_FightStart) {
+                fight++;
+                infight = true;
+            }
+
+            int col = i * COMBAT_COLUMNS + 1;
+            dbstmtBind(stmt, col++, stvar(int64, self->runid));
+            dbstmtBind(stmt, col++, stvar(int32, ++seq));
+            dbstmtBind(stmt, col++, stvar(int64, savepoint));
+            dbstmtBind(stmt, col++, stvar(int64, sectorpoint));
+            dbstmtBind(stmt, col++, stvar(int32, infight ? fight : 0));
+            dbstmtBind(stmt, col++, stvar(int64, time));
+            dbstmtBind(stmt, col++, stvar(float64, ent->gametime));
+            dbstmtBind(stmt, col++, stvar(strref, (strref)ent->spec->id));
+            for (int j = 0; j < ent->spec->numParams; j++) {
+                dbstmtBind(stmt, col++, ent->params[j]);
+            }
+
+            if (ent->spec == &Log_FightEnd)
+                infight = false;
+        }
+
+        if (!dbstmtExec(stmt))
+            logStr(DevVerbose, _S"Failed to insert combat log entries");
+        objRelease(&stmt);
+    }
+    strDestroy(&sql);
+
+    withWriteLock (&self->lock) {
+        self->combatSeq    = seq;
+        self->combatFights = fight;
+        self->inFight      = infight;
     }
 }
 
@@ -686,10 +795,10 @@ void RunInfo_processShip(_In_ RunInfo* self, _In_opt_ strref name)
     objRelease(&stmt);
 }
 
-void RunInfo_replayLog(_In_ RunInfo* self, bool combat, int64 savepoint, int64 sectorpoint)
+void RunInfo_replayLog(_In_ RunInfo* self, int64 savepoint, int64 sectorpoint)
 {
     // run this as a separate task so that it can wait for data if needed
-    LogReplay* replay = logreplayCreate(self->ss, self, combat, savepoint, sectorpoint);
+    LogReplay* replay = logreplayCreate(self->ss, self, savepoint, sectorpoint);
     tqRun(self->ss->workq, &replay);
 }
 
@@ -804,14 +913,13 @@ void RunInfo_destroy(_In_ RunInfo* self)
 }
 
 _objfactory_guaranteed LogReplay*
-LogReplay_create(Subspace* ss, RunInfo* run, bool combat, int64 savepoint, int64 sectorpoint)
+LogReplay_create(Subspace* ss, RunInfo* run, int64 savepoint, int64 sectorpoint)
 {
     LogReplay* self;
     self = objInstCreate(LogReplay);
 
     self->ss          = ss;
     self->run         = objAcquire(run);
-    self->combat      = combat;
     self->savepoint   = savepoint;
     self->sectorpoint = sectorpoint;
 
@@ -830,13 +938,11 @@ LogReplay_create(Subspace* ss, RunInfo* run, bool combat, int64 savepoint, int64
 uint32 LogReplay_run(_In_ LogReplay* self, _In_ TaskQueue* tq, _In_ TQWorker* worker,
                      _Inout_ TaskControl* tcon)
 {
-    string sql = self->combat ? _S
-        "SELECT savepoint, sectorpoint, time, gametime, id, param1, param2, param3, param4 FROM combatlog WHERE runid = ?" :
-                                _S
+    string sql = _S
         "SELECT savepoint, sectorpoint, time, gametime, id, param1, param2, param3, param4 FROM log WHERE runid = ?";
 
     if (self->savepoint > 0)
-        strAppend(&sql, _S" AMD savepoint = ?");
+        strAppend(&sql, _S" AND savepoint = ?");
     if (self->sectorpoint > 0)
         strAppend(&sql, _S" AND sectorpoint = ?");
 

@@ -2,6 +2,7 @@
 #include "gamedata/gamedata.cxh"
 #include "sectorinfo.cxh"
 #include "logentspec.h"
+#include "run/logspec.h"
 #include <cx/taskqueue.cxh>
 
 // Do NOT change the ordering of these; the values are saved in the database as-is!
@@ -58,6 +59,10 @@ class RunInfo {
 
     bool updatedBeaconShip;
 
+    int32 combatSeq;        // last entry in the combat log; -1 if not loaded yet
+    int32 combatFights;     // number of fights so far
+    bool inFight;
+
     int64 modified;
 
     string runDir;
@@ -77,11 +82,13 @@ class RunInfo {
     void loadGame(int seed, strref shipType, strref shipName, int difficulty, int beacons);
 
     bool loadHistoric(int64 runid);
-    void replayLog(bool combat, int64 savepoint, int64 sectorpoint);
+    void replayLog(int64 savepoint, int64 sectorpoint);
 
     void enterSector(int num, int seed, strref type, bool secret);
     void updateStats(int ships, int beacons, int scrap, int crew);
     void runLog(int sector, int beacons, int64 time, float64 gametime, strref id, stvar params[LOG_MAX_PARAMS]);
+    // Saves entries of the combat log, all from the same frame
+    void combatLog(int sector, int beacons, int64 time, CombatEnt *ents, int count);
     void beacon(int sector, int beacons, int visit, int x, int y, int64 time, strref event);
     void processLog(LogEnt* ent);
     void processScrap(strref src, int amount, int rawamount);
@@ -110,9 +117,8 @@ class LogReplay extends ComplexTask
 {
     Subspace *ss;
     object[RunInfo] run;
-    bool combat;
     int64 savepoint;
     int64 sectorpoint;
 
-    factory create(Subspace *ss, RunInfo *run, bool combat, int64 savepoint, int64 sectorpoint);
+    factory create(Subspace *ss, RunInfo *run, int64 savepoint, int64 sectorpoint);
 }

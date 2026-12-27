@@ -14,6 +14,7 @@ DECLCMD(LogBatch);
 DECLCMD(LogMsg);
 DECLCMD(NewGame);
 DECLCMD(RunLog);
+DECLCMD(CombatLog);
 DECLCMD(Sector);
 DECLCMD(Stats);
 DECLCMD(Validate);
@@ -47,6 +48,7 @@ void registerCmds(ControlServer* csvr)
     REGCMDREQI(Sector, csvr->gameEvents);
     REGCMDREQI(Stats, csvr->gameEvents);
     REGCMDREQI(RunLog, csvr->gameEvents);
+    REGCMDREQI(CombatLog, csvr->gameEvents);
     REGCMDREQI(Beacon, csvr->gameEvents);
     REGCMDREQI(AutoSave, csvr->gameEvents);
     REGCMD(Screenshot);

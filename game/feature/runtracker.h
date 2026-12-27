@@ -23,4 +23,5 @@ void _eventSourceFinish(EventSource* es, string* cur);
 #define eventSourceFinish(type, es)   _eventSourceFinish(es, &gc.cur##type##Source)
 
 void runTrackerHandleUpdate(bool r);
+bool runTrackerRecording(void);   // whether this run is being recorded
 bool runTrackerRenderWarning(void);

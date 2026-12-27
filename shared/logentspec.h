@@ -3,12 +3,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define LOG_MAX_PARAMS 4
-typedef enum LogParamEnum { LP_NONE = 0, LP_INT, LP_STRING } LogParamEnum;
+#define LOG_MAX_PARAMS 8
+typedef enum LogParamEnum {
+    LP_NONE = 0,
+    LP_INT,
+    LP_STRING,
+    LP_BOOL,   // an int that is 0 or 1
+    LP_SHIP,   // an int, 0 for the player's ship and 1 for the enemy's
+} LogParamEnum;
 
 typedef struct LogEntSpec {
     const char* id;
-    bool combat;
+    bool combat;         // belongs to the combat log
+    bool hiddenEnemy;    // the player may not be able to see it if the first parameter, a ship, is the
+                         // enemy's
     int numParams;
     int priority;
     LogParamEnum paramTypes[LOG_MAX_PARAMS];
@@ -39,3 +47,26 @@ extern LogEntSpec Log_CrewAdd;
 extern LogEntSpec Log_CrewRemove;
 extern LogEntSpec Log_CrewRename;
 extern LogEntSpec Log_Store;
+
+// Combat log
+
+extern LogEntSpec Log_FightStart;
+extern LogEntSpec Log_FightEnd;
+extern LogEntSpec Log_Shoot;
+extern LogEntSpec Log_ShotEnd;
+extern LogEntSpec Log_Hit;
+extern LogEntSpec Log_CrewHit;
+extern LogEntSpec Log_Shields;
+extern LogEntSpec Log_System;
+extern LogEntSpec Log_Power;
+extern LogEntSpec Log_Cloak;
+extern LogEntSpec Log_Battery;
+extern LogEntSpec Log_Hack;
+extern LogEntSpec Log_MindControl;
+extern LogEntSpec Log_Teleport;
+extern LogEntSpec Log_Drone;
+extern LogEntSpec Log_RoomFire;
+extern LogEntSpec Log_Breach;
+extern LogEntSpec Log_Crew;
+extern LogEntSpec Log_CrewHealth;
+extern LogEntSpec Log_CrewDeath;
