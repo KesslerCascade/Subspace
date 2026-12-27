@@ -68,3 +68,38 @@ FuncInfo FUNCINFO(Ship_ProjectileStrike) = {
     .args = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true }, { 4, ARG_FLOAT, 0, true } },
     .rettype = RET_VOID
 };
+
+// DamageArea first looks for the room it hits
+DisasmTrace ShipManager_DamageArea_room_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipManager_DamageArea),
+    .ops  = { { DT_OP(SKIP), .imin = 15, .imax = 45 },
+             { I_MOV,
+                .argf = { ARG_REG, ARG_ADDR },
+                .args = { { REG_ESP }, { .addr = 1 } } },   // true
+              { DT_OP(SKIP), .imin = 1, .imax = 7 },
+             { I_CVTTSS2SI },   // (int)location.y
+              { I_MOV },
+             { I_CVTTSS2SI },   // (int)location.x
+              { I_MOV },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL Ship::GetSelectedRoomId
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(Ship_GetSelectedRoomId) }
+};
+
+INITWRAP(Ship_GetSelectedRoomId);
+Symbol SYM(Ship_GetSelectedRoomId) = {
+    SYMNAME("Ship::GetSelectedRoomId"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageArea_room_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN4Ship17GetSelectedRoomIdEiib" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(Ship_GetSelectedRoomId) = {
+    .nargs   = 4,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false },
+                { 4, ARG_INT, 0, true },
+                { 4, ARG_INT, 0, true },
+                { 4, ARG_INT, 0, true } },
+    .rettype = RET_INT
+};

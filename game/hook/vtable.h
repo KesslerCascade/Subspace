@@ -18,3 +18,7 @@ addr_t vtableFunction(addr_t base, const char* classname, addr_t offset);
 // there is none, or if the base class has basefunc in several places: the compiler merges functions
 // with the same code.
 addr_t vtableOverride(addr_t base, const char* classname, const char* basename, addr_t basefunc);
+
+// The mangled name of the class an object really is, from the virtual table it points to. It works with
+// a pointer to any of its base classes that has virtual functions.
+const char* objClassName(const void* obj);

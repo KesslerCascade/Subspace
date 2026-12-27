@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "ftl/capp.h"
@@ -27,6 +28,7 @@ int Ship_ProjectileStrike_pre(Ship* self, int roomId, float damage)
         }
     }
 
+    damageBegin(self);
     return 1;
 }
 
@@ -45,6 +47,8 @@ void Ship_ProjectileStrike_post(Ship* self, int roomId, float damage)
                 runLogSend(&Log_HullDamage, src, deltaHull);
         }
     }
+
+    damageEnd();
 }
 
 // ---- Patch ----------------

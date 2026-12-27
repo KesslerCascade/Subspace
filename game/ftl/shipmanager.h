@@ -110,7 +110,16 @@ typedef bool (*FUNCTYPE(ShipManager_DamageBeam))(ShipManager* self, Pointf curre
                                                  Damage damage);
 DECLFUNC(ShipManager_DamageBeam);
 
-DECLSYM(ShipManager_DamageSystem);
+typedef void (*FUNCTYPE(ShipManager_DamageSystem))(ShipManager* self, int roomId, Damage damage);
+DECLFUNC(ShipManager_DamageSystem);
+
+typedef bool (*FUNCTYPE(ShipManager_DamageCrew))(ShipManager* self, CrewMember* crew, Damage damage);
+DECLFUNC(ShipManager_DamageCrew);
+
+extern DisasmTrace ShipManager_DamageSystem_systems_trace;
+DECLSYM(ShipManager_vSystemList_offset);
+// vector<ShipSystem*>
+#define ShipManager_vSystemList(self) (&MEMBER(ftlbase, ShipManager, self, vector, vSystemList))
 
 // these save the ship, and what it is doing in a fight
 DECLSYM(ShipManager_ExportShip);

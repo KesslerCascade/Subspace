@@ -193,6 +193,91 @@ Symbol SYM(ShipManager_DamageSystem) = {
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager12DamageSystemEi6Damage" },
              { 0 } }
 };
+FuncInfo FUNCINFO(ShipManager_DamageSystem) = {
+    .nargs   = 3,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true }, { 52, ARG_STRUCT, 0, true } },
+    .rettype = RET_VOID
+};
+
+DisasmTrace ShipManager_CheckCrystalAugment_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "CRYSTAL_SHARDS",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { I_PUSH, .outip = DT_OUT_SYM1 },
+             { DT_OP(SKIP), .imin = 9, .imax = 20 },
+             { I_MOV, .argstr = { 0, "CRYSTAL_SHARDS" } },
+             { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_CALL },   // CALL std::string::string
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_CheckCrystalAugment) }
+};
+
+Symbol SYM(ShipManager_CheckCrystalAugment) = {
+    SYMNAME("ShipManager::CheckCrystalAugment"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_CheckCrystalAugment_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager19CheckCrystalAugmentE6Pointf" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(ShipManager_CheckCrystalAugment) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 8, ARG_STRUCT, 0, true } },
+    .rettype = RET_VOID
+};
+
+// Goes through all systems, and damages those in the room
+DisasmTrace ShipManager_DamageSystem_systems_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipManager_DamageSystem),
+    .ops  = { { DT_OP(SKIP), .imin = 15, .imax = 120 },
+             { I_TEST },   // damage.iDamage < 0 ? 0 : damage.iDamage
+              { I_MOV, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 0 } } },
+             { I_MOV, .argout = { 0, DT_OUT_SYM1 } },   // this->vSystemList
+              { I_CMOVNS },
+             { DT_OP(SKIP), .imin = 8, .imax = 30 },
+             { I_LEA },
+             { I_MOV },                                       // system->vptr
+              { I_MOV },                                       // vptr->GetRoomId
+              { I_CMP, .argout = { 0, DT_OUT_SYM2 } },         // is it Repairable::GetRoomId, inlined here
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_vSystemList_offset),            // DT_OUT_SYM1
+              &SYM(Repairable_GetRoomId) }
+};
+
+Symbol SYM(ShipManager_vSystemList_offset) = {
+    SYMNAME("ShipManager->vSystemList"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageSystem_systems_trace },
+             { 0 } }
+};
+
+// After armor, the crew in the room are the first to be hurt
+DisasmTrace ShipManager_DamageArea_crew_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipManager_DamageArea),
+    .ops  = { { DT_OP(SKIP), .imin = 90, .imax = 180 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL ShipManager::DamageCrew
+              { DT_OP(SKIP), .imin = 1, .imax = 2 },
+             { I_SUB,
+                .argf = { ARG_REG, ARG_ADDR },
+                .args = { { REG_ESP }, { .addr = 0x38 } } },   // it took a crew member and a Damage
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_DamageCrew) }
+};
+
+Symbol SYM(ShipManager_DamageCrew) = {
+    SYMNAME("ShipManager::DamageCrew"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageArea_crew_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name = "_ZN11ShipManager10DamageCrewEP10CrewMember6Damage" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(ShipManager_DamageCrew) = {
+    .nargs   = 3,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 52, ARG_STRUCT, 0, true } },
+    .rettype = RET_INT
+};
 
 DisasmTrace ShipManager_SunDamage_trace = {
     .c    = DTRACE_CALLS,

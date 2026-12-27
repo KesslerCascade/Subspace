@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ftl/ftl.h"
+#include "ftl/struct.h"
 #include "logentspec.h"
 #include "subspacegame.h"
 
@@ -17,6 +18,9 @@ extern bool combatLogging;
 // Adds an entry, with the parameters its spec has. Strings are strref, and may be NULL.
 void combatAdd(LogEntSpec* spec, ...);
 void combatFlush(void);
+
+// Which of them this is
+int combatShip(Ship* ship);
 
 // ---- Fight ----------------
 
@@ -37,3 +41,42 @@ void combatClearLocation(void);   // the enemy and all projectiles are gone
 void combatNewShip(void);      // another enemy appeared at the same beacon
 void combatPlayerJump(void);
 void combatGameOver(bool victory);
+
+// ---- Shots ----------------
+
+enum SHOT_FROM_ENUM {
+    SHOT_FROM_NONE,
+    SHOT_FROM_WEAPON,
+    SHOT_FROM_ARTILLERY,
+    SHOT_FROM_DRONE,
+    SHOT_FROM_CRYSTAL
+};
+
+enum SHOTCLASS_ENUM { SHOT_PROJECTILE, SHOT_BOMB, SHOT_BEAM, SHOT_BATTERY };
+
+// Around what calls Projectile::Initialize. The weapon is only for SHOT_FROM_WEAPON.
+void shotFrom(int source, ProjectileFactory* weapon);
+void shotInit(Projectile* proj, WeaponBlueprint* blueprint);
+
+// Around CollisionCheck. Whatever is damaged in between was damaged by that projectile.
+void shotCheckBegin(Projectile* proj, int shotclass, Collideable* other);
+void shotCheckEnd(void);
+void shotDamagesArea(Ship* ship, Pointf location);
+void shotDamaged(bool hit);   // what DamageArea or DamageBeam returned
+
+// The source of damage in the run log for the projectile being checked, or NULL if there is none
+strref shotDamageSource(void);
+int shotCurrent(void);   // and its number, or 0
+
+void shotsScan(void);   // once a frame, after all projectiles were checked
+void shotsReset(void);
+
+// ---- Damage ----------------
+
+// Around everything that damages a ship. What is nested adds up to one Hit entry.
+void damageBegin(Ship* ship);
+void damageEnd(void);
+
+// Around ShipManager::DamageSystem
+void damageSystemBegin(ShipManager* mgr, int room);
+void damageSystemEnd(void);

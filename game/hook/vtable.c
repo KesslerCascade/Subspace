@@ -98,3 +98,10 @@ addr_t vtableOverride(addr_t base, const char* classname, const char* basename, 
     saDestroy(&basefuncs);
     return ret;
 }
+
+const char* objClassName(const void* obj)
+{
+    addr_t* vtable   = *(addr_t**)obj;
+    addr_t* typeinfo = (addr_t*)vtable[-1];
+    return (const char*)typeinfo[1];
+}

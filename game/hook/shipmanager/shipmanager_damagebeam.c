@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/runtracker.h"
 #include "hook/hook.h"
@@ -18,12 +19,15 @@ bool ShipManager_DamageBeam_pre(ShipManager* self, Pointf current, Pointf last, 
         }
     }
 
+    damageBegin(ShipManager_ship(self));
     return 1;
 }
 
 bool ShipManager_DamageBeam_post(bool ret, ShipManager* self, Pointf current, Pointf last,
                                  Damage damage)
 {
+    shotDamaged(ret);
+    damageEnd();
     eventSourceFinish(Damage, &beamsrc);
     return ret;
 }
@@ -45,5 +49,6 @@ Patch patch_ShipManager_DamageBeam = {
                         &SYM(CApp_world_offset),
                         &SYM(WorldManager_playerShip_offset),
                         &SYM(CompleteShip_shipManager_offset),
+                        &SYM(ShipManager_ship_offset),
                         0 }
 };

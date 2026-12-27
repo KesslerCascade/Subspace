@@ -4,3 +4,4 @@
 // current for the inventory.
 void systemScan(void);
 void systemReset(void);
+const char* systemName(int id);   // as in the logs, or NULL

@@ -58,6 +58,7 @@ if(WIN32)
         win32/ftl/ftl_mousecontrol.c
         win32/ftl/ftl_osdep.c
         win32/ftl/ftl_powermanager.c
+        win32/ftl/ftl_projectile.c
         win32/ftl/ftl_projectilefactory.c
         win32/ftl/ftl_resourcecontrol.c
         win32/ftl/ftl_scorekeeper.c
@@ -117,7 +118,9 @@ add_custom_command(
 
 add_executable(subspacegame
     combat/batch.c
+    combat/damage.c
     combat/fight.c
+    combat/shots.c
     control/controlclient.c
     control/controlconnect.c
     control/messagequeue.c
@@ -191,15 +194,21 @@ add_executable(subspacegame
     hook/mainmenu/mainmenu_open.c
     hook/misc/misc_random32.c
     hook/mousecontrol/mousecontrol_onrender.c
+    hook/projectile/projectile_collisioncheck.c
+    hook/projectile/projectile_initialize.c
+    hook/projectile/spacedrone_getnextprojectile.c
+    hook/projectilefactory/projectilefactory_update.c
     hook/resourcecontrol/resourcecontrol_renderloadingbar.c
     hook/scorekeeper/scorekeeper_various.c
     hook/ship/ship_damagehull.c
     hook/ship/ship_projectilestrike.c
     hook/shipbuilder/shipbuilder_onrender.c
     hook/shipmanager/shipmanager_addweapon.c
+    hook/shipmanager/shipmanager_checkcrystalaugment.c
     hook/shipmanager/shipmanager_damagearea.c
     hook/shipmanager/shipmanager_damagebeam.c
     hook/shipmanager/shipmanager_damagehull.c
+    hook/shipmanager/shipmanager_damagesystem.c
     hook/shipmanager/shipmanager_jumpleave.c
     hook/shipmanager/shipmanager_modifydronecount.c
     hook/shipmanager/shipmanager_modifyscrapcount.c

@@ -15,6 +15,11 @@ static const char* systemNames[] = {
 
 static bool systems[NUM_SYSTEMS];
 
+const char* systemName(int id)
+{
+    return id >= 0 && id < NUM_SYSTEMS ? systemNames[id] : NULL;
+}
+
 void systemReset(void)
 {
     memset(systems, 0, sizeof(systems));

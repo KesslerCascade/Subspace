@@ -23,6 +23,13 @@ static bool shouldLog(void)
         controlClientConnected();
 }
 
+int combatShip(Ship* ship)
+{
+    CompleteShip* player = WorldManager_playerShip(CApp_world(theApp));
+    ShipManager* mgr     = player ? CompleteShip_shipManager(player) : NULL;
+    return mgr && ship == ShipManager_ship(mgr) ? COMBAT_PLAYER : COMBAT_ENEMY;
+}
+
 static int shipHull(CompleteShip* ship)
 {
     ShipManager* mgr = ship ? CompleteShip_shipManager(ship) : NULL;
@@ -134,6 +141,7 @@ void combatScan(WorldManager* world)
     if (!player || !CompleteShip_shipManager(player))
         return;
 
+    shotsScan();
     fightScan(world, player);
     resync = false;
 }
@@ -141,12 +149,14 @@ void combatScan(WorldManager* world)
 void combatReset(void)
 {
     memset(&combatFight, 0, sizeof(combatFight));
+    shotsReset();
     resync = true;
 }
 
 void combatClearLocation(void)
 {
     memset(&combatFight, 0, sizeof(combatFight));
+    shotsReset();
 }
 
 void combatNewShip(void)
