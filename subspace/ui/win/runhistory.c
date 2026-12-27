@@ -17,6 +17,7 @@
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
+#include "ui/win/exportdialog.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/seeddialog.h"
 
@@ -119,6 +120,75 @@ static CxUiResult onUseSeed(stvlist* cvars, CxUiActivateEvent* ev)
 
     if (row >= 0 && row < saSize(self->seeds))
         changeSeedTo(self->ss, self->win, self->seeds.a[row], self->stable.a[row]);
+    return CXUI_Handled;
+}
+
+static bool exportDone(stvlist* cvars, stvlist* args)
+{
+    RunHistoryWin* self = stvlAtObj(cvars, 0, RunHistoryWin);
+    int32 count         = 0;
+    string path         = 0;   // belongs to the closure
+    string name = 0, text = 0;
+    stvlNext(cvars, int32, &count);
+    stvlNext(cvars, string, &path);
+
+    // the window may have been closed since
+    if (count >= 0 && self->win) {
+        pathFilename(&name, path);
+        strFormat(&text,
+                  langGet(self->ss, _S"export_done"),
+                  stvar(int32, count),
+                  stvar(strref, name));
+        cxuiLabelSetText(self->status, text);
+    } else if (count < 0) {
+        pathToPlatform(&name, path);
+        strFormat(&text, langGet(self->ss, _S"export_failed"), stvar(strref, name));
+        cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = self->win,
+                                              .title  = langGet(self->ss, _S"export_title"),
+                                              .text   = text,
+                                              .kind   = CXUI_MB_Error });
+    }
+    strDestroy(&name);
+    strDestroy(&text);
+    return true;
+}
+
+static bool exportTask(stvlist* cvars, stvlist* args)
+{
+    RunHistoryWin* self = stvlAtObj(cvars, 0, RunHistoryWin);
+    LogExportDesc desc  = { 0 };
+    string path         = 0;   // belongs to the closure
+    stvlNext(cvars, int64, &desc.runid);
+    stvlNext(cvars, string, &path);
+    stvlNext(cvars, bool, &desc.csv);
+    stvlNext(cvars, bool, &desc.runlog);
+    stvlNext(cvars, bool, &desc.combat);
+
+    int32 count = logExport(self->ss, &desc, path);
+    cxuiPost(closureCreate(exportDone,
+                           stvar(object, self),
+                           stvar(int32, count),
+                           stvar(string, path)));
+    return count >= 0;
+}
+
+static CxUiResult onExport(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    RunHistoryWin* self = stvlNextPtr(cvars);
+    LogExportDesc desc  = { .runid = runhistorywinSelectedRunId(self) };
+    string path         = 0;
+
+    if (desc.runid > 0 && exportDialog(self->ss, self->win, &desc, &path)) {
+        tqCall(self->ss->workq,
+               closureCreate(exportTask,
+                             stvar(object, self),
+                             stvar(int64, desc.runid),
+                             stvar(string, path),
+                             stvar(bool, desc.csv),
+                             stvar(bool, desc.runlog),
+                             stvar(bool, desc.combat)));
+    }
+    strDestroy(&path);
     return CXUI_Handled;
 }
 
@@ -303,6 +373,7 @@ bool RunHistoryWin_make(_In_ RunHistoryWin* self)
     CxUiButton* editbtn = pageWinButton(row, langGet(ss, _S"runhistory_edit"), NULL, self);
     cxuiWidgetSetEnabled(editbtn, false);
     self->seedbtn = pageWinButton(row, langGet(ss, _S"runhistory_useseed"), onUseSeed, self);
+    self->exportbtn = pageWinButton(row, langGet(ss, _S"runhistory_export"), onExport, self);
     pageFill(row);
     self->deletebtn  = pageWinButton(row, langGet(ss, _S"runhistory_delete"), onDelete, self);
     self->abandonbtn = pageWinButton(row, langGet(ss, _S"runhistory_abandon"), onAbandon, self);
@@ -552,6 +623,7 @@ void RunHistoryWin_updateButtons(_In_ RunHistoryWin* self)
 
     cxuiWidgetSetEnabled(self->loadbtn, valid);
     cxuiWidgetSetEnabled(self->seedbtn, valid && fregIsEnabled(self->ss->freg, _S"SeededRuns"));
+    cxuiWidgetSetEnabled(self->exportbtn, valid);
     cxuiWidgetSetEnabled(self->abandonbtn, ongoing && !active);
     cxuiWidgetSetEnabled(self->deletebtn, valid && !active);
 }

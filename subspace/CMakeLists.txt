@@ -159,6 +159,8 @@ add_executable(subspace
     lang/langdb.c
     run/hulltracker.c
     run/logent.c
+    run/logexport.c
+    run/logformat.c
     run/logspec.c
     run/logrelay.c
     run/rundb.c
@@ -201,6 +203,7 @@ add_executable(subspace
     ui/win/mainwinmenu.c
     ui/win/quitconfirm.c
     ui/win/runhistory.c
+    ui/win/exportdialog.c
     ui/win/seeddialog.c
     ui/win/settingswin.c
     util/pathfilter.c

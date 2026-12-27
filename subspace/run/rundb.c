@@ -17,6 +17,18 @@ bool rundbSetAbandoned(Subspace* ss, int64 runid)
     return ret;
 }
 
+bool rundbHasCombat(Subspace* ss, int64 runid)
+{
+    bool ret     = false;
+    DbStmt* stmt = dbPrepare(ss->db, _S"SELECT 1 FROM combatlog WHERE runid=? LIMIT 1");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(int64, runid));
+        ret = dbstmtExec(stmt) && saSize(stmt->row) == 1;
+        objRelease(&stmt);
+    }
+    return ret;
+}
+
 static bool clearTable(Database* db, strref table, int64 runid)
 {
     bool ret   = false;

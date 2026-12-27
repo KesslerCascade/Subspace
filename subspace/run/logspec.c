@@ -3,63 +3,71 @@
 #include <cx/string.h>
 #include <cx/utils.h>
 
+// The columns of CSV files come in this order
+static LogEntSpec* specs[] = {
+    // run log
+    &Log_Scrap,
+    &Log_Victory,
+    &Log_Defeat,
+    &Log_Abandon,
+    &Log_HullDamage,
+    &Log_Jump,
+    &Log_Wait,
+    &Log_Event,
+    &Log_Sector,
+    &Log_Ship,
+    &Log_Start,
+    &Log_InvAdd,
+    &Log_InvMove,
+    &Log_InvRemove,
+    &Log_Resource,
+    &Log_InvValue,
+    &Log_SystemAdd,
+    &Log_SystemRemove,
+    &Log_Upgrade,
+    &Log_CrewHire,
+    &Log_CrewAdd,
+    &Log_CrewRemove,
+    &Log_CrewRename,
+    &Log_Store,
+
+    // combat log
+    &Log_FightStart,
+    &Log_FightEnd,
+    &Log_Shoot,
+    &Log_ShotEnd,
+    &Log_Hit,
+    &Log_CrewHit,
+    &Log_Shields,
+    &Log_System,
+    &Log_Power,
+    &Log_Cloak,
+    &Log_Battery,
+    &Log_Hack,
+    &Log_MindControl,
+    &Log_Teleport,
+    &Log_Drone,
+    &Log_RoomFire,
+    &Log_Breach,
+    &Log_Crew,
+    &Log_CrewHealth,
+    &Log_CrewDeath,
+};
+
 static hashtable spechash;
 
 static LazyInitState specinitstate;
-static void addspec(LogEntSpec* spec)
-{
-    htInsert(&spechash, strref, (strref)spec->id, ptr, spec);
-}
-
 static void specinit(void* dummy)
 {
     htInit(&spechash, string, ptr, 64);
-    addspec(&Log_Scrap);
-    addspec(&Log_Victory);
-    addspec(&Log_Defeat);
-    addspec(&Log_Abandon);
-    addspec(&Log_HullDamage);
-    addspec(&Log_Jump);
-    addspec(&Log_Wait);
-    addspec(&Log_Event);
-    addspec(&Log_Sector);
-    addspec(&Log_Ship);
-    addspec(&Log_Start);
-    addspec(&Log_InvAdd);
-    addspec(&Log_InvMove);
-    addspec(&Log_InvRemove);
-    addspec(&Log_Resource);
-    addspec(&Log_InvValue);
-    addspec(&Log_SystemAdd);
-    addspec(&Log_SystemRemove);
-    addspec(&Log_Upgrade);
-    addspec(&Log_CrewHire);
-    addspec(&Log_CrewAdd);
-    addspec(&Log_CrewRemove);
-    addspec(&Log_CrewRename);
-    addspec(&Log_Store);
+    for (int i = 0; i < sizeof(specs) / sizeof(specs[0]); i++)
+        htInsert(&spechash, strref, (strref)specs[i]->id, ptr, specs[i]);
+}
 
-    // combat log
-    addspec(&Log_FightStart);
-    addspec(&Log_FightEnd);
-    addspec(&Log_Shoot);
-    addspec(&Log_ShotEnd);
-    addspec(&Log_Hit);
-    addspec(&Log_CrewHit);
-    addspec(&Log_Shields);
-    addspec(&Log_System);
-    addspec(&Log_Power);
-    addspec(&Log_Cloak);
-    addspec(&Log_Battery);
-    addspec(&Log_Hack);
-    addspec(&Log_MindControl);
-    addspec(&Log_Teleport);
-    addspec(&Log_Drone);
-    addspec(&Log_RoomFire);
-    addspec(&Log_Breach);
-    addspec(&Log_Crew);
-    addspec(&Log_CrewHealth);
-    addspec(&Log_CrewDeath);
+LogEntSpec** logSpecList(_Out_ int32* count)
+{
+    *count = sizeof(specs) / sizeof(specs[0]);
+    return specs;
 }
 
 _Ret_maybenull_ LogEntSpec* logSpecFind(_In_opt_ strref id)

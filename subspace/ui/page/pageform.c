@@ -34,7 +34,8 @@ CxUiRadioGroup* _pageRadioGroup(CxUiWidget* parent, int32 gap, CxUiChangeFn chan
     CxUiRadioGroup* group = cxuiRadioGroupCreate(
         &(CxUiBoxDesc){ .orient = CXUI_ORIENT_V, .gap = gap });
     cxuiWidgetSetExpand(group, CXUI_EXPAND_H);
-    cxuiOnChange(group, changed, stvar(ptr, self));
+    if (changed)
+        cxuiOnChange(group, changed, stvar(ptr, self));
     place(parent, group);
     return group;
 }
