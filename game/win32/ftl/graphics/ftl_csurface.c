@@ -23,6 +23,7 @@ INITWRAP(CSurface_GL_BlitFrameBuffer);
 Symbol SYM(CSurface_GL_BlitFrameBuffer) = {
     SYMNAME("CSurface::GL_BlitFrameBuffer"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN8CSurface18GL_BlitFrameBufferEPiffb" },
              { 0 } }
 };
@@ -51,6 +52,7 @@ INITWRAP(CSurface_FinishFrame);
 Symbol SYM(CSurface_FinishFrame) = {
     SYMNAME("CSurface::FinishFrame"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN8CSurface11FinishFrameEv" },
              { 0 } }
 };

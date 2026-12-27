@@ -459,6 +459,145 @@ DisasmTrace CApp_OnRender_trace = {
               &SYM(CSurface_FinishFrame) }
 };
 
+// 1.6.22 copies CApp::UpdateWindowSettings into CApp::OnRender, and what it computes comes from
+// UpdateRenderParams, which fills in a structure
+DisasmTrace CApp_OnRender_params_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(CApp_OnRender),
+    .ops  = { { DT_OP(SKIP), .imin = 4, .imax = 14 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // this
+              { DT_OP(SKIP), .imin = 1, .imax = 6 },
+             { I_CALL },                       // CALL graphics_display_width
+              { I_MOV,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { 0 }, { REG_EAX } },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM1 } },   // this->screen_x
+              { DT_OP(SKIP), .imin = 0, .imax = 3 },
+             { I_CALL },                       // CALL graphics_display_height
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { 0 }, { REG_EAX } },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM2 } },   // this->screen_y
+              { DT_OP(SKIP), .imin = 8, .imax = 20 },
+             { I_MOV,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM3 } },   // this->useFrameBuffer
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { DT_OP(LABEL), .val = 1 },
+             { I_CALL },   // CALL UpdateRenderParams
+              { DT_OP(SKIP), .imin = 0, .imax = 14 },
+             { I_CMP,      // if (this->useFrameBuffer), the same member
+                .argf   = { ARG_REG, ARG_ADDR },
+                .args   = { { 0 }, { .addr = 0 } },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM3 } },
+             { DT_OP(GOTO), .val = 1 },
+             { I_CALL },
+             // the integers are copied in the order they have in the structure, among the two scales
+              { DT_OP(SKIP), .imin = 1, .imax = 6 },
+             { I_MOV,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM4 } },   // this->modifier_x
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM5 } },   // this->modifier_y
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM6 } },   // this->x_bar
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOV,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM7 } },   // this->y_bar
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_JZ },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(CApp_screen_x_offset),         // DT_OUT_SYM1
+              &SYM(CApp_screen_y_offset),         // DT_OUT_SYM2
+              &SYM(CApp_useFrameBuffer_offset),   // DT_OUT_SYM3
+              &SYM(CApp_modifier_x_offset),       // DT_OUT_SYM4
+              &SYM(CApp_modifier_y_offset),       // DT_OUT_SYM5
+              &SYM(CApp_x_bar_offset),            // DT_OUT_SYM6
+              &SYM(CApp_y_bar_offset) }
+};
+
+// 1.6.22 asks for the size of the framebuffer instead of having it as constants
+DisasmTrace CApp_OnRender_v2_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(CApp_OnRender),
+    .ops  = { { DT_OP(SKIP), .imin = 4, .imax = 14 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // this
+              { DT_OP(SKIP), .imin = 60, .imax = 110 },
+             { I_CMP, .argf = { ARG_REG }, .argcap = { DT_MATCH1 } },
+             { I_JZ },
+             { I_CMP, .argf = { ARG_REG }, .argcap = { DT_MATCH1 } },   // if (this->langChooser.bOpen)
+              { I_JNZ },
+             { I_CMP, .argf = { ARG_REG }, .argcap = { DT_MATCH1 } },   // if (this->menu.bOpen)
+              { DT_OP(LABEL), .val = 1 },
+             { I_JZ, DT_OP(JMP) },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { REG_ECX } },
+                .argcap = { 0, DT_MATCH1 } },         // this->gui
+              { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL CommandGui::RenderStatic
+              { DT_OP(GOTO), .val = 1 },
+             { I_JZ },
+             { I_LEA,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { REG_ECX } },
+                .argcap = { 0, DT_MATCH1 } },         // &this->menu
+              { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL MainMenu::OnRender
+              { DT_OP(SKIP), .imin = 4, .imax = 17 },
+             { I_CALL },                              // CALL CSurface::GL_SetScissor
+              { I_MOV, .argf = { ARG_REG }, .args = { { REG_ECX } } },
+             { I_CALL, .argout = { DT_OUT_SYM3 } },   // CALL MouseControl::OnRender
+              { I_MOV, .argf = { ARG_REG }, .args = { { REG_ECX } } },
+             { I_CALL },                              // CALL CFPS::OnRender
+              { I_CMP,
+                .argf   = { ARG_ADDR },
+                .argsym = { &SYM(CApp_useFrameBuffer_offset) } },
+             { I_JNZ, DT_OP(JMP) },
+             { I_CALL },                                         // CALL FrameBufferW
+              { DT_OP(SKIP), .imin = 0, .imax = 3 },
+             { I_CALL },                                         // CALL FrameBufferH
+              { DT_OP(SKIP), .imin = 20, .imax = 45 },
+             { I_IDIV },                                         // this->screen_x % FrameBufferW()
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_JZ },
+             { DT_OP(SKIP), .imin = 0, .imax = 5 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM4 } },                  // this->framebuffer
+              { DT_OP(SKIP), .imin = 3, .imax = 12 },
+             { I_CALL, .argout = { DT_OUT_SYM5 } },              // CALL CSurface::GL_BlitFrameBuffer
+              { I_CALL },                                         // CALL CSurface::GL_EnableBlend
+              { DT_OP(SKIP), .imin = 0, .imax = 1, .flow = DT_FLOW_JMP_UNCOND },
+             { I_CALL, .argout = { DT_OUT_SYM6 } },              // CALL CSurface::FinishFrame
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(CommandGui_RenderStatic),      // DT_OUT_SYM1
+              &SYM(MainMenu_OnRender),            // DT_OUT_SYM2
+              &SYM(MouseControl_OnRender),        // DT_OUT_SYM3
+              &SYM(CApp_framebuffer_offset),      // DT_OUT_SYM4
+              &SYM(CSurface_GL_BlitFrameBuffer),  // DT_OUT_SYM5
+              &SYM(CSurface_FinishFrame) }
+};
+
 // Trace for version of the code with 2-argument TextLibrary::GetText
 DisasmTrace CApp_OnInit_v1_trace = {
     .c    = DTRACE_ADDR,
@@ -511,6 +650,37 @@ DisasmTrace CApp_OnInit_v2_trace = {
              { I_MOV },
              { I_CALL, .argout = { DT_OUT_SYM3 } },
              { DT_OP(FINISH) } },
+    .out  = { &SYM(Globals_Library),
+             &SYM(Globals_Library_currentLanguage),
+             &SYM(TextLibrary_GetText_3arg) }
+};
+
+// Trace for the 3-argument TextLibrary::GetText that doesn't depend on the order of the instructions
+// around the arguments, for versions such as 1.6.22 that build the string's address earlier
+DisasmTrace CApp_OnInit_v3_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(CApp_OnInit),
+    .ops  = { { DT_OP(SKIP), .imin = 30, .imax = 50 },
+             { I_MOV, .argf = { 0, ARG_MATCH }, .argstr = { 0, "vsync" } },
+             { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_CALL },   // CALL graphics_set_display_attr
+              { DT_OP(SKIP), .imin = 1, .imax = 3 },
+             { I_MOV,      // MOV [ESP+8], &Library.currentLanguage
+                .argf   = { ARG_MATCH },
+                .args   = { { REG_ESP, .idx = REG_UNDEF, .disp = 8 } },
+                .argout = { 0, DT_OUT_SYM2 } },
+             { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_MOV,      // MOV [ESP], &Globals::Library
+                .argf   = { ARG_MATCH },
+                .args   = { { REG_ESP, .idx = REG_UNDEF, .disp = 0 } },
+                .argout = { 0, DT_OUT_SYM1 } },
+             { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 0x646e6977 } } },   // "wind"
+              { I_MOV, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 0x745f776f } } },   // "ow_t"
+              { I_MOV, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 0x656c7469 } } },   // "itle"
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_CALL, .argout = { DT_OUT_SYM3 } },   // CALL TextLibrary::GetText
+              { DT_OP(FINISH) } },
     .out  = { &SYM(Globals_Library),
              &SYM(Globals_Library_currentLanguage),
              &SYM(TextLibrary_GetText_3arg) }
@@ -763,12 +933,16 @@ Symbol SYM(CApp_menu_offset) = {
 
 Symbol SYM(CApp_framebuffer_offset) = {
     SYMNAME("CApp->framebuffer"),
-    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace }, { 0 } }
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
+             { 0 } }
 };
 
 Symbol SYM(CApp_useFrameBuffer_offset) = {
     SYMNAME("CApp->useFrameBuffer"),
-    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace }, { 0 } }
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
+             { 0 } }
 };
 
 DisasmTrace sil_main_directx_trace = {
@@ -947,6 +1121,7 @@ Symbol SYM(CApp_screen_x_offset) = {
     SYMNAME("Capp->screen_x"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };
 
@@ -954,6 +1129,7 @@ Symbol SYM(CApp_screen_y_offset) = {
     SYMNAME("Capp->screen_y"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };
 
@@ -961,6 +1137,7 @@ Symbol SYM(CApp_x_bar_offset) = {
     SYMNAME("Capp->x_bar"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };
 
@@ -968,6 +1145,7 @@ Symbol SYM(CApp_y_bar_offset) = {
     SYMNAME("Capp->y_bar"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };
 
@@ -975,6 +1153,7 @@ Symbol SYM(CApp_modifier_x_offset) = {
     SYMNAME("Capp->modifier_x"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };
 
@@ -982,5 +1161,6 @@ Symbol SYM(CApp_modifier_y_offset) = {
     SYMNAME("Capp->modifier_y"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_UpdateWindowSettings_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_params_trace },
              { 0 } }
 };

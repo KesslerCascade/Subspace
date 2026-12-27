@@ -46,6 +46,7 @@ INITWRAP(CommandGui_RenderStatic);
 Symbol SYM(CommandGui_RenderStatic) = {
     SYMNAME("CommandGui::RenderStatic"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN10CommandGui12RenderStaticEv" },
              { 0 } }
 };
