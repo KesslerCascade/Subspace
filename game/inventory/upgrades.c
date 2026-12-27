@@ -3,12 +3,26 @@
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
+#include "ftl/completeship.h"
 #include "ftl/powermanager.h"
+#include "ftl/shipmanager.h"
 #include "ftl/shipsystem.h"
 #include "ftl/upgrades.h"
+#include "ftl/worldmanager.h"
 #include "subspacegame.h"
+#include "systems.h"
+
+#define MAX_SYSTEMS 32
 
 static int pendingScrap;
+
+// before an event
+static struct {
+    ShipSystem* system;
+    int level;
+} eventSystems[MAX_SYSTEMS];
+static int numEventSystems;
+static int eventReactor;
 
 void upgradeReset(void)
 {
@@ -79,4 +93,58 @@ void upgradeLog(Upgrades* up)
     }
 
     pendingScrap = 0;
+}
+
+static vector* playerSystems(void)
+{
+    WorldManager* world      = CApp_world(theApp);
+    CompleteShip* playerShip = world ? WorldManager_playerShip(world) : NULL;
+    ShipManager* sm          = playerShip ? CompleteShip_shipManager(playerShip) : NULL;
+    return sm ? ShipManager_vSystemList(sm) : NULL;
+}
+
+void upgradeEventStart(void)
+{
+    numEventSystems = 0;
+    if (gc.loadingGame || gc.replacingShip)
+        return;
+
+    vector* systems  = playerSystems();
+    PowerManager* pm = PowerManager_GetPowerManager(0);
+    if (systems) {
+        for (ShipSystem** sys = (ShipSystem**)systems->start;
+             sys < (ShipSystem**)systems->finish && numEventSystems < MAX_SYSTEMS;
+             sys++) {
+            eventSystems[numEventSystems].system = *sys;
+            eventSystems[numEventSystems].level  = ShipSystem_level(*sys);
+            numEventSystems++;
+        }
+    }
+    eventReactor = pm ? PowerManager_maxPower(pm) : 0;
+}
+
+void upgradeEventFinish(void)
+{
+    if (gc.loadingGame || gc.replacingShip)
+        return;
+
+    vector* systems = playerSystems();
+    if (!systems)
+        return;
+
+    // A new system goes to the end of the list, and isn't an upgrade
+    int count = (int)((ShipSystem**)systems->finish - (ShipSystem**)systems->start);
+    for (int i = 0; i < min(count, numEventSystems); i++) {
+        ShipSystem* sys  = ((ShipSystem**)systems->start)[i];
+        const char* name = systemName(ShipSystem_iSystemType(sys));
+        int from         = eventSystems[i].level;
+        int to           = ShipSystem_level(sys);
+        if (sys == eventSystems[i].system && name && to > from)
+            logUpgrade(name, from, to, 0);
+    }
+
+    PowerManager* pm = PowerManager_GetPowerManager(0);
+    int reactor      = pm ? PowerManager_maxPower(pm) : 0;
+    if (reactor > eventReactor)
+        logUpgrade("Reactor", eventReactor, reactor, 0);
 }

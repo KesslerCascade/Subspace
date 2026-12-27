@@ -12,4 +12,8 @@ bool upgradeSpend(int scrap);
 // Logs the upgrades that are about to be applied, and the scrap spent on them.
 void upgradeLog(Upgrades* up);
 
+// Events change the levels directly. Start remembers them, and Finish logs the ones that went up.
+void upgradeEventStart(void);
+void upgradeEventFinish(void);
+
 void upgradeReset(void);

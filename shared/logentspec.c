@@ -117,6 +117,7 @@ LogEntSpec Log_InvValue = {
 };
 
 // Ship systems. The names are FTL's internal ones, capitalized, plus "Reactor" for upgrades.
+// The cost of an upgrade is 0 if an event gave it.
 
 LogEntSpec Log_SystemAdd = {
     .id         = "SystemAdd",
