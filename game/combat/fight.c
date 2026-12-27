@@ -196,6 +196,10 @@ void combatJump(bool player)
 
 void combatGameOver(bool victory)
 {
-    if (combatLogging && combatFight.active)
+    if (!combatLogging)
+        return;
+    if (combatScans & SCAN_CREW)
+        crewStateGameOver();
+    if (combatFight.active)
         fightEnd(victory ? _S"Destroyed" : _S"Defeat", combatFight.enemy);
 }

@@ -105,6 +105,7 @@ void stateReset(void);
 
 // The same for the crew of both, wherever they are
 void crewStateScan(void);
+void crewStateGameOver(void);      // logs the death of those who are still dying
 void crewStateSnapshot(void);
 void crewStateForgetEnemy(void);   // new ones can be at the same addresses
 void crewStateReset(void);

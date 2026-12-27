@@ -38,6 +38,7 @@ int subspace_GameOver_SetVictory_pre(GameOver* self, bool victory, basic_string*
                     reason = "Destroyed";
                 } else if (CompleteShip_DeadCrew(ship)) {
                     reason = "CrewDead";
+                    crewAllDied();
                 } else if (StarMap_CheckGameOver(map)) {
                     reason = "BaseDestroyed";
                 }

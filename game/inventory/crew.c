@@ -109,6 +109,19 @@ void crewReset(void)
     numCrew = 0;
 }
 
+static void logLost(int idx, strref source)
+{
+    runLogSend(&Log_CrewRemove, source, crew[idx].race, crew[idx].name, crewNumber(idx));
+}
+
+void crewAllDied(void)
+{
+    while (numCrew > 0) {
+        logLost(0, _S"Died");
+        crewRemove(0);
+    }
+}
+
 void crewScan(void)
 {
     // everyone is deleted and created again while the ship is replaced
@@ -123,13 +136,8 @@ void crewScan(void)
             continue;
         }
 
-        if (!gc.loadingGame) {
-            runLogSend(&Log_CrewRemove,
-                       gc.curInvSource ? gc.curInvSource : _S"Died",
-                       crew[i].race,
-                       crew[i].name,
-                       crewNumber(i));
-        }
+        if (!gc.loadingGame)
+            logLost(i, gc.curInvSource ? gc.curInvSource : _S"Died");
         crewRemove(i);
     }
 

@@ -203,6 +203,19 @@ void crewStateScan(void)
     }
 }
 
+void crewStateGameOver(void)
+{
+    crewStateScan();
+    for (int i = 0; i < saSize(crew.list); i++) {
+        CrewState* c = getCrew(i);
+        if (c->health > 0 || c->dead)
+            continue;
+        introduce(c);
+        combatAdd(&Log_CrewDeath, c->ship, c->num, CrewMember_iRoomId(c->member), c->cause);
+        c->dead = true;
+    }
+}
+
 void crewStateSnapshot(void)
 {
     for (int i = 0; i < saSize(crew.list); i++) {
