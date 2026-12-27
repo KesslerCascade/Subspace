@@ -26,6 +26,8 @@
 
 // Sizes are in pixels: the picture is the same whatever screen it is made on
 #define MIN_WIDTH 760
+#define ASPECT_W 16          // the widest shape, unless it is no wider than MIN_WIDTH
+#define ASPECT_H 9
 #define PAD 10
 #define HEADER_HEIGHT 68
 #define SHIP_WIDTH 110
@@ -34,13 +36,14 @@
 
 #define AXIS_WIDTH 44        // left of the columns, for the numbers of the graphs
 #define COLUMN_MIN 152
-#define COLUMN_MAX 240
+#define COLUMN_MAX 252
+#define COLUMNS_FEW 5        // what fits in about MIN_WIDTH
 #define EDGE 4               // right of the columns, or on both sides without graphs
 
 #define TITLE_HEIGHT 26
 #define LEGEND_ROW 18
 #define LEGEND_SAMPLE 10
-#define SCRAP_HEIGHT 154
+#define SCRAP_HEIGHT 154     // at least
 #define HULL_HEIGHT 114
 #define GRAPH_TOP 10
 #define GRAPH_BOTTOM 6
@@ -293,6 +296,42 @@ static CxUiFont* makeFont(float32 px, uint32 flags)
     return cxuiFontCreate(&(CxUiFontDesc){ .size = -px, .flags = flags }, 1.0f);
 }
 
+static int32 drawAll(SummaryImage* self, CxUiDraw* d);
+
+// How much taller the picture has to be so that it isn't too wide for its height
+static int32 missingHeight(SummaryImage* self)
+{
+    return max((self->width * ASPECT_H + ASPECT_W - 1) / ASPECT_W - drawAll(self, NULL), 0);
+}
+
+// Services shrink a picture to fit its width, so a wide and flat one is hard to read there. The
+// graphs grow to prevent that. Without graphs above them, the sectors go in several rows.
+static void layout(SummaryImage* self)
+{
+    bool graphs       = saSize(self->scrap) > 0 || saSize(self->hull) > 0;
+    int32 n           = max(saSize(self->sectors), 1);
+    self->left        = graphs ? AXIS_WIDTH : EDGE;
+    self->scrapheight = SCRAP_HEIGHT;
+    self->hullheight  = HULL_HEIGHT;
+
+    for (int32 rows = 1;; rows++) {
+        self->perrow = (n + rows - 1) / rows;
+        self->column = clamp((MIN_WIDTH - self->left - EDGE) / self->perrow, COLUMN_MIN, COLUMN_MAX);
+        self->width  = max(self->left + self->column * self->perrow + EDGE, MIN_WIDTH);
+        if (graphs || self->perrow <= COLUMNS_FEW || missingHeight(self) == 0)
+            break;
+    }
+
+    if (graphs) {
+        int32 add   = missingHeight(self);
+        int32 scrap = saSize(self->hull) == 0 ? add :
+            saSize(self->scrap) == 0          ? 0 :
+                                                add * SCRAP_HEIGHT / (SCRAP_HEIGHT + HULL_HEIGHT);
+        self->scrapheight += scrap;
+        self->hullheight += add - scrap;
+    }
+}
+
 _objfactory_guaranteed SummaryImage* SummaryImage_create(SubspaceUI* ui, RunInfo* run)
 {
     SummaryImage* self;
@@ -324,10 +363,7 @@ _objfactory_guaranteed SummaryImage* SummaryImage_create(SubspaceUI* ui, RunInfo
         loadHull(self, run);
     objRelease(&data);
 
-    int32 n      = max(saSize(self->sectors), 1);
-    self->left   = saSize(self->scrap) > 0 || saSize(self->hull) > 0 ? AXIS_WIDTH : EDGE;
-    self->column = clamp((MIN_WIDTH - self->left - EDGE) / n, COLUMN_MIN, COLUMN_MAX);
-    self->width  = max(self->left + self->column * n + EDGE, MIN_WIDTH);
+    layout(self);
     return self;
 }
 
@@ -690,26 +726,27 @@ static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec,
     cxuiDrawFill(d, box.x, box.y, 1, box.h, colorDivider);
 }
 
-// As tall as the sector with the most lines
+// Each row is as tall as its sector with the most lines
 static int32 drawSectors(SummaryImage* self, CxUiDraw* d, int32 y)
 {
-    int32 lines = 0;
-    foreach (sarray, idx, SummaryImageSector*, sec, self->sectors) {
-        lines = max(lines, saSize(sec->lines));
-    }
-    if (saSize(self->sectors) == 0)
-        return 0;
+    int32 n = saSize(self->sectors), ret = 0;
+    for (int32 from = 0; from < n; from += self->perrow) {
+        int32 to = min(from + self->perrow, n), lines = 0;
+        for (int32 i = from; i < to; i++) lines = max(lines, saSize(self->sectors.a[i]->lines));
 
-    int32 h = barHeight(self) + lines * LINE_HEIGHT;
-    if (d) {
-        foreach (sarray, idx, SummaryImageSector*, sec, self->sectors) {
+        int32 h = barHeight(self) + lines * LINE_HEIGHT;
+        for (int32 i = from; d && i < to; i++) {
             drawSector(self,
                        d,
-                       sec,
-                       (CxUiRect){ self->left + self->column * idx, y + 4, self->column, h });
+                       self->sectors.a[i],
+                       (CxUiRect){ self->left + self->column * (i - from),
+                                   y + ret + 4,
+                                   self->column,
+                                   h });
         }
+        ret += h + 4;
     }
-    return h + 4;
+    return ret;
 }
 
 // In as many rows as it needs
@@ -789,13 +826,13 @@ static int32 drawAll(SummaryImage* self, CxUiDraw* d)
                    y,
                    langGet(self->ss, _S"panel_scrapgraph"),
                    self->scrap,
-                   SCRAP_HEIGHT);
+                   self->scrapheight);
     y += drawGraph(self,
                    d,
                    y,
                    langGet(self->ss, _S"summaryimage_hull"),
                    self->hull,
-                   HULL_HEIGHT);
+                   self->hullheight);
     y += drawSectors(self, d, y);
     y += drawStart(self, d, y);
     if (self->parts[SIP_Footer]) {

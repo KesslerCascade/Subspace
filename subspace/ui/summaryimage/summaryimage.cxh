@@ -64,6 +64,9 @@ class SummaryImage {
     int32 width;
     int32 left;             // of the first column
     int32 column;           // width of one
+    int32 perrow;           // how many are side by side
+    int32 scrapheight;      // of the graphs, without titles
+    int32 hullheight;
 
     factory create(SubspaceUI* ui, RunInfo* run);
     // Draws it, for the caller to release
