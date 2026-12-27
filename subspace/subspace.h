@@ -43,6 +43,7 @@ typedef struct GameData GameData;
 typedef struct RunInfo RunInfo;
 typedef struct Database Database;
 typedef struct LogRelay LogRelay;
+typedef struct LiveLog LiveLog;
 
 typedef struct Subspace {
     string basedir;
@@ -58,6 +59,7 @@ typedef struct Subspace {
     RunInfo* run;       // run that is focused in the UI
     GameData* data;     // data parsed from FTL xml files
     LogRelay* runlog;   // run log to UI connector
+    LiveLog* livelog;   // file that is written while playing
 
     TaskQueue* workq;
     ControlServer* svr;

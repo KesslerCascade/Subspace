@@ -8,6 +8,7 @@
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
+#include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
 
@@ -291,8 +292,9 @@ static void subspaceStartup(void)
         fatalError(_S"Failed to open database.", false);
     }
 
-    // 11 -------- Log relay
-    subspace.runlog = logrelayCreate(&subspace);
+    // 11 -------- Log relay and live log
+    subspace.runlog  = logrelayCreate(&subspace);
+    subspace.livelog = livelogCreate(&subspace);
 
     // 12 -------- UI setup
     subspace.ui = ssuiCreate(&subspace);
@@ -336,7 +338,8 @@ static void subspaceShutdown()
     // 12 -------- UI teardown
     ssuiShutdown(subspace.ui);
 
-    // 11 -------- Log relay
+    // 11 -------- Log relay and live log
+    livelogStop(subspace.livelog);
     objRelease(&subspace.runlog);
 
     // 10 -------- Database shutdown
@@ -374,6 +377,7 @@ static void subspaceShutdown()
 
     // Release some objects that were kept avialable during shutdown
     objRelease(&subspace.svr);
+    objRelease(&subspace.livelog);
     objRelease(&subspace.workq);
 
     // Final cleanup

@@ -60,6 +60,7 @@ set(SUBSPACE_AUTOGEN
     kbmgr/keybind.cxh
     lang/langdb.cxh
     run/hulltracker.cxh
+    run/livelog.cxh
     run/logent.cxh
     run/logrelay.cxh
     run/runinfo.cxh
@@ -158,6 +159,7 @@ add_executable(subspace
     lang/lang.c
     lang/langdb.c
     run/hulltracker.c
+    run/livelog.c
     run/logent.c
     run/logexport.c
     run/logformat.c

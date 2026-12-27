@@ -117,12 +117,10 @@ int32 logExport(Subspace* ss, const LogExportDesc* desc, strref path)
     if (desc->csv) {
         saInit(&columns, string, 64);
         logCsvColumns(&columns, desc->runlog, desc->combat);
-        // spreadsheets need the mark to know that it is UTF-8
-        strDup(&buf, _S"\xEF\xBB\xBF");
-        logCsvHeader(&buf, columns);
+        logCsvStart(&buf, columns);
     } else {
         strFormat(&buf, _S"{\"format\":${int},\n\"run\":", stvar(int32, LOGFORMAT_VERSION));
-        logRunJson(&buf, run);
+        logRunJson(&buf, run, false);
         strAppend(&buf, _S",\n\"entries\":[");
     }
 

@@ -22,7 +22,8 @@ typedef struct LogRow {
 } LogRow;
 
 // Adds the run as a JSON object, without a line break
-void logRunJson(string* out, RunInfo* run);
+// @param line Make it a line of a live log, which has it among the entries
+void logRunJson(string* out, RunInfo* run, bool line);
 
 // Adds an entry as a JSON object, without a line break
 void logRowJson(string* out, const LogRow* row);
@@ -30,8 +31,9 @@ void logRowJson(string* out, const LogRow* row);
 // Gets the names of the columns after the fixed ones: every parameter the entries of these logs have
 void logCsvColumns(sa_string* columns, bool runlog, bool combat);
 
-// Adds the line with the names of the columns
-void logCsvHeader(string* out, sa_string columns);
+// Adds what a file begins with: the mark of UTF-8, without which spreadsheets don't know it, and the
+// line with the names of the columns
+void logCsvStart(string* out, sa_string columns);
 
 // Adds an entry as a line
 void logRowCsv(string* out, sa_string columns, const LogRow* row);

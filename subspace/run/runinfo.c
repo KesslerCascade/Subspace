@@ -16,6 +16,7 @@
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
 #include "run/hulltracker.h"
+#include "run/livelog.h"
 #include "run/logent.h"
 #include "run/logrelay.h"
 #include "run/scraptracker.h"
@@ -543,6 +544,19 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
     if (focused)
         logrelaySend(self->ss->runlog, ent, false);
 
+    // before the end of the run closes the file
+    LiveLogBatch live;
+    if (recording && livelogBegin(self->ss->livelog, &live, self)) {
+        LogRow row = { .spec        = spec,
+                       .time        = time,
+                       .sectorpoint = sectorpoint,
+                       .savepoint   = savepoint,
+                       .gametime    = gametime,
+                       .params      = params };
+        livelogAdd(self->ss->livelog, &live, &row);
+        livelogSend(self->ss->livelog, &live);
+    }
+
     // do any top-level processing for the run info itself
     runinfoProcessLog(self, ent);
 
@@ -636,6 +650,9 @@ void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, 
     if (!recording)
         return;
 
+    LiveLogBatch live;
+    bool islive = livelogBegin(self->ss->livelog, &live, self);
+
     string sql = 0;
     // a single statement is a transaction of its own
     for (int start = 0; start < count; start += COMBAT_ROWS) {
@@ -674,6 +691,17 @@ void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, 
                 dbstmtBind(stmt, col++, ent->params[j]);
             }
 
+            if (islive) {
+                LogRow row = { .spec        = ent->spec,
+                               .time        = time,
+                               .sectorpoint = sectorpoint,
+                               .savepoint   = savepoint,
+                               .gametime    = ent->gametime,
+                               .fight       = infight ? fight : 0,
+                               .params      = ent->params };
+                livelogAdd(self->ss->livelog, &live, &row);
+            }
+
             if (ent->spec == &Log_FightEnd)
                 infight = false;
         }
@@ -683,6 +711,8 @@ void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, 
         objRelease(&stmt);
     }
     strDestroy(&sql);
+    if (islive)
+        livelogSend(self->ss->livelog, &live);
 
     withWriteLock (&self->lock) {
         self->combatSeq    = seq;
@@ -879,6 +909,8 @@ bool RunInfo_isFocused(_In_ RunInfo* self)
 void RunInfo_setRecording(_In_ RunInfo* self, bool recording)
 {
     // this is usually called while locked already, relatively harmless if it isn't
+    if (self->recording && !recording)
+        livelogClose(self->ss->livelog, self->runid);
     self->recording = recording;
 
     RunTracker* rt = fregGet(RunTracker, self->ss->freg);

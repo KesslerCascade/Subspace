@@ -137,10 +137,14 @@ static void jsonPoint(string* out, strref key, int64 val)
     strAppend(out, _S"\"");
 }
 
-void logRunJson(string* out, RunInfo* run)
+void logRunJson(string* out, RunInfo* run, bool line)
 {
     string obj = 0;
     strDup(&obj, _S"{");
+    if (line) {
+        jsonString(&obj, _S"id", _S"Run");
+        jsonInt(&obj, _S"format", LOGFORMAT_VERSION);
+    }
 
     withReadLock (&run->lock) {
         jsonInt(&obj, _S"run", run->runid);
@@ -237,9 +241,9 @@ static void csvText(string* out, strref val)
     saDestroy(&parts);
 }
 
-void logCsvHeader(string* out, sa_string columns)
+void logCsvStart(string* out, sa_string columns)
 {
-    strAppend(out, _S"time,sector,beacon,gametime,log,fight,id");
+    strAppend(out, _S"\xEF\xBB\xBF" "time,sector,beacon,gametime,log,fight,id");
     for (int i = 0; i < saSize(columns); i++) strNConcat(out, *out, _S",", columns.a[i]);
     strAppend(out, _S"\r\n");
 }
