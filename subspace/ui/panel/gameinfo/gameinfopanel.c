@@ -16,6 +16,7 @@
 #include "gamemgr/gamemgr.h"
 #include "ui/panel/gameinfo/statlayoutinfo.h"
 #include "ui/subspaceui.h"
+#include "ui/util/runtext.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
 #include "ui/win/mainwin.h"
@@ -373,55 +374,17 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
     self->runupdate = run->modified;
 
     withReadLock (&run->lock) {
-        string temp = 0, temp2 = 0, temp3 = 0;
+        string temp = 0, temp2 = 0;
 
         strDup(&self->shipname, run->shipName);
-        strConcat(&temp, _S"ship_shortname_", run->shipType);
-        strDup(&self->shiptype, langGetD(self->ss, temp, run->shipType));
-        if (saSize(run->sectors) > 0) {
-            SectorInfo* last = run->sectors.a[saSize(run->sectors) - 1];
-
-            spointFormat(&temp2, last->sectorpoint);
-            strConcat(&temp3, _S"sectorname_", last->type);
-            strFormat(&self->sector,
-                      langGet(self->ss, _S"runinfo_sector_format"),
-                      stvar(strref, temp2),
-                      stvar(strref, gamedataGetTextD(data, temp3, last->type)));
-        } else {
-            strDup(&self->sector, langGet(self->ss, _S"runinfo_sector_unknown"));
-        }
-
-        string diffstr = _S"difficulty_unknown";
-        if (run->difficulty == 2)
-            diffstr = _S"difficulty_hard";
-        else if (run->difficulty == 1)
-            diffstr = _S"difficulty_normal";
-        else if (run->difficulty == 0)
-            diffstr = _S"difficulty_easy";
-
-        strDup(&self->difficulty, langGet(self->ss, diffstr));
-
-        seedFormat(&temp, run->seed, run->stableid != 0);
-        strFormat(&self->seed, langGet(self->ss, _S"runinfo_seed_format"), stvar(string, temp));
-        if (run->stableid != 0 && run->ae >= 0) {
-            strNConcat(&self->seed,
-                       self->seed,
-                       _S", ",
-                       langGet(self->ss, run->ae ? _S"runinfo_ae" : _S"runinfo_no_ae"));
-        }
-
-        if (run->result == RUN_Victory) {
-            strDup(&self->result, langGet(self->ss, _S"runinfo_victory"));
-            self->resultcolor = cxuiRGB(128, 255, 128);
-        } else if (run->result == RUN_Defeat) {
-            strDup(&self->result, langGet(self->ss, _S"runinfo_defeat"));
-            self->resultcolor = cxuiRGB(255, 0, 0);
-        } else if (run->result == RUN_Abandoned) {
-            strDup(&self->result, langGet(self->ss, _S"runinfo_abandoned"));
-            self->resultcolor = cxuiRGB(255, 255, 128);
-        } else {
-            strClear(&self->result);
-        }
+        runTextShip(&self->shiptype, self->ss, run);
+        runTextSector(&self->sector, self->ss, data, run);
+        strDup(&self->difficulty, runTextDifficulty(self->ss, run));
+        runTextSeed(&self->seed, self->ss, run);
+        strDup(&self->result, runTextResult(self->ss, run));
+        self->resultcolor = run->result == RUN_Victory ? cxuiRGB(128, 255, 128) :
+            run->result == RUN_Defeat                  ? cxuiRGB(255, 0, 0) :
+                                                         cxuiRGB(255, 255, 128);
 
         // update stats
         StatLayoutInfo* li;
@@ -498,7 +461,6 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
 
         strDestroy(&temp);
         strDestroy(&temp2);
-        strDestroy(&temp3);
     }
 
     updateScroll(self);

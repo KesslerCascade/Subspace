@@ -194,13 +194,16 @@ add_executable(subspace
     ui/panel/gameinfo/gameinfopanel.c
     ui/panel/gameinfo/statlayoutinfo.c
     ui/panel/hullgraph/hullgraphpanel.c
+    ui/panel/hullgraph/hullseries.c
     ui/panel/runsummary/runsummarypanel.c
     ui/panel/runsummary/summaryrow.c
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/welcomepanel.c
+    ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c
+    ui/widget/bars.c
     ui/widget/dock.c
     ui/widget/flowtext.c
     ui/widget/imagebutton.c

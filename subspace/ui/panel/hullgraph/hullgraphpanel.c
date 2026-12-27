@@ -13,38 +13,9 @@
 #include "control/controlserver.h"
 #include "run/hulltracker.h"
 #include "run/runinfo.h"
+#include "ui/panel/hullgraph/hullseries.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
-
-// The series in the chart, in order. Repair is the first since it's in the background.
-enum HullGraphSeries {
-    HGS_Repair,
-    HGS_Projectile,
-    HGS_Missile,
-    HGS_Beam,
-    HGS_Asteroid,
-    HGS_Solarflare,
-    HGS_Asb,
-    HGS_Systemdestroyed,
-    HGS_Event,
-    HGS_Other,
-};
-
-static const struct {
-    const char* name;
-    BarStyle style;
-} hullseries[] = {
-    { "damagesource_repair",          { CXUI_HEX(0x28c828), 90, false, false } },   // slightly wider
-    { "damagesource_projectile",      { CXUI_HEX(0xc82828), 60, true, true } },
-    { "damagesource_missile",         { CXUI_HEX(0xa0a0a0), 60, true, true } },
-    { "damagesource_beam",            { CXUI_HEX(0x6464f0), 60, true, true } },
-    { "damagesource_asteroid",        { CXUI_HEX(0x28c8c8), 60, true, true } },
-    { "damagesource_solarflare",      { CXUI_HEX(0xc87878), 60, true, true } },
-    { "damagesource_asb",             { CXUI_HEX(0xc828c8), 60, true, true } },
-    { "damagesource_systemdestroyed", { CXUI_HEX(0xf07828), 60, true, true } },
-    { "damagesource_event",           { CXUI_HEX(0xc8c800), 60, true, true } },
-    { "damagesource_other",           { CXUI_HEX(0xffaaff), 60, true, true } },
-};
 
 _objfactory_guaranteed HullGraphPanel* HullGraphPanel_create(SubspaceUI* ui)
 {
@@ -99,16 +70,9 @@ static void updateSector(HullGraphPanel* self, RunInfo* run, int64 sectorpoint)
             barchartInsertCategory(self->chart, idx, NULL);
         }
         barchartSetCategory(self->chart, idx, temp);
-        barchartSetValue(self->chart, HGS_Repair, idx, total.repair);
-        barchartSetValue(self->chart, HGS_Projectile, idx, total.projectile);
-        barchartSetValue(self->chart, HGS_Missile, idx, total.missile);
-        barchartSetValue(self->chart, HGS_Beam, idx, total.beam);
-        barchartSetValue(self->chart, HGS_Asteroid, idx, total.asteroid);
-        barchartSetValue(self->chart, HGS_Solarflare, idx, total.solarflare);
-        barchartSetValue(self->chart, HGS_Asb, idx, total.asb);
-        barchartSetValue(self->chart, HGS_Systemdestroyed, idx, total.systemdestroyed);
-        barchartSetValue(self->chart, HGS_Event, idx, total.event);
-        barchartSetValue(self->chart, HGS_Other, idx, total.other);
+        for (int i = 0; i < HGS_Count; i++) {
+            barchartSetValue(self->chart, i, idx, hullSeriesValue(&total, i));
+        }
         objRelease(&tracker);
     }
 
@@ -195,10 +159,10 @@ void HullGraphPanel_clear(_In_ HullGraphPanel* self)
         strFromInt32(&temp, i, 10);
         barchartInsertCategory(self->chart, i - 1, temp);
     }
-    for (int i = 0; i < sizeof(hullseries) / sizeof(hullseries[0]); i++) {
+    for (int i = 0; i < HGS_Count; i++) {
         barchartAddSeries(self->chart,
-                          langGet(self->ss, (strref)hullseries[i].name),
-                          hullseries[i].style);
+                          langGet(self->ss, (strref)hullSeries[i].name),
+                          hullSeries[i].style);
     }
 
     strDestroy(&temp);

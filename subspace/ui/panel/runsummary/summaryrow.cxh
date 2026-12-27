@@ -1,12 +1,15 @@
 #include "run/summarytracker.cxh"
 #include <cxui.h>
 
+class GameData;
+
 // A row of the panel as it's shown: the bar of a sector or a line below it
 class SummaryRow {
     bool bar;
     int64 sectorpoint;      // of a bar, 0 for the one of what the ship started with
     string number;          // of the sector
     string name;
+    string mediumname;      // as short as the game has it
     string shortname;       // for a narrow panel
     string tip;
     SummaryTotals totals;   // of a bar
@@ -22,4 +25,6 @@ class SummaryRow {
     CxUiColor fatecolor;
 
     factory create(bool bar);
+    factory createSector(Subspace* ss, GameData* data, RunInfo* run, SummarySector* sec);
+    factory createLine(Subspace* ss, GameData* data, SummaryLine* line);
 }

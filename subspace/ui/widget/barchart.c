@@ -10,7 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
-#include <cx/utils/compare.h>
+#include "ui/widget/bars.h"
 #include "ui/widget/uitext.h"
 
 #define FONT_SIZE 9
@@ -37,25 +37,11 @@ void BarSeries_destroy(_In_ BarSeries* self)
     // Autogen ends -------
 }
 
-// Where a series' bar runs from and to in a category, in values
-static void barSpan(BarChart* self, int32 series, int32 cat, int32* from, int32* to)
-{
-    BarSeries* s = self->series.a[series];
-    *from        = 0;
-    if (s->style.stacked) {
-        for (int32 i = 0; i < series; i++) {
-            if (self->series.a[i]->style.stacked)
-                *from += self->series.a[i]->values.a[cat];
-        }
-    }
-    *to = *from + s->values.a[cat];
-}
-
 static CxUiRect barRect(BarChart* self, int32 series, int32 cat)
 {
     CxUiRect p = self->plot;
     int32 from, to, ncat = saSize(self->categories);
-    barSpan(self, series, cat, &from, &to);
+    barSpan(self->series, series, cat, &from, &to);
 
     int32 left  = p.x + (int32)((int64)p.w * cat / ncat);
     int32 right = p.x + (int32)((int64)p.w * (cat + 1) / ncat);
@@ -64,18 +50,6 @@ static CxUiRect barRect(BarChart* self, int32 series, int32 cat)
     int32 y2    = p.y + p.h - (int32)((int64)p.h * from / self->top);
 
     return (CxUiRect){ left + (right - left - w) / 2, y1, w, y2 - y1 };
-}
-
-// The smallest of 1, 2 and 5 times a power of ten that leaves minpx between ticks
-static int32 tickStep(int32 top, int32 height, int32 minpx)
-{
-    static const int32 mult[] = { 1, 2, 5 };
-    for (int64 pow = 1;; pow *= 10) {
-        for (int i = 0; i < 3; i++) {
-            if (pow * mult[i] * height >= (int64)minpx * top)
-                return (int32)(pow * mult[i]);
-        }
-    }
 }
 
 static int32 drawLegend(BarChart* self, CxUiDraw* d, CxUiFont* font, CxUiSize sz)
@@ -185,18 +159,11 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
     CxUiFontMetrics fm;
     cxuiFontMetrics(font, &fm);
 
-    self->top = 1;
-    foreach (sarray, sidx, BarSeries*, s, self->series) {
-        for (int32 i = 0; i < ncat; i++) {
-            int32 from, to;
-            barSpan(self, sidx, i, &from, &to);
-            self->top = max(self->top, to);
-        }
-    }
+    self->top = barTop(self->series, ncat);
 
     CxUiRect p = { 0, (int32)(12 * scale), 0, 0 };
     p.h        = sz.h - p.y - fm.height - (int32)(17 * scale);
-    int32 step = tickStep(self->top, max(p.h, 1), (int32)(fm.height * 1.6f));
+    int32 step = barTickStep(self->top, max(p.h, 1), (int32)(fm.height * 1.6f));
     strFromInt32(&temp, self->top / step * step, 10);
     p.x = cxuiFontAdvance(font, temp) + (int32)(33 * scale);
     p.w = sz.w - p.x - (int32)(20 * scale);

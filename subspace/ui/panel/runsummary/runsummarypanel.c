@@ -10,9 +10,9 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
-#include "gamedata/blueprint.h"
 #include "gamedata/gamedata.h"
 #include "run/runinfo.h"
+#include "ui/panel/runsummary/summarytext.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
@@ -34,34 +34,12 @@
 #define SCRAP_COLUMN 50
 #define SCROLL_LINES 3
 
-#define MINUS _S"\xe2\x88\x92"
-
 static const CxUiColor colorBar       = CXUI_HEX(0x000080);
 static const CxUiColor colorBarStart  = CXUI_HEX(0x3a3a5e);
 static const CxUiColor colorBarNumber = CXUI_HEX(0xa8b4ff);
 static const CxUiColor colorLineHover = CXUI_HEX(0x2a2a3c);
 static const CxUiColor colorLineEdge  = CXUI_HEX(0x2c2c2c);
 static const CxUiColor colorPrice     = CXUI_HEX(0xa0a0a0);
-static const CxUiColor colorVictory   = CXUI_HEX(0x80ff80);
-static const CxUiColor colorDefeat    = CXUI_HEX(0xff7878);
-static const CxUiColor colorHullGood  = CXUI_HEX(0x7dff7d);
-static const CxUiColor colorHullWorn  = CXUI_HEX(0xffe066);
-static const CxUiColor colorHullBad   = CXUI_HEX(0xff8080);
-
-static const struct {
-    const char* image;
-    const char* text;
-    CxUiColor color;
-} fates[] = {
-    [SUMFATE_None]      = { NULL, NULL, CXUI_HEX(0xffffff) },
-    [SUMFATE_Installed] = { "fate-installed", "summary_fate_installed", CXUI_HEX(0x64d264) },
-    [SUMFATE_Cargo]     = { "fate-cargo", "summary_fate_cargo", CXUI_HEX(0x909090) },
-    [SUMFATE_Sold]      = { "fate-sold", "summary_fate_sold", CXUI_HEX(0xffd34d) },
-    [SUMFATE_Lost]      = { "fate-lost", "summary_fate_lost", CXUI_HEX(0xff7878) },
-    [SUMFATE_Died]      = { "fate-died", "summary_fate_died", CXUI_HEX(0xff7878) },
-    [SUMFATE_Dismissed] = { "fate-dismissed", "summary_fate_dismissed", CXUI_HEX(0xb8b8b8) },
-};
-
 typedef enum SummaryWidth { WIDTH_Narrow, WIDTH_Normal, WIDTH_Wide } SummaryWidth;
 
 _objfactory_guaranteed RunSummaryPanel* RunSummaryPanel_create(SubspaceUI* ui)
@@ -88,202 +66,8 @@ _objinit_guaranteed bool RunSummaryPanel_init(_In_ RunSummaryPanel* self)
     // Autogen ends -------
 }
 
-// -------- What the rows say
-
-static void formatChange(string* out, int32 change)
+static void addRow(RunSummaryPanel* self, SummaryRow* row)
 {
-    string num = 0;
-    strFromInt32(&num, change < 0 ? -change : change, 10);
-    strConcat(out, change > 0 ? _S"+" : change < 0 ? MINUS : _S"", num);
-    strDestroy(&num);
-}
-
-static void tipLine(string* tip, strref line)
-{
-    if (!strEmpty(*tip))
-        strAppend(tip, _S"\n");
-    strAppend(tip, line);
-}
-
-static void tipNumber(RunSummaryPanel* self, string* tip, strref text, int32 num)
-{
-    string line = 0;
-    strFormat(&line, langGet(self->ss, text), stvar(int32, num));
-    tipLine(tip, line);
-    strDestroy(&line);
-}
-
-static void tipResource(RunSummaryPanel* self, string* tip, strref text, SummaryResource* res)
-{
-    string line = 0, change = 0;
-    formatChange(&change, res->end - res->start);
-    strFormat(&line,
-              langGet(self->ss, text),
-              stvar(string, change),
-              stvar(int32, res->gained),
-              stvar(int32, res->used));
-    tipLine(tip, line);
-    strDestroy(&line);
-    strDestroy(&change);
-}
-
-static void tipTotals(RunSummaryPanel* self, string* tip, SummaryTotals* tot)
-{
-    string line = 0, change = 0;
-
-    if (tot->beacons > 0)
-        tipNumber(self, tip, _S"summary_tip_beacons", tot->beacons);
-    if (tot->havestores)
-        tipNumber(self, tip, _S"summary_tip_stores", tot->stores);
-
-    formatChange(&change, tot->scrapcollected + tot->scrapsold - tot->scrapspent);
-    strFormat(&line,
-              langGet(self->ss, _S"summary_tip_scrap"),
-              stvar(string, change),
-              stvar(int32, tot->scrapcollected),
-              stvar(int32, tot->scrapsold),
-              stvar(int32, tot->scrapspent));
-    tipLine(tip, line);
-
-    if (tot->haveresources) {
-        tipResource(self, tip, _S"summary_tip_fuel", &tot->fuel);
-        tipResource(self, tip, _S"summary_tip_missiles", &tot->missiles);
-        tipResource(self, tip, _S"summary_tip_drones", &tot->drones);
-    }
-    if (tot->havehull) {
-        strFormat(&line,
-                  langGet(self->ss, _S"summary_tip_hull"),
-                  stvar(int32, tot->hull),
-                  stvar(int32, tot->hullmax),
-                  stvar(int32, tot->damage),
-                  stvar(int32, tot->repaired));
-        tipLine(tip, line);
-    }
-
-    strDestroy(&line);
-    strDestroy(&change);
-}
-
-static void addBar(RunSummaryPanel* self, GameData* data, RunInfo* run, SummarySector* sec)
-{
-    SummaryRow* row  = summaryrowCreate(true);
-    row->sectorpoint = sec->sectorpoint;
-    row->totals      = sec->totals;
-    spointFormat(&row->number, sec->sectorpoint);
-
-    string type = 0, key = 0;
-    strDup(&type, sec->type);
-    if (strEmpty(type)) {
-        // the log may start after the sector was entered
-        SectorInfo* info = runinfoGetSector(run, sec->sectorpoint);
-        if (info)
-            strDup(&type, info->type);
-        objRelease(&info);
-    }
-
-    if (strEmpty(type)) {
-        strDup(&row->name, langGet(self->ss, _S"runinfo_sector_unknown"));
-    } else {
-        strConcat(&key, _S"sectorname_", type);
-        strDup(&row->name, gamedataGetTextD(data, key, type));
-        strConcat(&key, _S"sector_shortname_", type);
-    }
-    strDup(&row->shortname, strEmpty(key) ? row->name : langGetD(self->ss, key, row->name));
-
-    strFormat(&row->tip,
-              langGet(self->ss, _S"runinfo_sector_format"),
-              stvar(string, row->number),
-              stvar(string, row->name));
-    tipTotals(self, &row->tip, &row->totals);
-
-    strDestroy(&type);
-    strDestroy(&key);
-    saPushC(&self->rows, object, &row);
-}
-
-// The title of an item, a system or a race in the game's language, or its internal name
-static void blueprintTitle(GameData* data, Blueprint* bp, bool shorter, strref name, string* out)
-{
-    strref ret = NULL;
-    if (bp && shorter)
-        ret = gamedataGetTextD(data, bp->shortid, bp->shorttitle);
-    if (bp && strEmpty(ret))
-        ret = gamedataGetTextD(data, bp->titleid, bp->title);
-    strDup(out, strEmpty(ret) ? name : ret);
-}
-
-static void addLine(RunSummaryPanel* self, GameData* data, SummaryLine* line)
-{
-    SummaryRow* row = summaryrowCreate(false);
-    Blueprint* bp   = NULL;
-    string title    = 0;
-
-    switch (line->kind) {
-    case SUMMARY_Item:
-        bp = gamedataGetBlueprint(data, line->type, line->name);
-        blueprintTitle(data, bp, true, line->name, &row->name);
-        blueprintTitle(data, bp, false, line->name, &title);
-        if (strEq(line->type, _S"Augment"))
-            row->image = _S"augment";
-        else
-            row->icontype = strEq(line->type, _S"Weapon") ? _S"Weapon" : _S"Drone";
-        strDup(&row->iconname, line->name);
-        break;
-    case SUMMARY_System:
-        bp = gamedataGetBlueprint(data, _S"System", line->name);
-        blueprintTitle(data, bp, false, line->name, &title);
-        strDup(&row->name, title);
-        row->icontype = _S"System";
-        strDup(&row->iconname, line->name);
-        strLower(&row->iconname);   // the log has it capitalized
-        break;
-    case SUMMARY_Crew:
-        bp = gamedataGetBlueprint(data, _S"Crew", line->type);
-        blueprintTitle(data, bp, false, line->type, &title);
-        strDup(&row->name, strEmpty(line->name) ? title : line->name);
-        if (!strEmpty(line->name))
-            strNConcat(&title, line->name, _S" (", title, _S")");
-        row->icontype = _S"Crew";
-        strDup(&row->iconname, line->type);
-        break;
-    case SUMMARY_Victory:
-        strDup(&row->name, langGet(self->ss, _S"summary_victory"));
-        row->image = _S"victory";
-        row->color = colorVictory;
-        break;
-    case SUMMARY_Defeat:
-        strDup(&row->name, langGet(self->ss, _S"summary_defeat"));
-        row->image = _S"fate-lost";
-        row->color = colorDefeat;
-        break;
-    }
-
-    // there is room for one price only
-    if (line->paid > 0)
-        formatChange(&row->price, -line->paid);
-    else if (line->soldfor > 0)
-        formatChange(&row->price, line->soldfor);
-
-    strDup(&row->tip, strEmpty(title) ? row->name : title);
-    if (line->paid > 0)
-        tipNumber(self, &row->tip, _S"summary_tip_paid", line->paid);
-    if (line->fate != SUMFATE_None) {
-        string text = 0;
-        if (line->fate >= SUMFATE_Sold)
-            spointFormat(&row->fatesector, line->fatesector);
-        row->fateimage = (strref)fates[line->fate].image;
-        row->fatecolor = fates[line->fate].color;
-        strFormat(&text,
-                  langGet(self->ss, (strref)fates[line->fate].text),
-                  stvar(string, row->fatesector));
-        tipLine(&row->tip, text);
-        strDestroy(&text);
-    }
-    if (line->soldfor > 0)
-        tipNumber(self, &row->tip, _S"summary_tip_soldfor", line->soldfor);
-
-    strDestroy(&title);
-    objRelease(&bp);
     saPushC(&self->rows, object, &row);
 }
 
@@ -309,17 +93,17 @@ static void addRows(RunSummaryPanel* self, GameData* data, RunInfo* run, Summary
         if (!isFolded(self, 0)) {
             foreach (sarray, idx, SummaryLine*, line, summary->start) {
                 if (line->fate >= SUMFATE_Sold)
-                    addLine(self, data, line);
+                    addRow(self, summaryrowCreateLine(self->ss, data, line));
             }
         }
     }
 
     foreach (sarray, idx, SummarySector*, sec, summary->sectors) {
-        addBar(self, data, run, sec);
+        addRow(self, summaryrowCreateSector(self->ss, data, run, sec));
         if (isFolded(self, sec->sectorpoint))
             continue;
         foreach (sarray, lidx, SummaryLine*, line, sec->lines) {
-            addLine(self, data, line);
+            addRow(self, summaryrowCreateLine(self->ss, data, line));
         }
     }
 }
@@ -484,11 +268,11 @@ static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bo
 
     if (tot->haveresources) {
         cells[n]   = (BarCell){ .game = _S"fuel", .color = colorText, .weight = 22 };
-        formatChange(&cells[n++].text, tot->fuel.end - tot->fuel.start);
+        summaryFormatChange(&cells[n++].text, tot->fuel.end - tot->fuel.start);
         cells[n]   = (BarCell){ .game = _S"missiles", .color = colorText, .weight = 26 };
-        formatChange(&cells[n++].text, tot->missiles.end - tot->missiles.start);
+        summaryFormatChange(&cells[n++].text, tot->missiles.end - tot->missiles.start);
         cells[n]   = (BarCell){ .game = _S"drones", .color = colorText, .weight = 21 };
-        formatChange(&cells[n++].text, tot->drones.end - tot->drones.start);
+        summaryFormatChange(&cells[n++].text, tot->drones.end - tot->drones.start);
     }
     if (!narrow || !tot->haveresources) {
         if (tot->havestores) {
@@ -497,9 +281,7 @@ static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bo
         }
         if (tot->havehull) {
             cells[n] = (BarCell){ .image = _S"hull", .weight = 15 };
-            cells[n].color = tot->hull > 20 ? colorHullGood :
-                tot->hull > 10              ? colorHullWorn :
-                                              colorHullBad;
+            cells[n].color = summaryHullColor(tot->hull);
             strFromInt32(&cells[n++].text, tot->hull, 10);
         }
     }
@@ -550,7 +332,7 @@ static void drawBar(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, Summary
 
     // the scrap is always at the right
     BarCell scrap = { .game = _S"scrap", .color = colorText };
-    formatChange(&scrap.text,
+    summaryFormatChange(&scrap.text,
                  row->totals.scrapcollected + row->totals.scrapsold - row->totals.scrapspent);
     CxUiImage* img = cellImage(self, &scrap, cxuiDrawScale(d));
     int32 scrapw   = cxuiFontAdvance(cxuiWidgetFont(cv), scrap.text) + cxuiPx(cv, 4) +
