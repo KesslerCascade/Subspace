@@ -77,6 +77,10 @@ static void fightStart(WorldManager* world, CompleteShip* player, CompleteShip* 
               resync ? 1 : 0);
     strDestroy(&hazard);
 
+    // everything as it is now
+    stateSnapshot();
+    crewStateSnapshot();
+
     combatFight.active  = true;
     combatFight.enemy   = enemy;
     combatFight.ended   = NULL;
@@ -127,6 +131,18 @@ static void fightScan(WorldManager* world, CompleteShip* player)
     }
 }
 
+static void scanAll(CompleteShip* player)
+{
+    CompleteShip* enemy = combatFight.active ? CompleteShip_enemyShip(player) : NULL;
+    if (enemy && (enemy != combatFight.enemy || isDestroyed(enemy)))
+        enemy = NULL;
+
+    if (!isDestroyed(player)) {
+        stateScan(CompleteShip_shipManager(player), enemy ? CompleteShip_shipManager(enemy) : NULL);
+        crewStateScan();
+    }
+}
+
 void combatScan(WorldManager* world)
 {
     bool log = shouldLog();
@@ -142,7 +158,12 @@ void combatScan(WorldManager* world)
         return;
 
     shotsScan();
+    // what ended a fight comes before its end, and the state it starts with after its start
+    scanAll(player);
+    bool active = combatFight.active;
     fightScan(world, player);
+    if (combatFight.active && !active)
+        scanAll(player);
     resync = false;
 }
 
@@ -150,6 +171,8 @@ void combatReset(void)
 {
     memset(&combatFight, 0, sizeof(combatFight));
     shotsReset();
+    stateReset();
+    crewStateReset();
     resync = true;
 }
 
@@ -157,10 +180,12 @@ void combatClearLocation(void)
 {
     memset(&combatFight, 0, sizeof(combatFight));
     shotsReset();
+    crewStateForgetEnemy();
 }
 
 void combatNewShip(void)
 {
+    crewStateForgetEnemy();
     combatFight.ended = NULL;
 }
 

@@ -1,3 +1,4 @@
+#include "ftl/cfps.h"
 #include "ftl/commandgui.h"
 #include "ftl/dronesystem.h"
 #include "ftl/equipment.h"
@@ -871,4 +872,89 @@ DisasmTrace ShipManager_ExportShip_trace = {
 Symbol SYM(ShipManager_hostile_offset) = {
     SYMNAME("ShipManager->hostile"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_ExportShip_trace }, { 0 } }
+};
+
+// fireSpreader.UpdateSpread(); then for each room: the air that fires and breaches use up
+DisasmTrace ShipManager_UpdateEnvironment_trace = {
+    .c    = DTRACE_CALLS,
+    .csym = &SYM(CFPS_GetSpeedFactor),
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { I_PUSH, .outip = DT_OUT_SYM1 },
+             { I_LEA,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argout = { 0, DT_OUT_SYM2 } },   // &this->fireSpreader
+             { DT_OP(SKIP), .imin = 10, .imax = 14 },
+             { I_CALL },   // CALL Spreader<Fire>::UpdateSpread
+             { DT_OP(SKIP), .imin = 24, .imax = 40 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(CFPS_GetSpeedFactor) } },
+             { DT_OP(SKIP), .imin = 3, .imax = 5 },
+             { I_CALL, .argout = { DT_OUT_SYM3 } },   // CALL Spreader<Fire>::CounterRoom
+             { DT_OP(SKIP), .imin = 6, .imax = 10 },
+             { I_CALL, .argout = { DT_OUT_SYM4 } },   // CALL Ship::ContainsHullBreach
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_UpdateEnvironment),
+              &SYM(ShipManager_fireSpreader_offset),
+              &SYM(FireSpreader_CounterRoom),
+              &SYM(Ship_ContainsHullBreach) }
+};
+
+Symbol SYM(ShipManager_UpdateEnvironment) = {
+    SYMNAME("ShipManager::UpdateEnvironment"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_UpdateEnvironment_trace }, { 0 } }
+};
+
+Symbol SYM(ShipManager_fireSpreader_offset) = {
+    SYMNAME("ShipManager->fireSpreader"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_UpdateEnvironment_trace }, { 0 } }
+};
+
+Symbol SYM(FireSpreader_CounterRoom) = {
+    SYMNAME("Spreader<Fire>::CounterRoom"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_UpdateEnvironment_trace }, { 0 } }
+};
+
+// At its end it keeps the number in roomCount, a vector<int> that is made longer if necessary
+DisasmTrace FireSpreader_CounterRoom_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(FireSpreader_CounterRoom),
+    .ops  = { { DT_OP(SKIP), .imin = 85, .imax = 115 },
+             { I_MOV, .argcap = { 0, DT_CAPTURE1 }, .argout = { 0, DT_OUT_SYM1 } },   // roomCount.start
+             { I_MOV, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },             // roomCount.finish
+             { I_MOV },
+             { I_SUB },
+             { I_MOV },
+             { I_SAR, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 2 } } },
+             { I_CMP },
+             { I_JL },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(FireSpreader_roomCount_offset) }
+};
+
+// The same, compiled differently
+DisasmTrace FireSpreader_CounterRoom_alt_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(FireSpreader_CounterRoom),
+    .ops  = { { DT_OP(SKIP), .imin = 85, .imax = 115 },
+             { I_MOV, .argcap = { 0, DT_CAPTURE1 } },                         // roomCount.finish
+             { I_MOV, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },   // roomCount.start
+             { I_LEA,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM1 } },   // &roomCount
+             { DT_OP(SKIP), .imin = 1, .imax = 1 },
+             { I_MOV },
+             { I_SUB },
+             { I_SAR, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 2 } } },
+             { I_CMP },
+             { I_JL },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(FireSpreader_roomCount_offset) }
+};
+
+Symbol SYM(FireSpreader_roomCount_offset) = {
+    SYMNAME("Spreader<Fire>->roomCount"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &FireSpreader_CounterRoom_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &FireSpreader_CounterRoom_alt_trace },
+             { 0 } }
 };

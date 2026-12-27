@@ -280,7 +280,7 @@ LogEntSpec Log_Battery = {
     .paramNames  = { "ship",  "on"    }
 };
 
-// The ship is the one that hacks. The state is Attached, Pulse or Ended.
+// The ship is the one that hacks. The state is Attached, Pulse, Ended (the pulse) or Detached.
 LogEntSpec Log_Hack = {
     .id          = "Hack",
     .combat      = true,
@@ -344,7 +344,7 @@ LogEntSpec Log_Crew = {
     .paramNames  = { "ship",  "crew", "name",    "race"    }
 };
 
-// The cause is Fire, Air, Fight, Heal or Other
+// The cause is Start (of the fight), Shot, Fire, Air, Fight, Heal, Clone or Other
 LogEntSpec Log_CrewHealth = {
     .id          = "CrewHealth",
     .combat      = true,

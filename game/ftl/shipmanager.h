@@ -179,3 +179,14 @@ DECLSYM(ShipManager_droneSystem_offset);
 DECLSYM(ShipManager_hackingSystem_offset);
 #define ShipManager_hackingSystem(self) \
     (MEMBER(ftlbase, ShipManager, self, HackingSystem*, hackingSystem))
+
+extern DisasmTrace ShipManager_UpdateEnvironment_trace;
+DECLSYM(ShipManager_UpdateEnvironment);
+
+// Spreader<Fire>
+DECLSYM(ShipManager_fireSpreader_offset);
+#define ShipManager_fireSpreader(self) (&MEMBER(ftlbase, ShipManager, self, FireSpreader, fireSpreader))
+DECLSYM(FireSpreader_CounterRoom);
+DECLSYM(FireSpreader_roomCount_offset);
+// vector<int>: how much of each room is on fire, updated once a frame
+#define FireSpreader_roomCount(self) (&MEMBER(ftlbase, FireSpreader, self, vector, roomCount))

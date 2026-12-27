@@ -64,10 +64,14 @@ void damageEnd(void)
 
     strref source = shotDamageSource();
     if (!source)
-        source = gc.curDamageSource ? gc.curDamageSource : _S"Other";
+        source = gc.curDamageSource;
+    if (!source)
+        source = hull < 0 ? _S"Repair" : _S"Other";
 
+    int ship = combatShip(dmg.ship);
+    stateHullHit(ship, hull);
     combatAdd(&Log_Hit,
-              combatShip(dmg.ship),
+              ship,
               shotCurrent(),
               source,
               dmg.room,

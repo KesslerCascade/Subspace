@@ -34,6 +34,29 @@ DECLSYM(CrewMember_GetLongName);
 DECLSYM(CrewMember_GetSpecies);
 DECLSYM(CrewMember_Kill);
 
+DECLSYM(CrewMember_CanHeal);
+DECLSYM(CrewMember_health_offset);
+#define CrewMember_health(crew) (MEMBER(ftlbase, CrewMember, crew, float, health))
+DECLSYM(CrewMember_bSuffocating_offset);
+#define CrewMember_bSuffocating(crew) (MEMBER(ftlbase, CrewMember, crew, bool, bSuffocating))
+DECLSYM(CrewMember_iOnFire_offset);
+#define CrewMember_iOnFire(crew) (MEMBER(ftlbase, CrewMember, crew, int, iOnFire))
+DECLSYM(CrewMember_bFighting_offset);
+#define CrewMember_bFighting(crew) (MEMBER(ftlbase, CrewMember, crew, bool, bFighting))
+
+DECLSYM(CrewMember_InsideRoom);
+DECLSYM(CrewMember_iRoomId_offset);
+#define CrewMember_iRoomId(crew) (MEMBER(ftlbase, CrewMember, crew, int, iRoomId))
+
+DECLSYM(CrewMember_GetControllable);
+DECLSYM(CrewMember_bMindControlled_offset);
+#define CrewMember_bMindControlled(crew) (MEMBER(ftlbase, CrewMember, crew, bool, bMindControlled))
+
+// the ship they are on; iShipId is the one they belong to
+DECLSYM(CrewMember_SetCurrentShip);
+DECLSYM(CrewMember_currentShipId_offset);
+#define CrewMember_currentShipId(crew) (MEMBER(ftlbase, CrewMember, crew, int, currentShipId))
+
 // CrewMemberFactory
 
 DECLSYM(CrewMemberFactory_Factory);

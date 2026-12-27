@@ -43,3 +43,32 @@ DECLSYM(ShipSystem_healthState_offset);
 // how much is locked by ion damage or after using it, or -1 while it is in use
 DECLSYM(ShipSystem_iLockCount_offset);
 #define ShipSystem_iLockCount(sys) MEMBER(ftlbase, ShipSystem, sys, int, iLockCount)
+
+typedef int (*FUNCTYPE(ShipSystem_GetEffectivePower))(ShipSystem* self);
+DECLFUNC(ShipSystem_GetEffectivePower);
+#define ShipSystem_GetEffectivePower(self) FCALL(ftlbase, ShipSystem_GetEffectivePower, self)
+
+// Shields
+
+typedef struct ShieldPower {
+    int layers;
+    int maxLayers;
+    int super;
+    int maxSuper;
+} ShieldPower;
+
+DECLSYM(Shields_Save);
+DECLSYM(Shields_power_offset);
+#define Shields_power(sys) (&MEMBER(ftlbase, Shields, sys, ShieldPower, power))
+
+// CloakingSystem
+
+DECLSYM(CloakingSystem_Save);
+DECLSYM(CloakingSystem_bTurnedOn_offset);
+#define CloakingSystem_bTurnedOn(sys) MEMBER(ftlbase, CloakingSystem, sys, bool, bTurnedOn)
+
+// BatterySystem
+
+DECLSYM(BatterySystem_Ready);
+DECLSYM(BatterySystem_bTurnedOn_offset);
+#define BatterySystem_bTurnedOn(sys) MEMBER(ftlbase, BatterySystem, sys, bool, bTurnedOn)

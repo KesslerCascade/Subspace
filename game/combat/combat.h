@@ -80,3 +80,35 @@ void damageEnd(void);
 // Around ShipManager::DamageSystem
 void damageSystemBegin(ShipManager* mgr, int room);
 void damageSystemEnd(void);
+
+// ---- State ----------------
+
+// The parts of the state that can be read in this version of FTL
+enum COMBAT_SCAN_ENUM {
+    SCAN_SHIELDS  = 0x0001,
+    SCAN_POWER    = 0x0002,
+    SCAN_CLOAK    = 0x0004,
+    SCAN_BATTERY  = 0x0008,
+    SCAN_HACKING  = 0x0010,
+    SCAN_DRONES   = 0x0020,
+    SCAN_FIRES    = 0x0040,
+    SCAN_BREACHES = 0x0080,
+    SCAN_CREW     = 0x0100,
+};
+extern int combatScans;
+
+// Compares both ships with what they were like in the last frame. The enemy is NULL outside of a fight.
+void stateScan(ShipManager* player, ShipManager* enemy);
+void stateSnapshot(void);   // the next scan logs everything
+void stateHullHit(int ship, int hull);   // so much of it is in the log already
+void stateReset(void);
+
+// The same for the crew of both, wherever they are
+void crewStateScan(void);
+void crewStateSnapshot(void);
+void crewStateForgetEnemy(void);   // new ones can be at the same addresses
+void crewStateReset(void);
+
+// Around ShipManager::DamageCrew
+void crewHitBegin(CrewMember* member);
+void crewHitEnd(void);

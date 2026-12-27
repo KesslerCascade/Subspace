@@ -118,9 +118,11 @@ add_custom_command(
 
 add_executable(subspacegame
     combat/batch.c
+    combat/crewstate.c
     combat/damage.c
     combat/fight.c
     combat/shots.c
+    combat/state.c
     control/controlclient.c
     control/controlconnect.c
     control/messagequeue.c
@@ -208,6 +210,7 @@ add_executable(subspacegame
     hook/shipmanager/shipmanager_damagearea.c
     hook/shipmanager/shipmanager_damagebeam.c
     hook/shipmanager/shipmanager_damagehull.c
+    hook/shipmanager/shipmanager_damagecrew.c
     hook/shipmanager/shipmanager_damagesystem.c
     hook/shipmanager/shipmanager_jumpleave.c
     hook/shipmanager/shipmanager_modifydronecount.c

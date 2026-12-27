@@ -243,3 +243,162 @@ Symbol SYM(CrewMemberFactory_OnLoop) = {
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN17CrewMemberFactory6OnLoopEv" },
              { 0 } }
 };
+
+// Anything but full health, or something that will soon take some of it
+DisasmTrace CrewMember_CanHeal_trace = {
+    .c    = DTRACE_VTABLE,
+    .cstr = "10CrewMember",
+    .ops  = { { I_MOVSS,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argout = { 0, DT_OUT_SYM2 },
+                .outip  = DT_OUT_SYM1 },   // this->health.first
+             { I_UCOMISS },                // health.second
+             { I_JP },
+             { I_JNZ },
+             { I_PUSH },
+             { I_MOV },
+             { I_PUSH },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // the register that keeps this
+             { I_AND },
+             { I_CMP,
+                .argf   = { ARG_REG, ARG_ADDR },
+                .args   = { { REG_ECX }, { .addr = 0 } },
+                .argout = { DT_OUT_SYM3 } },   // this->bSuffocating
+             { I_JNZ },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM4 } },   // this->iOnFire > 0
+             { I_TEST },
+             { DT_OP(JMP), .inst = I_JLE },
+             { I_MOVZX,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM5 } },   // this->bFighting
+             { I_TEST },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(CrewMember_CanHeal),
+              &SYM(CrewMember_health_offset),
+              &SYM(CrewMember_bSuffocating_offset),
+              &SYM(CrewMember_iOnFire_offset),
+              &SYM(CrewMember_bFighting_offset) }
+};
+
+Symbol SYM(CrewMember_CanHeal) = {
+    SYMNAME("CrewMember::CanHeal"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_CanHeal_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_health_offset) = {
+    SYMNAME("CrewMember->health"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_CanHeal_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_bSuffocating_offset) = {
+    SYMNAME("CrewMember->bSuffocating"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_CanHeal_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_iOnFire_offset) = {
+    SYMNAME("CrewMember->iOnFire"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_CanHeal_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_bFighting_offset) = {
+    SYMNAME("CrewMember->bFighting"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_CanHeal_trace }, { 0 } }
+};
+
+// return iRoomId == roomId;
+DisasmTrace CrewMember_InsideRoom_trace = {
+    .c    = DTRACE_VTABLE,
+    .cstr = "10CrewMember",
+    .ops  = { { I_MOV,
+                .argf  = { 0, ARG_REG },
+                .args  = { { 0 }, { REG_ESP } },
+                .outip = DT_OUT_SYM1 },   // roomId
+             { I_CMP,
+                .argf   = { ARG_REG },
+                .args   = { { REG_ECX } },
+                .argout = { DT_OUT_SYM2 } },   // this->iRoomId
+             { I_SETZ },
+             { I_RETN },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(CrewMember_InsideRoom),
+              &SYM(CrewMember_iRoomId_offset) }
+};
+
+Symbol SYM(CrewMember_InsideRoom) = {
+    SYMNAME("CrewMember::InsideRoom"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_InsideRoom_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_iRoomId_offset) = {
+    SYMNAME("CrewMember->iRoomId"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_InsideRoom_trace }, { 0 } }
+};
+
+// return iShipId == 0 && !IsDead() && !bMindControlled;
+DisasmTrace CrewMember_GetControllable_trace = {
+    .c    = DTRACE_VTABLE,
+    .cstr = "10CrewMember",
+    .ops  = { { I_MOV,
+                .argf  = { 0, ARG_REG },
+                .args  = { { 0 }, { REG_ECX } },
+                .outip = DT_OUT_SYM1 },   // this->iShipId
+             { I_TEST },
+             { DT_OP(JMP), .inst = I_JZ },
+             { DT_OP(SKIP), .imin = 8, .imax = 10 },
+             { I_MOVZX,
+                .argf   = { 0, ARG_ADDR },
+                .argsym = { 0, &SYM(CrewMember_bDead_offset) } },   // IsDead is inlined
+             { I_TEST },
+             { I_JNZ },
+             { I_MOVZX, .argout = { 0, DT_OUT_SYM2 } },   // this->bMindControlled
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(CrewMember_GetControllable),
+              &SYM(CrewMember_bMindControlled_offset) }
+};
+
+Symbol SYM(CrewMember_GetControllable) = {
+    SYMNAME("CrewMember::GetControllable"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_GetControllable_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_bMindControlled_offset) = {
+    SYMNAME("CrewMember->bMindControlled"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_GetControllable_trace }, { 0 } }
+};
+
+// currentShipId = shipId; crewAnim->currentShipId = shipId;
+DisasmTrace CrewMember_SetCurrentShip_trace = {
+    .c    = DTRACE_FUNCS,
+    .ops  = { { I_MOV,
+                .argf  = { 0, ARG_REG },
+                .args  = { { 0 }, { REG_ESP } },
+                .outip = DT_OUT_SYM1 },                                             // shipId
+             { I_MOV, .argf = { 0, ARG_REG }, .args = { { 0 }, { REG_ECX } } },   // this->crewAnim
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { REG_ECX }, { REG_EAX } },
+                .argout = { DT_OUT_SYM2 } },   // this->currentShipId
+             { I_MOV, .argf = { ARG_REG, ARG_REG }, .args = { { REG_EDX }, { REG_EAX } } },
+             { I_RETN },
+             { DT_OP(FINISH) } },
+    .out  = { &SYM(CrewMember_SetCurrentShip),
+              &SYM(CrewMember_currentShipId_offset) }
+};
+
+Symbol SYM(CrewMember_SetCurrentShip) = {
+    SYMNAME("CrewMember::SetCurrentShip"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_SetCurrentShip_trace }, { 0 } }
+};
+
+Symbol SYM(CrewMember_currentShipId_offset) = {
+    SYMNAME("CrewMember->currentShipId"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CrewMember_SetCurrentShip_trace }, { 0 } }
+};

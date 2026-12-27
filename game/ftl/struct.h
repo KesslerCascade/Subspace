@@ -22,6 +22,10 @@ typedef struct GL_Color {
     float a;
 } GL_Color;
 
+typedef struct Point {
+    int x, y;
+} Point;
+
 typedef struct Pointf {
     float x, y;
 } Pointf;
