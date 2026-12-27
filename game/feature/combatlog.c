@@ -142,7 +142,6 @@ SubspaceFeature CombatLog_feature = {
                         &SYM(ShipManager_myBlueprint_offset),
                         &SYM(ShipBlueprint_blueprintName_offset),
                         &SYM(ShipManager_bDestroyed_offset),
-                        &SYM(ShipManager_bJumping_offset),
                         &SYM(ShipManager_hostile_offset),
                         &SYM(ShipManager_weaponSystem_offset),
                         &SYM(WeaponSystem_weapons_offset),

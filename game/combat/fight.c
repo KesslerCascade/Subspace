@@ -81,10 +81,9 @@ static void fightStart(WorldManager* world, CompleteShip* player, CompleteShip* 
     stateSnapshot();
     crewStateSnapshot();
 
-    combatFight.active  = true;
-    combatFight.enemy   = enemy;
-    combatFight.ended   = NULL;
-    combatFight.leaving = false;
+    combatFight.active = true;
+    combatFight.enemy  = enemy;
+    combatFight.ended  = NULL;
 }
 
 static void fightEnd(strref result, CompleteShip* enemy)
@@ -95,8 +94,8 @@ static void fightEnd(strref result, CompleteShip* enemy)
               shipHull(enemy));
 
     combatFight.active = false;
-    // after a truce the same ship can turn hostile again
-    combatFight.ended = strEq(result, _S"Peace") ? NULL : enemy;
+    // a ship that gave up can turn hostile again
+    combatFight.ended = strEq(result, _S"Surrender") ? NULL : enemy;
 }
 
 static bool isDestroyed(CompleteShip* ship)
@@ -123,8 +122,7 @@ static void fightScan(WorldManager* world, CompleteShip* player)
         else if (CompleteShip_DeadCrew(enemy))
             fightEnd(_S"CrewKilled", enemy);
         else if (!ShipManager_hostile(mgr))
-            fightEnd(combatFight.leaving ? _S"Escaped" : _S"Peace", enemy);
-        combatFight.leaving = ShipManager_bJumping(mgr);
+            fightEnd(_S"Surrender", enemy);
     } else if (enemy && enemy != combatFight.ended && ShipManager_hostile(mgr) &&
                !isDestroyed(enemy) && !isDestroyed(player) && !CompleteShip_DeadCrew(enemy)) {
         fightStart(world, player, enemy);
@@ -189,10 +187,11 @@ void combatNewShip(void)
     combatFight.ended = NULL;
 }
 
-void combatPlayerJump(void)
+void combatJump(bool player)
 {
+    // FTL counts an enemy as destroyed as soon as it is gone
     if (combatLogging && combatFight.active)
-        fightEnd(_S"PlayerJumped", combatFight.enemy);
+        fightEnd(player ? _S"PlayerJumped" : _S"Escaped", combatFight.enemy);
 }
 
 void combatGameOver(bool victory)

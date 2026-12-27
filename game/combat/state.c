@@ -24,6 +24,7 @@ typedef struct SystemState {
     bool attached;   // hacking
     bool pulse;
     int hacked;      // the type of the system
+    int hackedRoom;
 } SystemState;
 
 typedef struct DroneState {
@@ -80,16 +81,18 @@ static void scanHacking(ShipState* st, int ship, SystemState* sys)
     bool pulse = attached && ShipSystem_iLockCount(sys->system) == -1;
     bool add   = shouldAdd(st);
 
-    if (attached)
-        sys->hacked = ShipSystem_iSystemType(target);
+    if (attached) {
+        sys->hacked     = ShipSystem_iSystemType(target);
+        sys->hackedRoom = ShipSystem_roomId(target);
+    }
     strref name = (strref)systemName(sys->hacked);
 
     if (add && attached && !sys->attached)
-        combatAdd(&Log_Hack, ship, name, _S"Attached");
+        combatAdd(&Log_Hack, ship, name, sys->hackedRoom, _S"Attached");
     if (add && pulse != sys->pulse)
-        combatAdd(&Log_Hack, ship, name, pulse ? _S"Pulse" : _S"Ended");
+        combatAdd(&Log_Hack, ship, name, sys->hackedRoom, pulse ? _S"Pulse" : _S"Ended");
     if (add && !attached && sys->attached)
-        combatAdd(&Log_Hack, ship, name, _S"Detached");
+        combatAdd(&Log_Hack, ship, name, sys->hackedRoom, _S"Detached");
 
     sys->attached = attached;
     sys->pulse    = pulse;
@@ -105,6 +108,7 @@ static void scanSystems(ShipState* st, int ship)
         SystemState* sys   = &st->systems[i];
         int type           = ShipSystem_iSystemType(system);
         strref name        = (strref)systemName(type);
+        int room           = ShipSystem_roomId(system);
         int health         = ShipSystem_health(system);
         int maxHealth      = ShipSystem_maxHealth(system);
         int ion            = ShipSystem_iLockCount(system);
@@ -118,9 +122,9 @@ static void scanSystems(ShipState* st, int ship)
 
         if ((isnew || health != sys->health || maxHealth != sys->maxHealth || ion != sys->ion) &&
             shouldAdd(st))
-            combatAdd(&Log_System, ship, name, health, maxHealth, ion);
+            combatAdd(&Log_System, ship, name, room, health, maxHealth, ion);
         if (combatScans & SCAN_POWER && (isnew || power != sys->power) && shouldAdd(st))
-            combatAdd(&Log_Power, ship, name, power);
+            combatAdd(&Log_Power, ship, name, room, power);
 
         sys->health    = health;
         sys->maxHealth = maxHealth;

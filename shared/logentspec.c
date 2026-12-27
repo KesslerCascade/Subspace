@@ -45,6 +45,13 @@ LogEntSpec Log_Ship = { .id         = "Ship",
                         .paramTypes = { LP_STRING },
                         .paramNames = { "name" } };
 
+// A ship other than the player's jumped away
+LogEntSpec Log_Escape = { .id         = "Escape",
+                          .numParams  = 1,
+                          .priority   = 2,
+                          .paramTypes = { LP_STRING },
+                          .paramNames = { "name" } };
+
 LogEntSpec Log_Sector = {
     .id         = "Sector",
     .numParams  = 2,
@@ -190,7 +197,7 @@ LogEntSpec Log_FightStart = {
     .paramNames  = { "name",    "hull", "maxhull", "enemyhull", "enemymaxhull", "stage", "hazard",  "resumed" }
 };
 
-// The result is Destroyed, CrewKilled, Escaped, PlayerJumped, Peace or Defeat
+// The result is Destroyed, CrewKilled, Escaped, PlayerJumped, Surrender or Defeat
 LogEntSpec Log_FightEnd = {
     .id          = "FightEnd",
     .combat      = true,
@@ -246,22 +253,23 @@ LogEntSpec Log_Shields = {
     .paramNames  = { "ship",  "layers", "maxlayers", "super" }
 };
 
-// Ion is how much of it is locked, or -1 if it is while in use, such as a cloak
+// Ion is how much of it is locked, or -1 if it is while in use, such as a cloak. A ship can have more than
+// one of the same system, in different rooms: the artillery of the flagship.
 LogEntSpec Log_System = {
     .id          = "System",
     .combat      = true,
-    .numParams   = 5,
-    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT,   LP_INT,      LP_INT },
-    .paramNames  = { "ship",  "system",  "health", "maxhealth", "ion"  }
+    .numParams   = 6,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT, LP_INT,   LP_INT,      LP_INT },
+    .paramNames  = { "ship",  "system",  "room", "health", "maxhealth", "ion"  }
 };
 
 LogEntSpec Log_Power = {
     .id          = "Power",
     .combat      = true,
     .hiddenEnemy = true,
-    .numParams   = 3,
-    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT  },
-    .paramNames  = { "ship",  "system",  "power" }
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT, LP_INT  },
+    .paramNames  = { "ship",  "system",  "room", "power" }
 };
 
 LogEntSpec Log_Cloak = {
@@ -284,9 +292,9 @@ LogEntSpec Log_Battery = {
 LogEntSpec Log_Hack = {
     .id          = "Hack",
     .combat      = true,
-    .numParams   = 3,
-    .paramTypes  = { LP_SHIP, LP_STRING, LP_STRING },
-    .paramNames  = { "ship",  "system",  "state"   }
+    .numParams   = 4,
+    .paramTypes  = { LP_SHIP, LP_STRING, LP_INT, LP_STRING },
+    .paramNames  = { "ship",  "system",  "room", "state"   }
 };
 
 // The ship is the crew member's own

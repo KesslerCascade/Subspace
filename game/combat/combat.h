@@ -28,7 +28,6 @@ typedef struct CombatFight {
     bool active;
     CompleteShip* enemy;   // the ship being fought
     CompleteShip* ended;   // the fight against this one is over, so it doesn't start another
-    bool leaving;          // the enemy is about to jump away
 } CombatFight;
 
 extern CombatFight combatFight;
@@ -36,10 +35,10 @@ extern CombatFight combatFight;
 // After WorldManager::OnLoop: compares the state of the world with that of the last frame
 void combatScan(WorldManager* world);
 
-void combatReset(void);        // a run was started or loaded, or logging turned off
+void combatReset(void);           // a run was started or loaded, or logging turned off
 void combatClearLocation(void);   // the enemy and all projectiles are gone
-void combatNewShip(void);      // another enemy appeared at the same beacon
-void combatPlayerJump(void);
+void combatNewShip(void);         // another enemy appeared at the same beacon
+void combatJump(bool player);     // the player or else the enemy is leaving
 void combatGameOver(bool victory);
 
 // ---- Shots ----------------
@@ -54,8 +53,9 @@ enum SHOT_FROM_ENUM {
 
 enum SHOTCLASS_ENUM { SHOT_PROJECTILE, SHOT_BOMB, SHOT_BEAM, SHOT_BATTERY };
 
-// Around what calls Projectile::Initialize. The weapon is only for SHOT_FROM_WEAPON.
-void shotFrom(int source, ProjectileFactory* weapon);
+// Around what calls Projectile::Initialize. The origin is a ProjectileFactory for SHOT_FROM_WEAPON and the
+// ShipManager for SHOT_FROM_CRYSTAL.
+void shotFrom(int source, void* origin);
 void shotInit(Projectile* proj, WeaponBlueprint* blueprint);
 
 // Around CollisionCheck. Whatever is damaged in between was damaged by that projectile.

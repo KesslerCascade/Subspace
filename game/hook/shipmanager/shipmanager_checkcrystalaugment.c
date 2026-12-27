@@ -7,7 +7,7 @@
 
 int ShipManager_CheckCrystalAugment_pre(ShipManager* self, Pointf location)
 {
-    shotFrom(SHOT_FROM_CRYSTAL, NULL);
+    shotFrom(SHOT_FROM_CRYSTAL, self);
     return 1;
 }
 
@@ -20,12 +20,14 @@ void ShipManager_CheckCrystalAugment_post(ShipManager* self, Pointf location)
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
-    return hookFunction(base, ShipManager_CheckCrystalAugment, ShipManager_CheckCrystalAugment_pre, ShipManager_CheckCrystalAugment_post);
+    return hookFunction(base,
+                        ShipManager_CheckCrystalAugment,
+                        ShipManager_CheckCrystalAugment_pre,
+                        ShipManager_CheckCrystalAugment_post);
 }
 
 Patch patch_ShipManager_CheckCrystalAugment = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
-    .requiredSymbols = { &SYM(ShipManager_CheckCrystalAugment),
-                        0 }
+    .requiredSymbols = { &SYM(ShipManager_CheckCrystalAugment), 0 }
 };

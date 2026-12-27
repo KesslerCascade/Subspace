@@ -16,6 +16,7 @@ static LogEntSpec* specs[] = {
     &Log_Event,
     &Log_Sector,
     &Log_Ship,
+    &Log_Escape,
     &Log_Start,
     &Log_InvAdd,
     &Log_InvMove,

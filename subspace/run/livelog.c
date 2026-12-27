@@ -69,8 +69,12 @@ static void checkHeader(LiveLog* self, int64 size, string* out)
         fileRead(self->file, buf, len, &got);
         strSetLen(&found, (uint32)got);
     }
-    if (!strEq(header, found))
+    if (!strEq(header, found)) {
+        // the byte order mark is only for the start of the file
+        if (size > 0)
+            strSubStrI(&header, 3, strEnd);
         strAppend(out, header);
+    }
 
     strDestroy(&header);
     strDestroy(&found);

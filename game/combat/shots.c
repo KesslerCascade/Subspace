@@ -38,7 +38,7 @@ static struct {
 
 // where the next projectile comes from
 static int fromSource;
-static ProjectileFactory* fromWeapon;
+static void* fromOrigin;
 
 // the check going on
 static struct {
@@ -87,10 +87,10 @@ static void removeShot(int idx)
 
 // ---- Launch ----------------
 
-void shotFrom(int source, ProjectileFactory* weapon)
+void shotFrom(int source, void* origin)
 {
     fromSource = source;
-    fromWeapon = weapon;
+    fromOrigin = origin;
 }
 
 // Counts from 1. Returns 0 if the weapon isn't in the weapon system of the ship.
@@ -124,11 +124,13 @@ void shotInit(Projectile* proj, WeaponBlueprint* blueprint)
     Shot shot = { .proj = proj, .blueprint = blueprint, .source = fromSource };
     if (fromSource == SHOT_FROM_WEAPON) {
         CompleteShip* player = WorldManager_playerShip(CApp_world(theApp));
-        shot.slot            = weaponSlot(player, fromWeapon);
+        shot.slot            = weaponSlot(player, fromOrigin);
         if (shot.slot == 0 && player)
-            shot.slot = weaponSlot(CompleteShip_enemyShip(player), fromWeapon);
+            shot.slot = weaponSlot(CompleteShip_enemyShip(player), fromOrigin);
         if (shot.slot == 0)
             shot.source = SHOT_FROM_ARTILLERY;
+    } else if (fromSource == SHOT_FROM_CRYSTAL) {
+        shot.ship = combatShip(ShipManager_ship((ShipManager*)fromOrigin));
     }
 
     // whatever was at the same address before is gone
@@ -141,7 +143,9 @@ void shotInit(Projectile* proj, WeaponBlueprint* blueprint)
 static void launch(Shot* shot, int shotclass)
 {
     shot->num       = ++shots.lastNum;
-    shot->ship      = Projectile_ownerId(shot->proj);
+    // crystals have no owner
+    if (shot->source != SHOT_FROM_CRYSTAL)
+        shot->ship = Projectile_ownerId(shot->proj);
     shot->selfId    = Projectile_selfId(shot->proj);
     shot->shotclass = shotclass;
 
