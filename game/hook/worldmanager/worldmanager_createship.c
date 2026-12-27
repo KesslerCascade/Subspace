@@ -2,6 +2,7 @@
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "ftl/globals.h"
+#include "ftl/location.h"
 #include "ftl/settings.h"
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
@@ -18,10 +19,7 @@ int WorldManager_CreateShip_pre(WorldManager* self, ShipEvent* ship, bool boss)
             // grab the blueprint name from BlueprintManager::GetShipBlueprint
             gc.loadingBossShip = true;
         } else {
-            // TODO: This offset should really be found through a DisasmTrace.
-            // However, it's not referenced in any convenient places and would be a big PITA, plus
-            // it's the same in all supported versions, so just hardcoded it for now.
-            basic_string* shipname = ship ? (basic_string*)((char*)ship + 4) : NULL;
+            basic_string* shipname = ship ? ShipEvent_name(ship) : NULL;
             if (shipname && shipname->len > 0) {
                 runLogSend(&Log_Ship, shipname->buf);
             }
@@ -52,5 +50,5 @@ static bool apply(addr_t base, Patch* p, PatchState* ps)
 Patch patch_WorldManager_CreateShip = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
-    .requiredSymbols = { &SYM(WorldManager_CreateShip), 0 }
+    .requiredSymbols = { &SYM(WorldManager_CreateShip), &SYM(ShipEvent_name_offset), 0 }
 };

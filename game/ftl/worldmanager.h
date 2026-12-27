@@ -9,6 +9,7 @@ int subspace_WorldManager_ctor_pre(WorldManager* self);
 // FTL functions & hooks below
 
 extern DisasmTrace WorldManager_CreateShip_trace;
+extern DisasmTrace WorldManager_CreateShip_event_trace;
 extern DisasmTrace WorldManager_StartGame_trace;
 extern DisasmTrace WorldManager_OnInit_trace;
 extern DisasmTrace WorldManager_Restart_trace;

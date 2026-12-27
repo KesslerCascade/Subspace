@@ -131,6 +131,46 @@ FuncInfo FUNCINFO(WorldManager_CreateShip) = {
     .rettype = RET_PTR
 };
 
+// Without a blueprint, CreateShip generates a ship, and passes a copy of the ShipEvent. This
+// follows the copy constructor, which goes through the members in order: present, then name.
+DisasmTrace WorldManager_CreateShip_event_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_CreateShip),
+    .ops  = { { DT_OP(SKIP), .imin = 35, .imax = 60, .flow = DT_FLOW_JMP_BOTH },
+             { I_TEST },                              // if (ship.auto_blueprint.length() > 0)
+              { DT_OP(SKIP), .imin = 1, .imax = 1 },   // both branches start with the call
+              { DT_OP(CALL) },   // CALL ShipEvent::ShipEvent(const ShipEvent&)
+              { I_PUSH },
+             { DT_OP(SKIP), .imin = 6, .imax = 14 },
+             { I_ADD,
+                .argf   = { ARG_REG },
+                .args   = { { REG_ECX } },
+                .argcap = { 0, DT_CAPTURE1 },
+                .argout = { 0, DT_OUT_SYM1 } },   // &this->name
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOVZX,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .disp = 0 } } },   // other.present
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_REG },
+                .args = { { REG_ECX } } },   // this->present = other.present
+              { DT_OP(SKIP), .imin = 1, .imax = 5 },
+             { I_MOV,
+                .argf   = { 0, ARG_ADDR },
+                .argcap = { 0, DT_MATCH1 } },   // other.name, at the same offset
+              { DT_OP(SKIP), .imin = 2, .imax = 6 },
+             { I_CALL },                       // construct this->name
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipEvent_name_offset) }
+};
+
+Symbol SYM(ShipEvent_name_offset) = {
+    SYMNAME("ShipEvent->name"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateShip_event_trace },
+             { 0 } }
+};
+
 Symbol SYM(WorldManager_bossShip_offset) = {
     SYMNAME("WorldManager->bossShip"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateShip_trace }, { 0 } }
