@@ -276,6 +276,7 @@ const CxUiBackend _cxuiGtk4Backend = {
     .monitors         = _cxuiGtk4Monitors,
     .clipboardSetText = _cxuiGtk4ClipboardSetText,
     .clipboardGetText = _cxuiGtk4ClipboardGetText,
+    .clipboardSetImage = _cxuiGtk4ClipboardSetImage,
     .keepAwake        = _cxuiGtk4KeepAwake,
 
     .messageBox = _cxuiGtk4MessageBox,

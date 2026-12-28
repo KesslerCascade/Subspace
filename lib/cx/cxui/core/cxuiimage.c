@@ -71,6 +71,29 @@ CxUiSize cxuiImageSize(CxUiImage* img)
     return (CxUiSize){ img->_rect.w, img->_rect.h };
 }
 
+static uint8 unpremul(uint8 c, uint8 a)
+{
+    return a ? (uint8)((c * 255 + a / 2) / a) : 0;
+}
+
+_Use_decl_annotations_
+void cxuiImagePixels(CxUiImage* img, int32 stride, uint8* px)
+{
+    int32 from;
+    const uint8* rows = _cxuiImageRows(img, &from);
+    for (int32 y = 0; y < img->_rect.h; y++) {
+        const uint8* src = rows + (size_t)y * from;
+        uint8* dst       = px + (size_t)y * stride;
+        for (int32 x = 0; x < img->_rect.w; x++, src += 4, dst += 4) {
+            uint8 a = src[3];
+            dst[0]  = unpremul(src[2], a);
+            dst[1]  = unpremul(src[1], a);
+            dst[2]  = unpremul(src[0], a);
+            dst[3]  = a;
+        }
+    }
+}
+
 _Use_decl_annotations_
 void* _cxuiImageNative(CxUiImage* root, const CxUiDrawOps* ops)
 {

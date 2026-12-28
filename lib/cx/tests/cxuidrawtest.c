@@ -553,10 +553,102 @@ static int test_draw_pimage(void)
     return forEachEngine(checkImages);
 }
 
+static void drawIntoImage(CxUiDraw* d, void* ctx)
+{
+    CxUiSize sz = cxuiDrawSize(d);
+    if (sz.w == PW && sz.h == PH && cxuiDrawScale(d) == 1.5f)
+        *(bool*)ctx = true;
+    cxuiDrawFill(d, 10, 10, 20, 5, red);
+    cxuiDrawFill(d, PW - 4, PH - 4, 40, 40, blue);
+}
+
+static void drawIntoImageText(CxUiDraw* d, void* ctx)
+{
+    cxuiDrawFill(d, 0, 0, PW, PH, white);
+    cxuiDrawText(d, (CxUiFont*)ctx, 4, 4, _S"Illumination", black);
+}
+
+// Drawing into an image needs no canvas. What isn't drawn is black, all of it is opaque, and text
+// has no color of its own but with GDI.
+static int test_draw_ptoimage(void)
+{
+    bool sized     = false;
+    CxUiImage* img = cxuiDrawToImage(PW, PH, 1.5f, drawIntoImage, &sized);
+    if (!img)
+        TEST_SKIP(_SL("no drawing engines on this platform yet"), stvNone);
+    if (!sized)
+        TEST_FAIL(1, _SL("the size or scale is wrong while drawing"), stvNone);
+
+    static uint8 got[PW * PH * 4];
+    Image want;
+    cxuiImagePixels(img, PW * 4, got);
+    imgFill(&want, 0, 0, PW, PH, black);
+    imgFill(&want, 10, 10, 20, 5, red);
+    imgFill(&want, PW - 4, PH - 4, 4, 4, blue);
+    int32 at = imgDiff(&want, got, 0);
+    if (at >= 0)
+        return failAt(_S"image", _S"shapes", &want, got, at);
+    for (int32 i = 3; i < (int32)sizeof(got); i += 4) {
+        if (got[i] != 255)
+            TEST_FAIL(1, _SL("a drawn image has alpha ${int}"), stvar(int32, got[i]));
+    }
+    objRelease(&img);
+
+    CxUiFont* f = cxuiFontCreate(&(CxUiFontDesc){ .faces = _S"sans", .size = -16 }, 1.0f);
+    img         = cxuiDrawToImage(PW, PH, 1.0f, drawIntoImageText, f);
+    objRelease(&f);
+    cxuiImagePixels(img, PW * 4, got);
+    objRelease(&img);
+    CxUiTestOffscreen* o = cxuiTestOffscreenCreate(CXUI_Draw_Auto, PW, PH);
+    bool gdi             = o && strEq(cxuiTestOffscreenEngine(o), _S"gdi");
+    cxuiTestOffscreenDestroy(&o);
+    int32 ink = 0, colored = 0;
+    for (int32 i = 0; i < PW * PH; i++) {
+        uint8* p = &got[i * 4];
+        ink += p[0] < 128;
+        colored += p[0] != p[1] || p[1] != p[2];
+    }
+    if (ink == 0 || (colored > 0 && !gdi))
+        TEST_FAIL(1, _SL("text has ${int} dark pixels and ${int} with a color"), stvar(int32, ink), stvar(int32, colored));
+
+    if (cxuiDrawToImage(0, 10, 1.0f, drawIntoImage, &sized))
+        TEST_FAIL(1, _SL("an image without a width"), stvNone);
+    return 0;
+}
+
+// Pixels come back out as they went in, from a part of an image too, with rows any distance apart.
+static int test_draw_ppixels(void)
+{
+    uint8 in[4 * 3 * 4], out[2 * 3 * 4 + 8];
+    for (int32 i = 0; i < 4 * 3; i++) {
+        in[i * 4]     = (uint8)(i * 20);
+        in[i * 4 + 1] = (uint8)(255 - i * 20);
+        in[i * 4 + 2] = 7;
+        in[i * 4 + 3] = 255;
+    }
+    in[(4 + 1) * 4 + 3] = 0;     // the pixel at 1,1 has no color left
+    in[(4 + 2) * 4 + 3] = 128;   // the one at 2,1 may be off by a little
+    CxUiImage* img = cxuiImageCreateRGBA(4, 3, 4 * 4, in);
+    CxUiImage* sub = cxuiImageCreateSub(img, (CxUiRect){ 1, 1, 2, 2 });
+    memset(out, 0xEE, sizeof(out));
+    cxuiImagePixels(sub, 2 * 4 + 4, out);
+    objRelease(&sub);
+    objRelease(&img);
+
+    static const uint8 none[4] = { 0 };
+    bool ok = !memcmp(out, none, 4) && out[7] == 128 && out[8] == 0xEE && out[11] == 0xEE &&
+        !memcmp(&out[12], &in[(8 + 1) * 4], 8) && out[20] == 0xEE;
+    for (int32 ch = 0; ch < 3; ch++)
+        ok = ok && abs((int32)out[4 + ch] - (int32)in[(4 + 2) * 4 + ch]) <= 1;
+    if (!ok)
+        TEST_FAIL(1, _SL("an image's pixels came back different"), stvNone);
+    return 0;
+}
+
 static int test_draw_grp_pixels(void)
 {
     TEST_CHAIN(test_draw_pshapes, test_draw_pclip, test_draw_palpha, test_draw_ppartial, test_draw_pline, test_draw_ptext,
-               test_draw_pcells, test_draw_pmono, test_draw_pimage);
+               test_draw_pcells, test_draw_pmono, test_draw_pimage, test_draw_ptoimage, test_draw_ppixels);
 }
 
 testfunc cxuidrawtest_funcs[] = {
@@ -569,6 +661,8 @@ testfunc cxuidrawtest_funcs[] = {
     { "pcells", test_draw_pcells },
     { "pmono", test_draw_pmono },
     { "pimage", test_draw_pimage },
+    { "ptoimage", test_draw_ptoimage },
+    { "ppixels", test_draw_ppixels },
     { "grp_pixels", test_draw_grp_pixels },
     { 0, 0 },
 };

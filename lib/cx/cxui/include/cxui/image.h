@@ -60,6 +60,16 @@ _Ret_maybenull_ CxUiImage* cxuiImageCreateSub(_In_ CxUiImage* img, CxUiRect r);
 /// @return Its size in pixels
 CxUiSize cxuiImageSize(_In_ CxUiImage* img);
 
+/// Copies an image's pixels out, such as to save it to a file
+///
+/// The image keeps them premultiplied, so colors that are partly transparent may come back
+/// slightly different.
+///
+/// @param img The image
+/// @param stride Bytes from the start of one row to the next in px, at least 4 times the width
+/// @param px Receives bytes R, G, B, A per pixel, alpha not premultiplied, top row first
+void cxuiImagePixels(_In_ CxUiImage* img, int32 stride, _Out_ uint8* px);
+
 CX_C_END
 
 /// @}  // end of cxui_image group

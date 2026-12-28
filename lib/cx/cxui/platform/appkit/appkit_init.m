@@ -440,6 +440,7 @@ const CxUiBackend _cxuiAppKitBackend = {
     .monitors         = _cxuiAppKitMonitors,
     .clipboardSetText = _cxuiAppKitClipboardSetText,
     .clipboardGetText = _cxuiAppKitClipboardGetText,
+    .clipboardSetImage = _cxuiAppKitClipboardSetImage,
     .keepAwake        = _cxuiAppKitKeepAwake,
 
     .messageBox = _cxuiAppKitMessageBox,

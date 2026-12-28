@@ -5,6 +5,7 @@
 
 #include <cx/closure.h>
 #include <cxui/cxui_shared.h>
+#include <cxui/image.h>
 
 CX_C_BEGIN
 
@@ -51,6 +52,15 @@ bool cxuiClipboardSetText(_In_opt_ strref text);
 /// @param out Receives the text; emptied if there is none
 /// @return true if the clipboard held text
 bool cxuiClipboardGetText(_Inout_ string* out);
+
+/// Puts an image on the clipboard, replacing what was there
+///
+/// Other programs get it in the formats usual on the platform, with its transparency where they
+/// support it. On Linux it stays after the program ends only as text does.
+///
+/// @param img The image; it isn't needed any more once this returns
+/// @return false if the clipboard couldn't be used
+bool cxuiClipboardSetImage(_In_ CxUiImage* img);
 
 /// Lists the monitors
 ///

@@ -399,6 +399,7 @@ typedef struct CxUiBackend {
     bool (*clipboardSetText)(strref text);
     // May run a nested loop while another program answers; must return when cxui shuts down.
     bool (*clipboardGetText)(string* out);
+    bool (*clipboardSetImage)(CxUiImage* img);
     // Keeps the display awake or lets it sleep; reason is never empty. On while on replaces the
     // reason. The core turns it off before the backend shuts down.
     bool (*keepAwake)(bool on, strref reason);

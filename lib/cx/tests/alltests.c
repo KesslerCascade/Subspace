@@ -1225,6 +1225,8 @@ static const testspec tests[] = {
     { "cxui: Draw Pixels: Cell Runs", "cxuidrawtest", "pcells" },
     { "cxui: Draw Pixels: Monospace", "cxuidrawtest", "pmono" },
     { "cxui: Draw Pixels: Images", "cxuidrawtest", "pimage" },
+    { "cxui: Draw Pixels: Into An Image", "cxuidrawtest", "ptoimage" },
+    { "cxui: Draw Pixels: Copied Out", "cxuidrawtest", "ppixels" },
     { "cxui: Display Locale", "cxuidisplaytest", "locale" },
     { "cxui: Display Sessions", "cxuidisplaytest", "sessions" },
     { "cxui: Display Flood", "cxuidisplaytest", "flood" },

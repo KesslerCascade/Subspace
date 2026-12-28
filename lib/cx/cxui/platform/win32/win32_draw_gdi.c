@@ -578,7 +578,7 @@ static void gdiImage(void* tp, void* ip, CxUiRect src, CxUiRect dst)
     }
 }
 
-static void gdiTestRead(void* tp, uint8* rgba)
+static void gdiRead(void* tp, uint8* rgba)
 {
     _cxuiWin32BufferRead(&((GdiTarget*)tp)->bb, rgba);
 }
@@ -602,5 +602,5 @@ const CxUiDrawOps _cxuiWin32GdiOps = {
     .imageUpload   = gdiImageUpload,
     .imageFree     = gdiImageFree,
     .image         = gdiImage,
-    .testRead      = gdiTestRead,
+    .read          = gdiRead,
 };

@@ -656,6 +656,7 @@ typedef struct NullCanvas {
     int32 nops;
     int32 capops;
     bool marked;   // a render view's, by cxuiTestSurfaceMark()
+    bool loose;    // no canvas's: the target of cxuiDrawToImage(), which frees it
 } NullCanvas;
 
 static void record(NullCanvas* nc, CxUiTestDrawOp op)
@@ -669,7 +670,11 @@ static void record(NullCanvas* nc, CxUiTestDrawOp op)
 
 static void* nullTargetCreate(CxUiCanvasPeer* p)
 {
-    return p;
+    if (p)
+        return p;
+    NullCanvas* nc = xaAllocStruct(NullCanvas, XA_Zero);
+    nc->loose      = true;
+    return nc;
 }
 
 static void nullTargetResize(void* t, CxUiSize px)
@@ -689,8 +694,18 @@ static void clearOps(NullCanvas* nc)
 
 static void nullTargetDestroy(void* t)
 {
-    clearOps(t);
-    xaDestroy(&((NullCanvas*)t)->ops);
+    NullCanvas* nc = t;
+    clearOps(nc);
+    xaDestroy(&nc->ops);
+    if (nc->loose)
+        xaFree(nc);
+}
+
+// Nothing is drawn, so there is nothing to give.
+static void nullRead(void* t, uint8* rgba)
+{
+    unused_noeval(t);
+    unused_noeval(rgba);
 }
 
 static void nullBegin(void* t, CxUiRect dirty)
@@ -829,6 +844,7 @@ const CxUiDrawOps _cxuiNullDrawOps = {
     .imageUpload   = nullImageUpload,
     .imageFree     = nullImageFree,
     .image         = nullImage,
+    .read          = nullRead,
 };
 
 // A render view has no target; its surface is there as soon as it is.
@@ -1576,6 +1592,14 @@ static bool nullClipboardGetText(string* out)
     if (!nullClipboardHasText)
         return false;
     strDup(out, nullClipboard);
+    return true;
+}
+
+static bool nullClipboardSetImage(CxUiImage* img)
+{
+    unused_noeval(img);
+    strDestroy(&nullClipboard);
+    nullClipboardHasText = false;
     return true;
 }
 
@@ -2572,6 +2596,7 @@ const CxUiBackend _cxuiNullBackend = {
     .monitors         = nullMonitorsGet,
     .clipboardSetText = nullClipboardSetText,
     .clipboardGetText = nullClipboardGetText,
+    .clipboardSetImage = nullClipboardSetImage,
     .keepAwake        = nullKeepAwake,
 
     .messageBox = nullMessageBox,

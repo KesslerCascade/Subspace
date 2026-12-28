@@ -392,6 +392,47 @@ bool _cxuiCanvasPaint(CxUiCanvasPeer* p, CxUiRect* painted)
     return true;
 }
 
+// ---- drawing into an image ----
+
+typedef struct ToImage {
+    CxUiDrawFn fn;
+    void* ctx;
+} ToImage;
+
+static void toImagePass(CxUiDraw* d, void* ctx)
+{
+    ToImage* ti = ctx;
+    fillPx(d, d->dirty, cxuiHex(0x000000));
+    ti->fn(d, ti->ctx);
+}
+
+_Use_decl_annotations_
+CxUiImage* cxuiDrawToImage(int32 w, int32 h, float32 scale, CxUiDrawFn fn, void* ctx)
+{
+    if (w <= 0 || h <= 0)
+        return NULL;
+    const CxUiDrawOps* ops = _cxuiFontOps(CXUI_Draw_Auto);
+    void* target           = ops->targetCreate(NULL);
+    if (!target)
+        return NULL;
+    ops->targetResize(target, (CxUiSize){ w, h });
+    if (ops->grayText)
+        ops->grayText(target);
+
+    ToImage ti = { .fn = fn, .ctx = ctx };
+    drawPass(ops, target, (CxUiSize){ w, h }, scale > 0 ? scale : 1.0f, false, (CxUiRect){ 0, 0, w, h }, toImagePass, &ti);
+
+    // Zeroed, for an engine that has nothing to read
+    uint8* px = xaAlloc((size_t)w * h * 4, XA_Zero);
+    ops->read(target, px);
+    ops->targetDestroy(target);
+    for (size_t i = 0; i < (size_t)w * h; i++)
+        px[i * 4 + 3] = 255;
+    CxUiImage* img = cxuiImageCreateRGBA(w, h, w * 4, px);
+    xaFree(px);
+    return img;
+}
+
 // ---- offscreen test targets ----
 
 struct CxUiTestOffscreen {
@@ -404,7 +445,7 @@ _Use_decl_annotations_
 CxUiTestOffscreen* cxuiTestOffscreenCreate(uint32 drawBackend, int32 w, int32 h)
 {
     const CxUiDrawOps* ops = _cxuiPlatformDrawOps(drawBackend);
-    void* target           = ops && ops->testRead ? ops->targetCreate(NULL) : NULL;
+    void* target           = ops ? ops->targetCreate(NULL) : NULL;
     if (!target)
         return NULL;
     CxUiTestOffscreen* o = xaAllocStruct(CxUiTestOffscreen, XA_Zero);
@@ -438,7 +479,7 @@ CxUiFont* cxuiTestOffscreenFont(CxUiTestOffscreen* o, const CxUiFontDesc* desc)
 _Use_decl_annotations_
 void cxuiTestOffscreenRead(CxUiTestOffscreen* o, uint8* rgba)
 {
-    o->ops->testRead(o->target, rgba);
+    o->ops->read(o->target, rgba);
 }
 
 _Use_decl_annotations_

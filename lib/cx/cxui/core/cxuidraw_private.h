@@ -55,8 +55,11 @@ typedef struct CxUiDrawOps {
     // src within the image, scaled to dst with linear filtering where the engine can
     void (*image)(void* t, void* img, CxUiRect src, CxUiRect dst);
 
-    // Tests: the target's pixels, top-down RGBA rows of its size; alpha is undefined. May be NULL.
-    void (*testRead)(void* t, uint8* rgba);
+    // From now on, smooths text in shades of gray, for pixels that may be shown on any screen;
+    // NULL where it always does or can't
+    void (*grayText)(void* t);
+    // The target's pixels, top-down RGBA rows of its size; alpha is undefined
+    void (*read)(void* t, uint8* rgba);
 } CxUiDrawOps;
 
 // The draw ops this platform has for a CxUiDrawBackends value, whether or not cxui is running;

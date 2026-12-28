@@ -195,6 +195,46 @@ CxUiSize cxuiDrawSize(_In_ CxUiDraw* d);
 /// @return Physical pixels per device-independent pixel
 float32 cxuiDrawScale(_In_ CxUiDraw* d);
 
+/// Draws what cxuiDrawToImage() makes an image of
+///
+/// @param d Draws into the image; only valid during the call
+/// @param ctx As given to cxuiDrawToImage()
+typedef void (*CxUiDrawFn)(_In_ CxUiDraw* d, _In_opt_ void* ctx);
+
+/// Makes an image by drawing it, with no canvas or window
+///
+/// For pictures that are saved or put on the clipboard (cxuiClipboardSetImage()) rather than
+/// shown. It draws with the engine canvases use, so a paint handler and `fn` can share their code.
+///
+/// The image is opaque, and black where nothing is drawn. Text in it is smoothed in shades of
+/// gray where the engine can, as it may be shown on any screen. UI thread only; it may be called
+/// from a paint handler.
+///
+/// @param w Width in pixels
+/// @param h Height in pixels
+/// @param scale What cxuiDrawScale() gives. Coordinates are pixels whatever it is; make the fonts
+/// for it with cxuiFontCreate().
+/// @param fn Draws the image, called once before this returns
+/// @param ctx Passed to fn
+/// @return The image, or NULL if the size isn't positive or it couldn't be made; release it with
+/// objRelease()
+///
+/// Example:
+/// @code
+///   static void drawCard(CxUiDraw* d, void* ctx)
+///   {
+///       cxuiDrawText(d, (CxUiFont*)ctx, 10, 10, _S"Hello", cxuiHex(0xFFFFFF));
+///   }
+///   ...
+///   CxUiFont* font = cxuiFontCreate(NULL, 1.0f);
+///   CxUiImage* img = cxuiDrawToImage(200, 40, 1.0f, drawCard, font);
+///   if (img)
+///       cxuiClipboardSetImage(img);
+///   objRelease(&img);
+///   objRelease(&font);
+/// @endcode
+_Ret_maybenull_ CxUiImage* cxuiDrawToImage(int32 w, int32 h, float32 scale, _In_ CxUiDrawFn fn, _In_opt_ void* ctx);
+
 /// @}  // end of cxui_draw group
 
 CX_C_END

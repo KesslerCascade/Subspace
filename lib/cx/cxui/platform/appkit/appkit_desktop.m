@@ -115,6 +115,34 @@ bool _cxuiAppKitClipboardGetText(string* out)
     return true;
 }
 
+// As PNG, and as TIFF for older programs
+bool _cxuiAppKitClipboardSetImage(CxUiImage* img)
+{
+    CxUiSize sz           = cxuiImageSize(img);
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                    pixelsWide:sz.w
+                                                                    pixelsHigh:sz.h
+                                                                 bitsPerSample:8
+                                                               samplesPerPixel:4
+                                                                      hasAlpha:YES
+                                                                      isPlanar:NO
+                                                                colorSpaceName:NSDeviceRGBColorSpace
+                                                                  bitmapFormat:NSBitmapFormatAlphaNonpremultiplied
+                                                                   bytesPerRow:sz.w * 4
+                                                                  bitsPerPixel:32];
+    if (!rep)
+        return false;
+    cxuiImagePixels(img, sz.w * 4, rep.bitmapData);
+    NSData* png  = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    NSData* tiff = rep.TIFFRepresentation;
+    if (!png || !tiff)
+        return false;
+    NSPasteboard* pb = NSPasteboard.generalPasteboard;
+    [pb clearContents];
+    bool ok = [pb setData:png forType:NSPasteboardTypePNG];
+    return [pb setData:tiff forType:NSPasteboardTypeTIFF] && ok;
+}
+
 _Use_decl_annotations_
 bool cxuiHandOffActivation(string* token)
 {

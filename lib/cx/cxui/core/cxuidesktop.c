@@ -15,6 +15,12 @@ bool cxuiClipboardGetText(string* out)
     return _cxui.backend && _cxui.backend->clipboardGetText && _cxui.backend->clipboardGetText(out);
 }
 
+_Use_decl_annotations_
+bool cxuiClipboardSetImage(CxUiImage* img)
+{
+    return _cxui.backend && _cxui.backend->clipboardSetImage && _cxui.backend->clipboardSetImage(img);
+}
+
 cchain cxuiMonitorsChangedNotify;
 
 _Use_decl_annotations_

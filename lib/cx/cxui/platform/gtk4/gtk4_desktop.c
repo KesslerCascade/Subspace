@@ -336,6 +336,24 @@ bool _cxuiGtk4ClipboardSetText(strref text)
     return true;
 }
 
+// GTK offers the texture as PNG and its other image formats.
+_Use_decl_annotations_
+bool _cxuiGtk4ClipboardSetImage(CxUiImage* img)
+{
+    GdkClipboard* cb = clipboard();
+    if (!cb)
+        return false;
+    CxUiSize sz = cxuiImageSize(img);
+    int32 stride;
+    const uint8* rows = _cxuiImageRows(img, &stride);
+    GBytes* bytes     = g_bytes_new(rows, (gsize)stride * (sz.h - 1) + (gsize)sz.w * 4);
+    GdkTexture* tex   = gdk_memory_texture_new(sz.w, sz.h, GDK_MEMORY_B8G8R8A8_PREMULTIPLIED, bytes, stride);
+    g_bytes_unref(bytes);
+    gdk_clipboard_set_texture(cb, tex);
+    g_object_unref(tex);
+    return true;
+}
+
 // Another program's text arrives asynchronously, and a nested loop waits for it. The state is on
 // the heap: a read left behind when cxui shuts down is cancelled, and its callback still comes.
 typedef struct Gtk4ClipRead {

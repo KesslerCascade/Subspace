@@ -83,6 +83,26 @@ static void openPlaced(void)
     objRelease(&w);   // cxui keeps shown windows alive
 }
 
+static void drawPicture(CxUiDraw* d, void* ctx)
+{
+    CxUiSize sz = cxuiDrawSize(d);
+    cxuiDrawFill(d, 0, 0, sz.w, sz.h, cxuiHex(0x204080));
+    cxuiDrawFrame(d, 4, 4, sz.w - 8, sz.h - 8, 2, cxuiHex(0xF0A000));
+    cxuiDrawLine(d, 4, sz.h - 5, sz.w - 5, sz.h / 2, 3, cxuiHex(0xF0A000));
+    cxuiDrawTextBox(d, ctx, (CxUiRect){ 0, 0, sz.w, sz.h / 2 }, cxuiTextFieldText(page->text),
+                    CXUI_TEXT_Center | CXUI_TEXT_Middle, cxuiHex(0xFFFFFF));
+}
+
+static bool copyPicture(void)
+{
+    CxUiFont* font = cxuiFontCreate(&(CxUiFontDesc){ .faces = _S"sans", .size = 14 }, 1.0f);
+    CxUiImage* img = cxuiDrawToImage(320, 160, 1.0f, drawPicture, font);
+    bool ok        = img && cxuiClipboardSetImage(img);
+    objRelease(&img);
+    objRelease(&font);
+    return ok;
+}
+
 static CxUiResult action(stvlist* cvars, CxUiActivateEvent* ev)
 {
     unused_noeval(ev);
@@ -128,6 +148,9 @@ static CxUiResult action(stvlist* cvars, CxUiActivateEvent* ev)
         cxuiWindowPlacement(galleryWindow(), &pl);
         sayPlacement(_S"sent off screen, came back at", &pl);
         break;
+    case 7:
+        pageSay(copyPicture() ? _S"copied a picture of the text" : _S"couldn't copy");
+        break;
     }
     strDestroy(&text);
     return CXUI_Default;
@@ -172,6 +195,7 @@ static void build(CxUiBox* box)
     cxuiContainerAppend(row, page->text);
     button(row, _S"&Copy", 1);
     button(row, _S"&Paste", 2);
+    button(row, _S"Copy as p&icture", 7);
     objRelease(&row);
 
     galleryHeading(box, _S"Placement");

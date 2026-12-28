@@ -212,28 +212,34 @@ static bool clipboardOpen(void)
     return false;
 }
 
+// Takes mem, which holds what the format calls for; NULL fails.
+static bool clipboardPutMem(uint32 format, HGLOBAL mem)
+{
+    bool ok = false;
+    if (mem && clipboardOpen()) {
+        EmptyClipboard();
+        ok = SetClipboardData(format, mem) != NULL;
+        CloseClipboard();
+    }
+    // The system owns it once set.
+    if (mem && !ok)
+        GlobalFree(mem);
+    return ok;
+}
+
 static bool clipboardPut(strref text)
 {
     // Counts the terminator; 0 for text that isn't valid UTF-8
     size_t units = strEmpty(text) ? 1 : strToUTF16(text, NULL, 0);
     HGLOBAL mem  = units ? GlobalAlloc(GMEM_MOVEABLE, units * sizeof(WCHAR)) : NULL;
-    bool ok      = false;
     if (mem) {
         WCHAR* buf = GlobalLock(mem);
         buf[0]     = 0;
         if (units > 1)
             strToUTF16(text, (uint16*)buf, units);
         GlobalUnlock(mem);
-        if (clipboardOpen()) {
-            EmptyClipboard();
-            ok = SetClipboardData(CF_UNICODETEXT, mem) != NULL;
-            CloseClipboard();
-        }
-        // The system owns it once set.
-        if (!ok)
-            GlobalFree(mem);
     }
-    return ok;
+    return clipboardPutMem(CF_UNICODETEXT, mem);
 }
 
 _Use_decl_annotations_
@@ -245,6 +251,57 @@ bool _cxuiWin32ClipboardSetText(strref text)
     bool ok = clipboardPut(crlf);
     strDestroy(&crlf);
     return ok;
+}
+
+// Windows makes the other bitmap formats from the one that is set. An opaque image goes as the
+// plain kind, since programs differ in what they make of the alpha in the newer one.
+_Use_decl_annotations_
+bool _cxuiWin32ClipboardSetImage(CxUiImage* img)
+{
+    CxUiSize sz    = cxuiImageSize(img);
+    size_t row     = (size_t)sz.w * 4;
+    uint8* rgba    = xaAlloc(row * sz.h);
+    bool opaque    = true;
+    cxuiImagePixels(img, sz.w * 4, rgba);
+    for (size_t i = 3; i < row * sz.h && opaque; i += 4)
+        opaque = rgba[i] == 255;
+
+    // The start of a V5 header is the older one.
+    BITMAPV5HEADER bi = { .bV5Width       = sz.w,
+                          .bV5Height      = sz.h,   // bottom up, which every program can read
+                          .bV5Planes      = 1,
+                          .bV5BitCount    = 32,
+                          .bV5Compression = BI_RGB,
+                          .bV5SizeImage   = (DWORD)(row * sz.h) };
+    bi.bV5Size = opaque ? sizeof(BITMAPINFOHEADER) : sizeof(BITMAPV5HEADER);
+    if (!opaque) {
+        bi.bV5Compression = BI_BITFIELDS;
+        bi.bV5RedMask     = 0x00FF0000;
+        bi.bV5GreenMask   = 0x0000FF00;
+        bi.bV5BlueMask    = 0x000000FF;
+        bi.bV5AlphaMask   = 0xFF000000;
+        bi.bV5CSType      = 0x73524742;   // LCS_sRGB
+        bi.bV5Intent      = 4;            // LCS_GM_IMAGES
+    }
+
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bi.bV5Size + row * sz.h);
+    if (mem) {
+        uint8* out = GlobalLock(mem);
+        memcpy(out, &bi, bi.bV5Size);
+        for (int32 y = 0; y < sz.h; y++) {
+            const uint8* src = rgba + row * (sz.h - 1 - y);
+            uint8* dst       = out + bi.bV5Size + row * y;
+            for (int32 x = 0; x < sz.w; x++, src += 4, dst += 4) {
+                dst[0] = src[2];
+                dst[1] = src[1];
+                dst[2] = src[0];
+                dst[3] = src[3];
+            }
+        }
+        GlobalUnlock(mem);
+    }
+    xaFree(rgba);
+    return clipboardPutMem(opaque ? CF_DIB : CF_DIBV5, mem);
 }
 
 // Who owns the clipboard makes no difference to reading it here.

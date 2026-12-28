@@ -11684,6 +11684,17 @@ UI_TEST(monitorinfo)
     return 0;
 }
 
+static void clipboardDraw(CxUiDraw* d, void* ctx)
+{
+    CxUiSize sz = cxuiDrawSize(d);
+    CxUiFont* f = cxuiFontCreate(NULL, cxuiDrawScale(d));
+    if (sz.w == 20 && sz.h == 10 && cxuiDrawScale(d) == 2.0f)
+        (*(int32*)ctx)++;
+    cxuiDrawFill(d, 0, 0, sz.w, sz.h, cxuiHex(0x202020));
+    cxuiDrawText(d, f, 0, 0, _S"x", cxuiHex(0xFFFFFF));
+    objRelease(&f);
+}
+
 UI_TEST(clipboard)
 {
     string got = 0;
@@ -11694,6 +11705,16 @@ UI_TEST(clipboard)
         TEST_FAIL(1, _SL("the clipboard gave back '${string}'"), stvar(string, got));
     if (!cxuiClipboardSetText(NULL) || !cxuiClipboardGetText(&got) || !strEmpty(got))
         TEST_FAIL(1, _SL("empty text gave back '${string}'"), stvar(string, got));
+
+    // An image takes the text's place.
+    int32 passes   = 0;
+    CxUiImage* img = cxuiDrawToImage(20, 10, 2.0f, clipboardDraw, &passes);
+    if (!img || passes != 1 || cxuiImageSize(img).w != 20 || cxuiImageSize(img).h != 10)
+        TEST_FAIL(1, _SL("drawing an image took ${int} passes"), stvar(int32, passes));
+    cxuiClipboardSetText(_SL("text"));
+    if (!cxuiClipboardSetImage(img) || cxuiClipboardGetText(&got))
+        TEST_FAIL(1, _SL("the clipboard has the text '${string}' beside an image"), stvar(string, got));
+    objRelease(&img);
     strDestroy(&got);
     return 0;
 }

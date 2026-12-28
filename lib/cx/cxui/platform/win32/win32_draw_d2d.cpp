@@ -89,6 +89,7 @@ struct D2dTarget {
     bool innerClip;
     bool lost;        // EndDraw failed; the render target is made again before the next pass
     bool smooth;      // the antialias mode set: per primitive rather than aliased
+    bool gray;        // text without ClearType
 };
 
 #define BUFFER_SLACK 64
@@ -232,6 +233,8 @@ static void d2dBegin(void* tp, CxUiRect dirty)
     t->rt->BeginDraw();
     t->smooth = false;
     t->rt->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+    if (t->gray)
+        t->rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     t->rt->PushAxisAlignedClip(rectF(dirty), D2D1_ANTIALIAS_MODE_ALIASED);
 }
 
@@ -291,7 +294,12 @@ static void d2dClipSet(void* tp, CxUiRect r)
     t->innerClip = true;
 }
 
-static void d2dTestRead(void* tp, uint8* rgba)
+static void d2dGrayText(void* tp)
+{
+    ((D2dTarget*)tp)->gray = true;
+}
+
+static void d2dRead(void* tp, uint8* rgba)
 {
     D2dTarget* t = (D2dTarget*)tp;
     withPixels(t, [&](BYTE* px, UINT stride) {
@@ -788,5 +796,6 @@ extern "C" const CxUiDrawOps _cxuiWin32D2dOps = {
     d2dImageUpload,
     d2dImageFree,
     d2dImage,
-    d2dTestRead,
+    d2dGrayText,
+    d2dRead,
 };

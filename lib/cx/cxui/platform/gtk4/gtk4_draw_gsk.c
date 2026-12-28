@@ -626,7 +626,7 @@ void _cxuiGtk4TargetAppend(void* tp, GtkSnapshot* snap)
 }
 
 // Tests render the tiles with the cairo renderer, which needs no display.
-static void gskTestRead(void* tp, uint8* rgba)
+static void gskRead(void* tp, uint8* rgba)
 {
     static GskRenderer* renderer;
     GskTarget* t = tp;
@@ -679,7 +679,7 @@ const CxUiDrawOps _cxuiGtk4GskOps = {
     .imageUpload   = gskImageUpload,
     .imageFree     = gskImageFree,
     .image         = gskImage,
-    .testRead      = gskTestRead,
+    .read          = gskRead,
 };
 
 const CxUiDrawOps* _cxuiPlatformDrawOps(uint32 which)

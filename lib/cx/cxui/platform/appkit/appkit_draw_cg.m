@@ -137,7 +137,7 @@ static void cgLine(void* tp, CxUiPoint a, CxUiPoint b, int32 width, CxUiColor c)
     CGContextStrokePath(t->ctx);
 }
 
-static void cgTestRead(void* tp, uint8* rgba)
+static void cgRead(void* tp, uint8* rgba)
 {
     CgTarget* t = tp;
     if (!t->ctx)
@@ -555,7 +555,7 @@ const CxUiDrawOps _cxuiAppKitCgOps = {
     .imageUpload   = cgImageUpload,
     .imageFree     = cgImageFree,
     .image         = cgImage,
-    .testRead      = cgTestRead,
+    .read          = cgRead,
 };
 
 const CxUiDrawOps* _cxuiPlatformDrawOps(uint32 which)

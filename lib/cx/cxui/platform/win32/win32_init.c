@@ -290,6 +290,7 @@ const CxUiBackend _cxuiWin32Backend = {
     .monitors         = _cxuiWin32Monitors,
     .clipboardSetText = _cxuiWin32ClipboardSetText,
     .clipboardGetText = _cxuiWin32ClipboardGetText,
+    .clipboardSetImage = _cxuiWin32ClipboardSetImage,
     .keepAwake        = _cxuiWin32KeepAwake,
 
     .messageBox = _cxuiWin32MessageBox,

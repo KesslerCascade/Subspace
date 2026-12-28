@@ -4903,6 +4903,13 @@ static bool uiDeskQueued(stvlist* cvars, stvlist* args)
     return true;
 }
 
+static void uiDeskPicture(CxUiDraw* d, void* ctx)
+{
+    unused_noeval(ctx);
+    cxuiDrawFill(d, 0, 0, 64, 48, cxuiHex(0x2040C0));
+    cxuiDrawFill(d, 0, 0, 32, 24, cxuiHex(0xF0A000));
+}
+
 static bool uiDeskClipboard(stvlist* cvars, stvlist* args)
 {
     unused_noeval(args);
@@ -4948,6 +4955,17 @@ static bool uiDeskClipboard(stvlist* cvars, stvlist* args)
     } else if (ok) {
         logStr(Info, _SL("the platform can't stand in for another program's clipboard here"));
     }
+
+    CxUiImage* img = cxuiDrawToImage(64, 48, 1.0f, uiDeskPicture, NULL);
+    if (ok && (!img || !cxuiClipboardSetImage(img))) {
+        strFormat(&t->why, _SL("an image couldn't be put on the clipboard"), stvNone);
+        ok = false;
+    }
+    if (ok && cxuiClipboardGetText(&got)) {
+        strFormat(&t->why, _SL("the clipboard has the text '${string}' beside an image"), stvar(string, got));
+        ok = false;
+    }
+    objRelease(&img);
     strDestroy(&got);
     strDestroy(&raw);
     return ok;
