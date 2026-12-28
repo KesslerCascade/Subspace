@@ -7,8 +7,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 SUBSPACE_ICON   ICON    "subspace.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0, SUBSPACE_MAJOR, SUBSPACE_MINOR, 0
- PRODUCTVERSION 0, SUBSPACE_MAJOR, SUBSPACE_MINOR, 0
+ FILEVERSION SUBSPACE_MAJOR, SUBSPACE_MINOR, SUBSPACE_PATCH, 0
+ PRODUCTVERSION SUBSPACE_MAJOR, SUBSPACE_MINOR, SUBSPACE_PATCH, 0
  FILEFLAGSMASK 0x03fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -25,12 +25,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "The Cascade Arcade"
             VALUE "FileDescription", "Subspace"
-            VALUE "FileVersion", SUBSPACE_WINVER
+            VALUE "FileVersion", SUBSPACE_MAJOR_STRING "." SUBSPACE_MINOR_STRING "." SUBSPACE_PATCH_STRING ".0"
             VALUE "InternalName", "subspace.exe"
             VALUE "LegalCopyright", "Copyright (C) 2025 KesslerCascade"
             VALUE "OriginalFilename", "subspace.exe"
             VALUE "ProductName", "Subspace"
-            VALUE "ProductVersion", SUBSPACE_WINVER
+            VALUE "ProductVersion", SUBSPACE_MAJOR_STRING "." SUBSPACE_MINOR_STRING "." SUBSPACE_PATCH_STRING ".0"
         END
     END
     BLOCK "VarFileInfo"
