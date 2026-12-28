@@ -12,8 +12,8 @@
 #include "feature/infoblock/infoblock.h"
 #include "ui/subspaceui.h"
 
-static strref infoitems[]     = { _S"ssver", _S"ftlver", _S"fps", _S"sector" };
-static const int numinfoitems = 4;
+static strref infoitems[]     = { _S"ssver", _S"ftlver", _S"fps", _S"sector", _S"seed" };
+static const int numinfoitems = 5;
 
 #define LIST_HEIGHT 188
 
