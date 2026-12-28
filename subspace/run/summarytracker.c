@@ -106,6 +106,7 @@ void SummaryTracker_clear(_In_ SummaryTracker* self)
         saClear(&self->aboard);
         saClear(&self->deals);
         self->spentstore = self->spentsystem = self->spentcrew = 0;
+        self->storepoint = 0;
     }
 }
 
@@ -403,7 +404,10 @@ static void process(SummaryTracker* self, LogEnt* ent)
         strDup(&sec->type, cfieldString(ent->params, _S"type"));
     } else if (ent->spec == &Log_Store) {
         tot->havestores = true;
-        tot->stores++;
+        // FTL can make the store of a beacon again when it loads a saved game
+        if (ent->savepoint != self->storepoint)
+            tot->stores++;
+        self->storepoint = ent->savepoint;
     } else if (ent->spec == &Log_Scrap) {
         processScrap(self, ent, tot);
     } else if (ent->spec == &Log_Resource) {

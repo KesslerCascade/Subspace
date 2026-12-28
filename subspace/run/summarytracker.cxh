@@ -99,6 +99,7 @@ class SummaryTracker implements LogSubscriber {
     int32 spentstore;       // price of what is being bought, by the kind of thing
     int32 spentsystem;
     int32 spentcrew;
+    int64 storepoint;       // the savepoint of the last store
 
     factory create(RunInfo* run);
 }
