@@ -10,6 +10,8 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "feature/featureregistry.h"
+#include <cx/format.h>
+#include "gamemgr/gamefinder.h"
 #include "feature/quantumslipstream/quantumslipstream.h"
 #include "ui/subspaceui.h"
 #include "version.h"
@@ -116,24 +118,17 @@ bool GameMgr_play(_In_ GameMgr* self, GameInst** out)
     return ret;
 }
 
-bool GameMgr_validate(_In_ GameMgr* self, _In_opt_ strref ftlexe, GameInst** out)
+static bool launchValidate(GameMgr* self, strref exepath, bool probe, GameInst** out)
 {
-    Subspace* ss = self->ss;
-
-    string exepath = 0;
-    if (!strEmpty(ftlexe))
-        strDup(&exepath, ftlexe);
-    else
-        ssdStringOut(ss->settings, _S"ftl/exe", &exepath);
-
     GameInst* ninst = ginstCreate(self, exepath, LAUNCH_VALIDATE);
-    strDestroy(&exepath);
+    ninst->probe    = probe;
 
     gmgrReg(self, ninst);
     bool ret = ginstLaunch(ninst);
 
     if (ret) {
-        ssuiNotify(ss->ui, _S"Validate_Start", stvar(object, ninst));
+        if (!probe)
+            ssuiNotify(self->ss->ui, _S"Validate_Start", stvar(object, ninst));
     } else {
         // failed to launch, don't track it in gamemgr
         gmgrUnreg(self, ninst);
@@ -145,20 +140,71 @@ bool GameMgr_validate(_In_ GameMgr* self, _In_opt_ strref ftlexe, GameInst** out
     return ret;
 }
 
-void GameMgr_checkStartupValidate(_In_ GameMgr* self)
+bool GameMgr_validate(_In_ GameMgr* self, _In_opt_ strref ftlexe, GameInst** out)
 {
-    Subspace* ss     = self->ss;
-    string lastcheck = 0, exepath = 0;
-    ssdStringOut(ss->settings, _S"ftl/compatcheck", &lastcheck);
-    ssdStringOut(ss->settings, _S"ftl/exe", &exepath);
+    string exepath = 0;
+    if (!strEmpty(ftlexe))
+        strDup(&exepath, ftlexe);
+    else
+        ssdStringOut(self->ss->settings, _S"ftl/exe", &exepath);
 
-    // if the current vrsion is different than the last time we checked, kick off a validation
-    if (!strEmpty(exepath) && !strEq(lastcheck, (strref)subspace_version_str)) {
-        gmgrValidate(self, NULL, NULL);
+    bool ret = launchValidate(self, exepath, false, out);
+    strDestroy(&exepath);
+    return ret;
+}
+
+bool GameMgr_probe(_In_ GameMgr* self, _In_opt_ strref ftlexe, GameInst** out)
+{
+    return launchValidate(self, ftlexe, true, out);
+}
+
+bool GameMgr_findGame(_In_ GameMgr* self)
+{
+    string exepath = 0;
+    ssdStringOut(self->ss->settings, _S"ftl/exe", &exepath);
+
+    bool ret = fsIsFile(exepath);
+    if (!ret && !strEmpty(exepath)) {
+        logFmt(Warn, _S"FTL is missing: ${string}", stvar(string, exepath));
+        gmgrSetProblem(self, GP_Missing);
     }
 
-    strDestroy(&lastcheck);
     strDestroy(&exepath);
+    return ret;
+}
+
+void GameMgr_checkGame(_In_ GameMgr* self)
+{
+    SSDNode* settings = self->ss->settings;
+    if (!gmgrFindGame(self))
+        return;
+
+    string exepath = 0, stamp = 0, lastcheck = 0, laststamp = 0;
+    ssdStringOut(settings, _S"ftl/exe", &exepath);
+    ssdStringOut(settings, _S"ftl/compatcheck", &lastcheck);
+    ssdStringOut(settings, _S"ftl/exestamp", &laststamp);
+    gameStamp(&stamp, exepath);
+
+    if (!strEq(lastcheck, (strref)subspace_version_str) || !strEq(laststamp, stamp))
+        gmgrValidate(self, NULL, NULL);
+
+    strDestroy(&exepath);
+    strDestroy(&stamp);
+    strDestroy(&lastcheck);
+    strDestroy(&laststamp);
+}
+
+void GameMgr_setProblem(_In_ GameMgr* self, GameProblem problem)
+{
+    if (atomicExchange(int32, &self->problem, problem, AcqRel) != problem)
+        subspaceUpdateUI(self->ss);
+}
+
+void gameStamp(_Inout_ string* out, _In_opt_ strref exe)
+{
+    FSStat st = { 0 };
+    fsStat(exe, &st);
+    strFormat(out, _S"${uint} ${int}", stvar(uint64, st.size), stvar(int64, st.modified));
 }
 
 // Autogen begins -----

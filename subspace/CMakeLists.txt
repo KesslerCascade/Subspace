@@ -87,10 +87,12 @@ set(SUBSPACE_AUTOGEN
     ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
+    ui/panel/welcome/gamecard.cxh
     ui/panel/welcome/welcomepanel.cxh
     ui/summaryimage/summaryimage.cxh
     ui/util/uiupdatedispatch.cxh
     ui/widget/barchart.cxh
+    ui/widget/card.cxh
     ui/widget/dock.cxh
     ui/widget/flowtext.cxh
     ui/widget/imagebutton.cxh
@@ -202,12 +204,14 @@ add_executable(subspace
     ui/panel/runsummary/summaryrow.c
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
+    ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
     ui/summaryimage/summaryimage.c
     ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c
     ui/widget/bars.c
+    ui/widget/card.c
     ui/widget/dock.c
     ui/widget/flowtext.c
     ui/widget/imagebutton.c
@@ -223,6 +227,7 @@ add_executable(subspace
     ui/win/settingswin.c
     util/pathfilter.c
     util/pathsubst.c
+    win32/gamefinder.c
     win32/keychar.c
     win32/process.c
     win32/subspace.manifest

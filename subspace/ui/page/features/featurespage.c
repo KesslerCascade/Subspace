@@ -15,13 +15,6 @@
 
 #define CARD_HEIGHT 75
 
-static const CxUiColor cardbg          = CXUI_HEX(0xffffff);
-static const CxUiColor cardbgenabled   = CXUI_HEX(0xf0fff0);
-static const CxUiColor cardbgunavail   = CXUI_HEX(0xc8c8c8);
-static const CxUiColor cardtext        = CXUI_HEX(0x000000);
-static const CxUiColor cardtextunavail = CXUI_HEX(0x606060);
-static const CxUiColor cardhover       = CXUI_HEX(0x6060c0);
-
 _objinit_guaranteed bool FeaturesPage_init(_In_ FeaturesPage* self)
 {
     // Autogen begins -----
@@ -46,7 +39,9 @@ _objfactory_guaranteed FeaturesPage* FeaturesPage_create(SubspaceUI* ui)
     return self;
 }
 
-static void toggle(FeatureCard* self)
+extern void Card_clicked(_In_ Card* self);   // parent
+#define parent_clicked() Card_clicked((Card*)(self))
+void FeatureCard_clicked(_In_ FeatureCard* self)
 {
     bool allowed = false, enabled = false;
     withReadLock (&self->feat->lock) {
@@ -58,146 +53,75 @@ static void toggle(FeatureCard* self)
         featureEnable(self->feat, !enabled);
 }
 
-static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
+extern void Card_draw(_In_ Card* self, CxUiDraw* d, CxUiRect box);   // parent
+#define parent_draw(d, box) Card_draw((Card*)(self), d, box)
+void FeatureCard_draw(_In_ FeatureCard* self, CxUiDraw* d, CxUiRect box)
 {
-    FeatureCard* self = stvlNextPtr(cvars);
-    CxUiDraw* d       = ev->draw;
-    CxUiSize sz       = cxuiDrawSize(d);
-    float32 scale     = cxuiDrawScale(d);
-    bool highlight    = self->available && !self->locked && (self->focus || self->hover);
-    CxUiColor fg      = self->available ? cardtext : cardtextunavail;
-    CxUiFont* title   = uiFontFor(&self->titlefont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, CXUI_FONT_Bold);
-    CxUiFont* desc    = uiFontFor(&self->descfont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, 0);
-
-    cxuiDrawFill(d,
-                 0,
-                 0,
-                 sz.w,
-                 sz.h,
-                 !self->available ? cardbgunavail : (self->enabled ? cardbgenabled : cardbg));
-    cxuiDrawFrame(d,
-                  0,
-                  0,
-                  sz.w,
-                  sz.h,
-                  cxuiPx(self->canvas, highlight ? 4 : 1),
-                  highlight ? cardhover : cardtext);
-
-    CxUiFontMetrics fm;
-    cxuiFontMetrics(title, &fm);
-    int32 margin = cxuiPx(self->canvas, 8);
-    CxUiRect box = { margin, margin, sz.w - margin * 2, fm.height };
+    CxUiColor fg    = self->available ? self->colors->text : self->colors->textDim;
+    CxUiFont* small = uiFontFor(&self->enabledfont,
+                                CxUiWidget(self->canvas),
+                                UI_FONT_SANS,
+                                8,
+                                CXUI_FONT_Italic);
+    strref enabled  = self->enabled && self->available ? langGet(self->ss, _S"feature_enabled") : NULL;
+    int32 gap       = cxuiPx(self->canvas, 6);
+    CxUiRect title  = box;
 
     if (self->locked) {
-        CxUiImage* img = ssuiImage(self->ui, _S"lock", scale);
+        CxUiImage* img = ssuiImage(self->ui, _S"lock", cxuiDrawScale(d));
         if (img) {
             CxUiSize isz = cxuiImageSize(img);
             cxuiDrawImage(d,
                           img,
                           NULL,
                           (CxUiRect){ box.x + box.w - isz.w, box.y, isz.w, isz.h });
-            box.w -= isz.w + cxuiPx(self->canvas, 6);
+            title.w -= isz.w + gap;
         }
     }
 
-    if (self->enabled && self->available) {
-        CxUiFont* small = uiFontFor(&self->enabledfont,
-                                    CxUiWidget(self->canvas),
-                                    UI_FONT_SANS,
-                                    8,
-                                    CXUI_FONT_Italic);
-        strref text = langGet(self->ss, _S"feature_enabled");
-        cxuiDrawTextBox(d, small, box, text, CXUI_TEXT_Right | CXUI_TEXT_Middle, fg);
-        box.w -= cxuiFontAdvance(small, text) + cxuiPx(self->canvas, 6);
-    }
+    CxUiRect right = title;
+    if (enabled)
+        title.w -= cxuiFontAdvance(small, enabled) + gap;
 
-    uiTextDrawFit(d, title, box, self->title, CXUI_TEXT_Left | CXUI_TEXT_Middle, fg);
+    int32 used = cardDrawTitle(self, d, title, self->title, fg);
+    right.h    = used - gap;
+    if (enabled)
+        cxuiDrawTextBox(d, small, right, enabled, CXUI_TEXT_Right | CXUI_TEXT_Middle, fg);
 
-    int32 top = box.y + box.h + cxuiPx(self->canvas, 6);
+    // a long one may use some of the margin
+    box.y += used;
+    box.h += gap - used;
     uiTextDrawWrapped(d,
-                      desc,
-                      (CxUiRect){ margin, top, sz.w - margin * 2, sz.h - top - cxuiPx(self->canvas, 2) },
+                      uiFontFor(&self->textfont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, 0),
+                      box,
                       self->desc,
                       CXUI_TEXT_Left,
                       fg);
-    return CXUI_Handled;
 }
 
-static CxUiResult onMouse(stvlist* cvars, CxUiMouseEvent* ev)
-{
-    FeatureCard* self = stvlNextPtr(cvars);
-    CxUiSize sz       = { 0 };
-    bool clicked      = false;
-
-    cxuiCanvasSize(self->canvas, &sz);
-    self->hover = ev->action != CXUI_MOUSE_Leave && ev->x >= 0 && ev->y >= 0 && ev->x < sz.w &&
-        ev->y < sz.h;
-
-    if (ev->button == CXUI_BTN_Left) {
-        if (ev->action == CXUI_MOUSE_Up) {
-            clicked       = self->pressed && self->hover;
-            self->pressed = false;
-        } else {
-            self->pressed = true;
-            self->focus   = false;
-        }
-    }
-    cxuiCanvasInvalidateAll(self->canvas);
-
-    if (clicked)
-        toggle(self);
-    return CXUI_Handled;
-}
-
-static CxUiResult onKey(stvlist* cvars, CxUiKeyEvent* ev)
-{
-    FeatureCard* self = stvlNextPtr(cvars);
-
-    if (!ev->down || ev->repeat || ev->key != CXUI_KEY_Space)
-        return CXUI_Default;
-
-    toggle(self);
-    return CXUI_Handled;
-}
-
-static CxUiResult onFocus(stvlist* cvars, CxUiFocusEvent* ev)
-{
-    FeatureCard* self = stvlNextPtr(cvars);
-    // the border shouldn't stick around just because clicking gave it focus
-    self->focus = ev->gained && !self->pressed;
-    cxuiCanvasInvalidateAll(self->canvas);
-    return CXUI_Handled;
-}
-
-_objfactory_guaranteed FeatureCard* FeatureCard_create(SubspaceUI* ui, SubspaceFeature* feat)
+_objfactory_guaranteed FeatureCard* FeatureCard_create(SubspaceUI* ui, SubspaceFeature* feat,
+                                                       const CardColors* colors)
 {
     FeatureCard* self;
     self = objInstCreate(FeatureCard);
 
-    self->ss   = ui->ss;
-    self->ui   = ui;
     self->feat = feat;
 
     string key = 0;
     strConcat(&key, _S"feature_", feat->name);
     strLower(&key);
-    strDup(&self->title, langGet(self->ss, key));
+    strDup(&self->title, langGet(ui->ss, key));
     strAppend(&key, _S"_desc");
-    strDup(&self->desc, langGet(self->ss, key));
+    strDup(&self->desc, langGet(ui->ss, key));
     strDestroy(&key);
 
-    self->canvas = cxuiCanvasCreate(NULL);
-    cxuiWidgetSetNaturalSize(self->canvas, cxuiLen(100), cxuiLen(CARD_HEIGHT));
-    cxuiWidgetSetExpand(self->canvas, CXUI_EXPAND_H);
-    cxuiOnPaint(self->canvas, onPaint, stvar(ptr, self));
-    cxuiOnMouse(self->canvas, onMouse, stvar(ptr, self));
-    cxuiOnKey(self->canvas, onKey, stvar(ptr, self));
-    cxuiOnFocus(self->canvas, onFocus, stvar(ptr, self));
-
+    cardMake(self, ui, CARD_HEIGHT, colors);
     objInstInit(self);
     return self;
 }
 
+extern void Card_update(_In_ Card* self);   // parent
+#define parent_update() Card_update((Card*)(self))
 void FeatureCard_update(_In_ FeatureCard* self)
 {
     bool hidden = false;
@@ -209,6 +133,8 @@ void FeatureCard_update(_In_ FeatureCard* self)
         hidden          = self->feat->hidden || (!self->feat->available && self->feat->optional);
     }
 
+    self->clickable = self->available && !self->locked;
+    self->bg        = !self->available ? self->colors->bgOff : (self->enabled ? self->colors->bgOn : self->colors->bg);
     cxuiWidgetSetVisible(self->canvas, !hidden);
     cxuiCanvasInvalidateAll(self->canvas);
 }
@@ -226,7 +152,9 @@ bool FeaturesPage_make(_In_ FeaturesPage* self)
     pageText(box, langGet(self->ss, _S"settings_features_instruction"), 40);
 
     foreach (hashtable, hti, self->ss->freg->features) {
-        FeatureCard* card = featurecardCreate(self->ui, (SubspaceFeature*)htiVal(object, hti));
+        FeatureCard* card = featurecardCreate(self->ui,
+                                              (SubspaceFeature*)htiVal(object, hti),
+                                              &cardLight);
         cxuiContainerAppend(box, card->canvas);
         saPushC(&self->cards, object, &card);
     }
@@ -236,6 +164,7 @@ bool FeaturesPage_make(_In_ FeaturesPage* self)
 }
 
 extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
+#undef parent_update
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool FeaturesPage_update(_In_ FeaturesPage* self)
 {
@@ -255,11 +184,8 @@ void FeaturesPage_destroy(_In_ FeaturesPage* self)
 void FeatureCard_destroy(_In_ FeatureCard* self)
 {
     // Autogen begins -----
-    objRelease(&self->canvas);
     strDestroy(&self->title);
     strDestroy(&self->desc);
-    objRelease(&self->titlefont);
-    objRelease(&self->descfont);
     objRelease(&self->enabledfont);
     // Autogen ends -------
 }

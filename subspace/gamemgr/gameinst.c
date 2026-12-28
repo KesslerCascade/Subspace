@@ -15,6 +15,7 @@
 #include "feature/featureregistry.h"
 #include "feature/quantumslipstream/quantumslipstream.h"
 #include "feature/runtracker/runtracker.h"
+#include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
 #include "ui/subspaceui.h"
@@ -61,6 +62,14 @@ _objinit_guaranteed bool GameInst_init(_In_ GameInst* self)
     // Autogen ends -------
 }
 
+static bool checkTask(stvlist* cvars, stvlist* args)
+{
+    GameMgr* gmgr = stvlNextObj(cvars, GameMgr);
+    if (gmgr)
+        gmgrCheckGame(gmgr);
+    return true;
+}
+
 static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
 {
     Weak(GameInst)* giw = (Weak(GameInst)*)userdata;
@@ -72,6 +81,9 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
         GameMgr* gmgr = objAcquireFromWeak(GameMgr, inst->mgr);
         if (gmgr) {
             gmgrUnreg(gmgr, inst);
+            // FTL may have been updated since the last check, which can be why it ended
+            if (inst->mode == LAUNCH_PLAY)
+                tqCall(ss->workq, closureCreate(checkTask, stvar(object, gmgr)));
             objRelease(&gmgr);
         }
 
@@ -80,12 +92,18 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
 
         subspaceClearGame(ss, inst);
 
+        bool unanswered = false;
         withWriteLock (&inst->lock) {
             procCloseHandle(&inst->process);
             inst->process = NULL;
-            if (inst->state != GI_Failed && inst->state != GI_Validated)
+            if (inst->state != GI_Failed && inst->state != GI_Validated) {
                 ginstSetStateLocked(inst, GI_Exited);
+                unanswered = inst->mode == LAUNCH_VALIDATE;
+            }
         }
+        // it ended without a result, so nothing has said so yet
+        if (unanswered)
+            ginstOnValidate(inst, (ControlClient*)NULL);
         objRelease(&inst);
     }
 
@@ -294,73 +312,121 @@ void GameInst_getVersion(_In_ GameInst* self, _Inout_ string* out)
               stvar(int32, self->ver[2]));
 }
 
+void GameInst_getCompat(_In_ GameInst* self, _Inout_ string* out)
+{
+    // by whether all of the features that aren't optional were reported
+    bool full = true;
+    foreach (hashtable, hti, self->ss->freg->features) {
+        SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
+        if (!feat->optional && !htHasKey(self->features, string, feat->name))
+            full = false;
+    }
+    strDup(out, full ? _S"full" : _S"partial");
+}
+
+// Remembers which file was validated
+static void saveStamp(GameInst* self)
+{
+    string stamp = 0;
+    gameStamp(&stamp, self->exepath);
+    ssdSet(self->ss->settings, _S"ftl/exestamp", true, stvar(string, stamp));
+    strDestroy(&stamp);
+}
+
+static void setProblem(GameInst* self, GameProblem problem)
+{
+    GameMgr* mgr = objAcquireFromWeak(GameMgr, self->mgr);
+    if (mgr)
+        gmgrSetProblem(mgr, problem);
+    objRelease(&mgr);
+}
+
+void GameInst_choose(_In_ GameInst* self)
+{
+    if (ginstGetState(self) != GI_Validated)
+        return;
+
+    string verstr = 0, compat = 0;
+    withReadLock (&self->lock) {
+        ginstGetVersion(self, &verstr);
+        ginstGetCompat(self, &compat);
+
+        // save to settings
+        ssdSet(self->ss->settings, _S"ftl/exe", true, stvar(string, self->exepath));
+        // cache validation status and version
+        ssdSet(self->ss->settings, _S"ftl/compat", true, stvar(string, compat));
+        ssdSet(self->ss->settings, _S"ftl/ver", true, stvar(string, verstr));
+        ssdSet(self->ss->settings,
+               _S"ftl/compatcheck",
+               true,
+               stvar(strref, (strref)subspace_version_str));
+        saveStamp(self);
+
+        // cache feature availability
+        foreach (hashtable, hti, self->ss->freg->features) {
+            SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
+            ClientFeature* cfeat  = NULL;
+            bool avail            = false;
+            if (htFind(self->features, string, feat->name, object, &cfeat)) {
+                avail = cfeat->available;
+                objRelease(&cfeat);
+            }
+
+            featureSetAvailable(feat, avail);
+
+            string epath = 0;
+            strNConcat(&epath, _S"feature/", feat->name, _S"/available");
+            ssdSet(self->ss->settings, epath, true, stvar(bool, avail));
+            strDestroy(&epath);
+        }
+
+        // load new game data for the selected exe
+        string ftldir = 0;
+        pathParent(&ftldir, self->exepath);
+        subspaceLoadData(self->ss, ftldir);
+        QuantumSlipstream* qs = fregGet(QuantumSlipstream, self->ss->freg);
+        if (qs)
+            quantumslipstreamChanged(qs);
+        strDestroy(&ftldir);
+    }
+    strDestroy(&verstr);
+    strDestroy(&compat);
+
+    setProblem(self, GP_None);
+    // update entire UI because feature availabilty may have changed
+    subspaceUpdateUI(self->ss);
+}
+
+void GameInst_reject(_In_ GameInst* self)
+{
+    SSDNode* settings = self->ss->settings;
+    string exe        = 0;
+    ssdStringOut(settings, _S"ftl/exe", &exe);
+
+    if (strEqi(exe, self->exepath) && fsIsFile(exe)) {
+        logFmt(Warn, _S"FTL doesn't work anymore: ${string}", stvar(string, exe));
+        ssdSet(settings, _S"ftl/compat", true, stvar(string, _S"incompat"));
+        ssdRemove(settings, _S"ftl/ver");
+        ssdSet(settings, _S"ftl/compatcheck", true, stvar(strref, (strref)subspace_version_str));
+        saveStamp(self);
+        setProblem(self, GP_Incompat);
+    }
+    strDestroy(&exe);
+}
+
 void GameInst_onValidate(_In_ GameInst* self, ControlClient* client)
 {
-    withReadLock (&self->lock) {
-        if (self->state == GI_Validated) {
-            string verstr = 0;
-            ginstGetVersion(self, &verstr);
-
-            // determine compatibility level by how many non-optional features were reported
-            int nmatch = 0;
-            int ntotal = 0;
-            foreach (hashtable, hti, self->ss->freg->features) {
-                SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
-                if (!feat->optional) {
-                    ntotal++;
-                    if (htHasKey(self->features, string, feat->name))
-                        nmatch++;
-                }
-            }
-
-            // save to settings
-            ssdSet(self->ss->settings, _S"ftl/exe", true, stvar(string, self->exepath));
-            // cache validation status and version
-            ssdSet(self->ss->settings,
-                   _S"ftl/compat",
-                   true,
-                   stvar(string, (nmatch < ntotal) ? _S"partial" : _S"full"));
-            ssdSet(self->ss->settings, _S"ftl/ver", true, stvar(string, verstr));
-            ssdSet(self->ss->settings,
-                   _S"ftl/compatcheck",
-                   true,
-                   stvar(strref, (strref)subspace_version_str));
-
-            // cache feature availability
-            foreach (hashtable, hti, self->ss->freg->features) {
-                SubspaceFeature* feat = (SubspaceFeature*)htiVal(object, hti);
-                ClientFeature* cfeat  = NULL;
-                bool avail            = false;
-                if (htFind(self->features, string, feat->name, object, &cfeat)) {
-                    avail = cfeat->available;
-                    objRelease(&cfeat);
-                }
-
-                featureSetAvailable(feat, avail);
-
-                string epath = 0;
-                strNConcat(&epath, _S"feature/", feat->name, _S"/available");
-                ssdSet(self->ss->settings, epath, true, stvar(bool, avail));
-                strDestroy(&epath);
-            }
-
-            strDestroy(&verstr);
-
-            // load new game data for the selected exe
-            string ftldir = 0;
-            pathParent(&ftldir, self->exepath);
-            subspaceLoadData(self->ss, ftldir);
-            QuantumSlipstream* qs = fregGet(QuantumSlipstream, self->ss->freg);
-            if (qs)
-                quantumslipstreamChanged(qs);
-            strDestroy(&ftldir);
-        }
+    if (!self->probe) {
+        if (ginstGetState(self) == GI_Failed)
+            ginstReject(self);
+        else
+            ginstChoose(self);
     }
 
     // let UI know
-    ssuiNotify(self->ss->ui, _S"Validate_Finish", stvar(object, self));
-    // update entire UI because feature availabilty may have changed
-    subspaceUpdateUI(self->ss);
+    ssuiNotify(self->ss->ui,
+               self->probe ? _S"Probe_Finish" : _S"Validate_Finish",
+               stvar(object, self));
 }
 
 // Autogen begins -----

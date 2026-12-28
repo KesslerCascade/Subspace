@@ -90,6 +90,15 @@ static void showSettings(SubspaceUI* ui)
 
 static void playGame(SubspaceUI* ui)
 {
+    // this shows the page to choose another
+    if (!gmgrFindGame(ui->ss->gmgr))
+        return;
+
+    // whoever plays is done with choosing features
+    WelcomePanel* welcome = objDynCast(WelcomePanel, ui->mainw->welcomepanel);
+    if (welcome && welcomepanelActive(welcome))
+        welcomepanelFinish(welcome);
+
     gmgrPlay(ui->ss->gmgr, NULL);
 }
 
@@ -302,7 +311,9 @@ void MainWin_update(_In_ MainWin* self)
     if (!self->win)
         return;
 
-    cxuiZBoxSetActive(self->zbox, haveexe ? 1 : 0);
+    WelcomePanel* welcome = objDynCast(WelcomePanel, self->welcomepanel);
+    panelUpdate(welcome);
+    cxuiZBoxSetActive(self->zbox, welcomepanelActive(welcome) ? 0 : 1);
 
     GameInst* inst = NULL;
     // update play button state

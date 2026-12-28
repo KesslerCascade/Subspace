@@ -3,6 +3,13 @@
 
 #include <cx/math.h>
 
+// What keeps the chosen copy of FTL from being played
+typedef enum GameProblem {
+    GP_None,
+    GP_Missing,         // it isn't there anymore
+    GP_Incompat         // it has changed, and Subspace doesn't work with it
+} GameProblem;
+
 [methodprefix gmgr] class GameMgr {
     Subspace *ss;
 
@@ -10,6 +17,7 @@
     ProcWatchState *pws;
     hashtable[uint32,object] insts;      // hashed by cookie
     PcgState pcg;
+    atomic[int32] problem;               // GameProblem
 
     factory create(Subspace *subspace);
     void reg(GameInst *inst);
@@ -18,7 +26,14 @@
 
     bool play(GameInst **out);
     bool validate(strref ftlexe, GameInst **out);
-    void checkStartupValidate();
+    // Validates a copy of FTL and leaves the one in the settings alone
+    bool probe(strref ftlexe, GameInst **out);
+
+    // Whether the chosen copy of FTL is still there
+    bool findGame();
+    // Validates the chosen copy of FTL again if it or Subspace has changed since the last time
+    void checkGame();
+    void setProblem(GameProblem problem);
 
     uint32 genCookie();
 }

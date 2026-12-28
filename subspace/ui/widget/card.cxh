@@ -1,0 +1,47 @@
+#include <cxui.h>
+#include "ui/subspaceui.cxh"
+
+class CxUiCanvas;
+class CxUiFont;
+
+typedef struct CardColors {
+    CxUiColor bg;
+    CxUiColor bgOn;             // chosen or turned on
+    CxUiColor bgOff;            // can't be used
+    CxUiColor text;
+    CxUiColor textDim;
+    CxUiColor edge;
+    CxUiColor hover;            // the edge under the mouse
+} CardColors;
+
+// For the settings, and for the dark main window
+extern const CardColors cardLight;
+extern const CardColors cardDark;
+
+// A box with text about one thing, which can be clicked. What is in it and what a click does are up
+// to the classes that extend it.
+class Card {
+    Subspace *ss;
+    SubspaceUI *ui;
+    object[CxUiCanvas] canvas;
+    const CardColors *colors;
+    CxUiColor bg;
+
+    bool clickable;             // lights up under the mouse
+    bool hover;
+    bool pressed;
+    bool focus;                 // by the keyboard
+
+    object[CxUiFont] titlefont;
+    object[CxUiFont] textfont;
+
+    init();
+    // Makes the canvas, with a height in device-independent pixels
+    unbound void make(SubspaceUI *ui, int32 height, const CardColors *colors);
+    // Draws a title in bold at the top of a box and returns how much of the box's height it took
+    unbound int32 drawTitle(CxUiDraw *d, CxUiRect box, strref text, CxUiColor fg);
+
+    void draw(CxUiDraw *d, CxUiRect box);     // inside the margins
+    void clicked();
+    void update();
+}

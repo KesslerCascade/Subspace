@@ -359,7 +359,7 @@ static void subspaceStartup(void)
     strDestroy(&ftldir);
 
     // Misc extra - startup validation
-    gmgrCheckStartupValidate(subspace.gmgr);
+    gmgrCheckGame(subspace.gmgr);
 }
 
 static void subspaceShutdown()

@@ -1,15 +1,10 @@
 #include "ui/page/settingspage.cxh"
 #include "gamemgr/gameinst.cxh"
-
-class CxUiCanvas;
-class CxUiFont;
+#include "ui/widget/card.cxh"
 
 // A feature on the page, turned on and off with a click
-class FeatureCard {
-    Subspace *ss;
-    SubspaceUI *ui;
+class FeatureCard extends Card {
     SubspaceFeature *feat;
-    object[CxUiCanvas] canvas;
 
     string title;
     string desc;
@@ -17,16 +12,13 @@ class FeatureCard {
     bool available;
     bool enabled;
     bool locked;
-    bool hover;
-    bool pressed;
-    bool focus;                 // by the keyboard
 
-    object[CxUiFont] titlefont;
-    object[CxUiFont] descfont;
     object[CxUiFont] enabledfont;
 
-    factory create(SubspaceUI *ui, SubspaceFeature *feat);
-    void update();
+    factory create(SubspaceUI *ui, SubspaceFeature *feat, const CardColors *colors);
+    override draw;
+    override clicked;
+    override update;
 }
 
 class FeaturesPage extends SettingsPage {
