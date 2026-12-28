@@ -5,10 +5,20 @@
 // The split positions in the settings are in thousandths
 #define SPLIT_UNITS 1000
 
+// Adds a panel, unless it doesn't exist or is already somewhere else
+static void addPanel(Dock* dock, DockNode* tabs, strref name)
+{
+    DockPage* page = dockPage(dock, name);
+    if (page)
+        docknodeInsert(tabs, -1, page);
+}
+
+// @return NULL if none of the panels that were there exist now
 static DockNode* loadLayoutNode(Dock* dock, SSDNode* node, SSDLockState* _ssdCurrentLockState)
 {
     DockNode* ret = NULL;
     string ltype  = 0;
+    bool gone     = false;
 
     if (!node)
         return docknodeCreate(dock, DOCK_Empty, false);
@@ -17,19 +27,24 @@ static DockNode* loadLayoutNode(Dock* dock, SSDNode* node, SSDLockState* _ssdCur
     {
         ssdStringOut(node, _S"type", &ltype);
         if (strEq(ltype, _S"split")) {
-            ret = docknodeCreate(dock, DOCK_Split, ssdVal(bool, node, _S"vertical", false));
-
-            int32 size = ssdVal(int32, node, _S"size", 0);
-            if (size > 0)
-                docknodeSetValue(ret, (float32)size / SPLIT_UNITS);
-
             DockNode* first  = loadLayoutNode(dock,
                                              ssdSubtreeB(node, _S"first"),
                                              _ssdCurrentLockState);
             DockNode* second = loadLayoutNode(dock,
                                               ssdSubtreeB(node, _S"second"),
                                               _ssdCurrentLockState);
-            docknodeSetChildren(ret, first, second);
+            if (first && second) {
+                ret = docknodeCreate(dock, DOCK_Split, ssdVal(bool, node, _S"vertical", false));
+
+                int32 size = ssdVal(int32, node, _S"size", 0);
+                if (size > 0)
+                    docknodeSetValue(ret, (float32)size / SPLIT_UNITS);
+                docknodeSetChildren(ret, first, second);
+            } else {
+                // the other one gets the space
+                ret  = objAcquire(first ? first : second);
+                gone = !ret;
+            }
             objRelease(&first);
             objRelease(&second);
         } else if (strEq(ltype, _S"tabs")) {
@@ -40,11 +55,9 @@ static DockNode* loadLayoutNode(Dock* dock, SSDNode* node, SSDLockState* _ssdCur
             ret = docknodeCreate(dock, DOCK_Tabs, false);
             foreach (sarray, idx, string, tabname, tabnames) {
                 // shim for compat with alpha versions
-                strref name    = strEq(tabname, _S"notableevent") ? _S"runsummary" : tabname;
-                DockPage* page = dockPage(dock, name);
-                if (page)
-                    docknodeInsert(ret, -1, page);
+                addPanel(dock, ret, strEq(tabname, _S"notableevent") ? _S"runsummary" : tabname);
             }
+            gone = saSize(tabnames) > 0 && saSize(ret->pages) == 0;
             saDestroy(&tabnames);
         }
     }
@@ -54,7 +67,7 @@ static DockNode* loadLayoutNode(Dock* dock, SSDNode* node, SSDLockState* _ssdCur
     if (ret && ret->type == DOCK_Tabs && saSize(ret->pages) == 0)
         objRelease(&ret);
 
-    return ret ? ret : docknodeCreate(dock, DOCK_Empty, false);
+    return ret || gone ? ret : docknodeCreate(dock, DOCK_Empty, false);
 }
 
 static DockNode* makeSplit(Dock* dock, bool vertical, float32 value, DockNode* first, DockNode* second)
@@ -73,11 +86,11 @@ static DockNode* defaultLayout(Dock* dock)
     DockNode* graphs  = docknodeCreate(dock, DOCK_Tabs, false);
     DockNode* summary = docknodeCreate(dock, DOCK_Tabs, false);
 
-    docknodeInsert(info, -1, dockPage(dock, _S"gameinfo"));
-    docknodeInsert(graphs, -1, dockPage(dock, _S"scrapgraph"));
-    docknodeInsert(graphs, -1, dockPage(dock, _S"hullgraph"));
-    docknodeInsert(graphs, -1, dockPage(dock, _S"sectordetail"));
-    docknodeInsert(summary, -1, dockPage(dock, _S"runsummary"));
+    addPanel(dock, info, _S"gameinfo");
+    addPanel(dock, graphs, _S"scrapgraph");
+    addPanel(dock, graphs, _S"hullgraph");
+    addPanel(dock, graphs, _S"sectordetail");
+    addPanel(dock, summary, _S"runsummary");
 
     return makeSplit(dock, true, 0.7f, makeSplit(dock, false, 0.4f, info, graphs), summary);
 }
@@ -85,7 +98,9 @@ static DockNode* defaultLayout(Dock* dock)
 void MainWin_loadLayout(_In_ MainWin* self)
 {
     SSDNode* layout = ssdSubtree(self->ss->settings, _S"ui/layout", SSD_Create_None);
-    DockNode* root  = layout ? loadLayoutNode(self->dock, layout, NULL) : defaultLayout(self->dock);
+    DockNode* root  = layout ? loadLayoutNode(self->dock, layout, NULL) : NULL;
+    if (!root)
+        root = defaultLayout(self->dock);
 
     dockSetRoot(self->dock, root);
     objRelease(&root);

@@ -46,7 +46,8 @@ static void MainWin_registerPanels(MainWin* self, SubspaceUI* ui)
     REGISTERPANEL(hullgraphpanel);
     REGISTERPANEL(runsummarypanel);
     REGISTERPANEL(scrapgraphpanel);
-    REGISTERPANEL(sectordetailpanel);
+    // Hidden until it shows something. Layouts skip it as long as it isn't here.
+    // REGISTERPANEL(sectordetailpanel);
 
     // insert them into the real hashtable in sorted order, for convenience later
     foreach (sarray, idx, string, title, titles) {
