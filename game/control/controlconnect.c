@@ -97,6 +97,8 @@ int controlRecvLaunchCmd(ControlState* cs)
         }
     }
 
+    strDup(&settings.overlay, cfieldString(msg->fields, _S"overlay"));
+
     ret = RLC_Launch;
 
 out:

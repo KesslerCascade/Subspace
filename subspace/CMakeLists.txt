@@ -38,6 +38,9 @@ set(SUBSPACE_AUTOGEN
     feature/infoblock/infoblockpage.cxh
     feature/numerichull/numerichull.cxh
     feature/practicemode/practicemode.cxh
+    feature/quantumslipstream/modbuild.cxh
+    feature/quantumslipstream/quantumslipstream.cxh
+    feature/quantumslipstream/quantumslipstreampage.cxh
     feature/runtracker/runtracker.cxh
     feature/runtracker/runtrackerpage.cxh
     feature/savemanager/savemanager.cxh
@@ -131,6 +134,9 @@ add_executable(subspace
     feature/infoblock/infoblockpage.c
     feature/numerichull/numerichull.c
     feature/practicemode/practicemode.c
+    feature/quantumslipstream/modbuild.c
+    feature/quantumslipstream/quantumslipstream.c
+    feature/quantumslipstream/quantumslipstreampage.c
     feature/runtracker/runtracker.c
     feature/runtracker/runtrackerpage.c
     feature/savemanager/savemanager.c
@@ -228,7 +234,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg cxml)
+target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg libmod cxml)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)

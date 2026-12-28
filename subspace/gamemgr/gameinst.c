@@ -13,6 +13,7 @@
 #include "control/controlclient.h"
 #include "control/controlserver.h"
 #include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "feature/runtracker/runtracker.h"
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
@@ -171,6 +172,10 @@ void GameInst_setStateLocked(_In_ GameInst* self, GameInstState state)
         RunTracker* tracker = fregGet(RunTracker, self->ss->freg);
         if (tracker)
             runtrackerUpdateLockState(tracker);
+
+        QuantumSlipstream* qs = fregGet(QuantumSlipstream, self->ss->freg);
+        if (qs && self->mode == LAUNCH_PLAY)
+            quantumslipstreamUpdateLockState(qs, self);
     }
 }
 
@@ -260,6 +265,7 @@ void GameInst_destroy(_In_ GameInst* self)
     objDestroyWeak(&self->client);
     rwlockDestroy(&self->lock);
     strDestroy(&self->exepath);
+    strDestroy(&self->overlay);
     htDestroy(&self->features);
     objRelease(&self->activeRun);
     // Autogen ends -------
@@ -325,6 +331,9 @@ void GameInst_onValidate(_In_ GameInst* self, ControlClient* client)
             string ftldir = 0;
             pathParent(&ftldir, self->exepath);
             subspaceLoadData(self->ss, ftldir);
+            QuantumSlipstream* qs = fregGet(QuantumSlipstream, self->ss->freg);
+            if (qs)
+                quantumslipstreamChanged(qs);
             strDestroy(&ftldir);
         }
     }

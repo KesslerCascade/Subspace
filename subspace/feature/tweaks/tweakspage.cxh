@@ -12,6 +12,11 @@ class TweaksPage extends SettingsPage {
     CxUiCheck *savecompat;
     CxUiCheck *postgamesave;
     CxUiCheck *creditsmusic;
+    CxUiTextField *creditsfile;
+    CxUiButton *creditsbrowse;
+    CxUiLabel *creditsnote;
+
+    void updateCredits();
 
     factory create(Tweaks* feature, SubspaceUI* ui);
     override make;

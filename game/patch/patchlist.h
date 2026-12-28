@@ -40,6 +40,7 @@ extern Patch patch_MouseControl_OnRender;
 extern Patch patch_Projectile_CollisionCheck;
 extern Patch patch_Projectile_Initialize;
 extern Patch patch_ProjectileFactory_Update;
+extern Patch patch_resource_register_package;
 extern Patch patch_ResourceControl_RenderLoadingBar;
 extern Patch patch_ScoreKeeper_Various;
 extern Patch patch_Ship_DamageHull;

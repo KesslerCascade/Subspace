@@ -35,6 +35,7 @@ void registerAllFeatures()
     registerFeature(&FrameAdv_feature);
     registerFeature(&NumericHull_feature);
     registerFeature(&PracticeMode_feature);
+    registerFeature(&QuantumSlipstream_feature);
     registerFeature(&RunTracker_feature);
     registerFeature(&SaveManager_feature);
     registerFeature(&Screenshot_feature);

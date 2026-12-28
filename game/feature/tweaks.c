@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include "feature/feature.h"
+#include "feature/quantumslipstream.h"
 #include "feature/timewarp.h"
 #include "ftl/capp.h"
 #include "ftl/filehelper.h"
@@ -9,6 +10,7 @@
 #include "ftl/soundcontrol.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
+#include "log/gamelog.h"
 #include "patch/patchlist.h"
 #include "seededruns.h"
 #include "tweaks.h"
@@ -124,12 +126,16 @@ void tweaksPostGameSave()
 
 bool tweaksOverrideGameOverMusic(SoundControl* sounds)
 {
-    if (gc.inGameOverLoop) {
+    TweaksSettings* settings = Tweaks_feature.settings;
+
+    if (gc.inGameOverLoop && settings->creditsmusic &&
+        quantumSlipstreamHasCredits()) {
         if (creditsStr.len == 0) {
             basic_string_set(&creditsStr, "credits");
             creditsVec.start          = &creditsStr;
             creditsVec.finish         = (unsigned char*)&creditsStr + sizeof(basic_string);
             creditsVec.end_of_storage = creditsVec.finish;
+            logStr(Verbose, _S"Overriding credits music");
         }
 
         SoundControl_StartPlaylist(sounds, &creditsVec);

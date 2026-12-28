@@ -1,0 +1,45 @@
+#include <cx/buffer.h>
+#include <cx/fs.h>
+#include <pkgfile/pkgfile.cxh>
+
+// What a mod says about itself
+class ModInfo {
+    string title;
+    string author;
+    string version;
+    string url;
+    string description;
+
+    factory create();
+    // Reads it from a mod. One that doesn't say anything gives an empty one, one that can't be
+    // read gives NULL, and err says why.
+    [opt] standalone ModInfo *read(VFS *vfs, strref path, [inout] string *err);
+}
+
+// A file that mods change or add
+class OverlayFile {
+    string name;
+    Buffer data;
+
+    factory create(strref name, [inout] Buffer *data);   // takes the data
+}
+
+// The files that mods change or add, compared with those of the game
+class Overlay {
+    object[PkgFile] base;
+    [caseinsensitive] hashtable[string,object] files;
+    uint64 size;
+    init();
+
+    factory create(PkgFile *base);
+
+    // Applies a mod on top of those before it. If this fails, err says why, and nothing of the mod
+    // is used. Warnings are about parts of a mod that were left out.
+    bool addMod(VFS *vfs, strref path, [inout] sa_string *warnings, [inout] string *err);
+    // Changes an XML file with text in the format of a mod's .append file
+    bool addPatch(strref name, strref text, [inout] string *err);
+    // Adds a file, or replaces the one of this name; takes the data
+    bool addFile(strref name, [inout] Buffer *data, [inout] string *err);
+    // Writes a package that FTL can read
+    bool write(VFS *vfs, strref path);
+}

@@ -1,0 +1,51 @@
+#include "ui/page/settingspage.cxh"
+#include "feature/quantumslipstream/quantumslipstream.cxh"
+
+class CxUiGrid;
+class CxUiListStore;
+class CxUiTextArea;
+class ModInfo;
+
+// A mod in the list
+class ModEntry {
+    string file;            // its name in the folder
+    bool enabled;
+    bool missing;           // chosen, but the file isn't there
+    uint64 size;            // of the file when info was read
+    int64 modified;
+    object[ModInfo] info;   // NULL if it can't be read
+
+    factory create(strref file);
+}
+
+class QuantumSlipstreamPage extends SettingsPage {
+    QuantumSlipstream *feature;
+    string dir;                         // where the entries are from
+    sarray[object[ModEntry]] entries;   // in the order they are applied
+    object[CxUiListStore] store;        // the same, for the grid
+
+    // these belong to h
+    CxUiRadioGroup *loc;
+    CxUiTextField *custom;
+    CxUiButton *browse;
+    CxUiLabel *notice;
+    CxUiGrid *grid;
+    CxUiButton *up;
+    CxUiButton *down;
+    CxUiTextArea *details;
+
+    // Reads the folder again
+    void refresh();
+    // Shows the entries, with one of them selected
+    void fill(int32 select);
+    void updateDetails();
+    void updateButtons();
+    void save();
+    void move(int32 by);
+
+    factory create(QuantumSlipstream *feature, SubspaceUI *ui);
+    init();
+    override make;
+    override update;
+    override show;
+}

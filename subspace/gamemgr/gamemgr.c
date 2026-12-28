@@ -9,6 +9,8 @@
 #include "gamemgr/gamemgr.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "ui/subspaceui.h"
 #include "version.h"
 
@@ -84,10 +86,18 @@ bool GameMgr_play(_In_ GameMgr* self, GameInst** out)
 {
     Subspace* ss = self->ss;
 
-    string exepath = 0;
+    string exepath = 0, overlay = 0;
+    if (out)
+        *out = NULL;
+    QuantumSlipstream* qs = fregGet(QuantumSlipstream, ss->freg);
+    if (qs && !quantumslipstreamLaunch(qs, &overlay))
+        return false;
+
     ssdStringOut(ss->settings, _S"ftl/exe", &exepath);
     GameInst* ninst = ginstCreate(self, exepath, LAUNCH_PLAY);
+    strDup(&ninst->overlay, overlay);
     strDestroy(&exepath);
+    strDestroy(&overlay);
     gmgrReg(self, ninst);
     bool ret = ginstLaunch(ninst);
 

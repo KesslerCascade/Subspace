@@ -43,6 +43,7 @@ else()
     add_subdirectory(sqlite)
 
     add_subdirectory(libpkg)
+    add_subdirectory(libmod)
 endif()
 
 organize_targets(CLEAR_FOLDER PREPEND lib)

@@ -74,6 +74,7 @@ typedef struct SubspaceGameSettings {
     string gameProgram;   // name of the game executable
     string gamePath;      // full path to game executable
     string saveOverride;
+    string overlay;       // package with the files of mods
 
     LaunchMode mode;
 } SubspaceGameSettings;

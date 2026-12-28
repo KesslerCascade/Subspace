@@ -1,0 +1,37 @@
+#include <cx/fs.h>
+#include "subspace.h"
+
+// Makes the overlay, the package with the files that mods change, which FTL reads before its own
+class ModBuild {
+    Subspace *ss;
+    string ftldat;                      // paths in the root file system
+    string dir;
+    sarray[string] mods;                // files in dir, in the order they are applied
+    string credits;                     // music for the credits, or empty
+
+    // The reasons are texts to look up with langGet, which leaves those that aren't as they are.
+    // A build may be done before the language is loaded.
+
+    string key;                         // the same as long as the files are
+    string file;                        // the overlay's path for FTL; empty if nothing is changed
+    bool ok;                            // false if there's no overlay because of err
+    string err;
+    string creditserr;
+    hashtable[string,string] errors;    // the mods left out, and why
+    hashtable[string,string] warnings;
+
+    init();
+    factory create(Subspace *ss, strref ftldat, strref dir, sa_string mods, strref credits);
+
+    // Uses an overlay made earlier, if everything in it worked
+    bool reuse();
+    void run();
+    // Whether everything the user chose is in it
+    bool complete();
+    // Makes sure that the overlay is on the disk, so that it can be reused. This takes a while.
+    void flush();
+    // Deletes overlays that aren't used anymore, except this one
+    void cleanup();
+    // Whether a file is music that FTL can play
+    standalone bool isVorbis(VFS *vfs, strref path);
+}

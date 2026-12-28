@@ -1,5 +1,6 @@
 #include <cx/cx.h>
 
+#include "win32/bass_overrides.h"
 #include "win32/kernel32_overrides.h"
 #include "win32/nodevices.h"
 #include "rtld.h"
@@ -10,6 +11,7 @@ enum {
     OVERRIDE_NONE     = 0,
     OVERRIDE_KERNEL32 = 1,
     OVERRIDE_DEVICES  = 2,
+    OVERRIDE_BASS     = 3,
 };
 
 int overrideModule(const char* name)
@@ -17,8 +19,10 @@ int overrideModule(const char* name)
     if (!stricmp(name, "Kernel32.dll"))
         return OVERRIDE_KERNEL32;
     if (!stricmp(name, "User32.dll") || !stricmp(name, "Gdi32.dll") ||
-        !stricmp(name, "Winmm.dll") || !stricmp(name, "Bass.dll"))
+        !stricmp(name, "Winmm.dll"))
         return OVERRIDE_DEVICES;
+    if (!stricmp(name, "Bass.dll"))
+        return OVERRIDE_BASS;
 
     return 0;
 }
@@ -45,7 +49,6 @@ static DWORD overrideDevices(const char* name)
 #ifdef SUBSPACE_TEST
     SCOVR(EnumDisplayDevicesA);
     SCOVR(SwapBuffers);
-    SCOVR(BASS_Init);
     SCOVR(waveOutGetNumDevs);
     SCOVR(waveOutGetDevCapsA);
     SCOVR(waveOutOpen);
@@ -58,6 +61,15 @@ static DWORD overrideDevices(const char* name)
     return 0;
 }
 
+static DWORD overrideBass(const char* name)
+{
+    SCOVR(BASS_StreamCreateFile);
+#ifdef SUBSPACE_TEST
+    SCOVR(BASS_Init);
+#endif
+    return 0;
+}
+
 DWORD overrideProcAddress(int module, const char* name)
 {
     switch (module & OVERRIDE_ALL_MASK) {
@@ -65,6 +77,8 @@ DWORD overrideProcAddress(int module, const char* name)
         return overrideKernel32(name);
     case OVERRIDE_DEVICES:
         return overrideDevices(name);
+    case OVERRIDE_BASS:
+        return overrideBass(name);
     }
     return 0;
 }

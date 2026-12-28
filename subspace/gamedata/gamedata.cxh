@@ -13,6 +13,7 @@ typedef enum GameDataState {
 
 class GameData {
     object[VFS] ftldat;
+    string overlay;                      // package with changed files that is on top of it
     RWLock lock;
 
     GameDataState _state;
@@ -22,7 +23,7 @@ class GameData {
     hashtable[string,object] animframes; // of animations and weapons, by gamedataBlueprintKey
 
     factory create();
-    bool load(Subspace* ss, VFS* parentvfs, strref ftldir);
+    bool load(Subspace* ss, VFS* parentvfs, strref ftldir, strref overlay);
     GameDataState state();
     void wait(ComplexTask *task);   // make a task wait for data
     strref getText(strref key);

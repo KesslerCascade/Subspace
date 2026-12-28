@@ -24,6 +24,7 @@ void registerAllFeatures(FeatureRegistry *reg)
     registerFeature(reg, combatlogCreate(ss));
     registerFeature(reg, frameadvCreate(ss));
     registerFeature(reg, infoblockCreate(ss));
+    registerFeature(reg, quantumslipstreamCreate(ss));   // called Mods
     registerFeature(reg, numerichullCreate(ss));
     registerFeature(reg, practicemodeCreate(ss));
     registerFeature(reg, runtrackerCreate(ss));

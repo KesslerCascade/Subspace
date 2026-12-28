@@ -10,6 +10,7 @@ add_cxautogen(${LIBPKG_AUTOGEN})
 
 add_library(libpkg STATIC
     pkgfile/pkgfile.c
+    pkgfile/pkgwrite.c
     pkgfs/pkgfs.c
     pkgfs/pkgfsfile.c
     ${LIBPKG_AUTOGEN}

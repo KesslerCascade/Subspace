@@ -1,4 +1,6 @@
 #include "control/cmds.h"
+#include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "gamemgr/gamemgr.h"
 
 void cmdGameStart(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtable fields)
@@ -19,6 +21,14 @@ void cmdGameStart(GameInst* inst, ControlClient* client, ControlMsg* msg, hashta
         // use the default FTL executable for it
         ssdStringOut(ss->settings, _S"ftl/exe", &inst->exepath);
         gmgrReg(ss->gmgr, inst);
+
+        QuantumSlipstream* qs = fregGet(QuantumSlipstream, ss->freg);
+        string ftldat         = 0;
+        pathParent(&ftldat, inst->exepath);
+        pathJoin(&ftldat, ftldat, FTLDAT_FILENAME);
+        if (qs)
+            quantumslipstreamOverlayFor(qs, &inst->overlay, ftldat);
+        strDestroy(&ftldat);
 
         // set this client as the focused instance
         subspaceSetGame(ss, inst);
@@ -52,6 +62,11 @@ void cmdGameStart(GameInst* inst, ControlClient* client, ControlMsg* msg, hashta
 
         pathToPlatform(&tmpstr, inst->exepath);
         cfieldSet(rmsg, _S"gamepath", string, tmpstr);
+
+        if (!strEmpty(inst->overlay)) {
+            pathToPlatform(&tmpstr, inst->overlay);
+            cfieldSet(rmsg, _S"overlay", string, tmpstr);
+        }
 
         if (!strEmpty(saveovr)) {
             if (strEq(saveovr, _S"[User]")) {

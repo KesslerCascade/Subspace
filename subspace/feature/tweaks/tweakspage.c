@@ -9,8 +9,11 @@
 #include "feature/tweaks/tweakspage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "feature/tweaks/tweaks.h"
 #include "ui/subspaceui.h"
+#include "ui/win/settingswin.h"
 
 #define FPS_LOWEST 30
 
@@ -110,11 +113,95 @@ static CxUiResult onPostGameSave(stvlist* cvars, CxUiChangeEvent* ev)
     return CXUI_Handled;
 }
 
+// The music is added to the game's files by Quantum Slipstream
+static void creditsChanged(TweaksPage* self)
+{
+    QuantumSlipstream* qs = fregGet(QuantumSlipstream, self->ss->freg);
+    if (qs)
+        quantumslipstreamChanged(qs);
+    tweakspageUpdateCredits(self);
+}
+
 static CxUiResult onCreditsMusic(stvlist* cvars, CxUiChangeEvent* ev)
 {
     TweaksPage* self = stvlNextPtr(cvars);
     setToggle(self, _S"creditsmusic", self->creditsmusic);
+    creditsChanged(self);
     return CXUI_Handled;
+}
+
+static void setCreditsFile(TweaksPage* self, strref path)
+{
+    ssdSet(self->feature->settings, _S"creditsfile", true, stvar(strref, path));
+    creditsChanged(self);
+}
+
+static CxUiResult onCreditsFile(stvlist* cvars, CxUiCommitEvent* ev)
+{
+    TweaksPage* self = stvlNextPtr(cvars);
+    string path = 0, old = 0;
+
+    pathFromPlatform(&path, cxuiTextFieldText(self->creditsfile));
+    pathNormalize(&path);
+    ssdStringOut(self->feature->settings, _S"creditsfile", &old);
+    if (!strEq(path, old))
+        setCreditsFile(self, path);
+
+    strDestroy(&path);
+    strDestroy(&old);
+    return CXUI_Handled;
+}
+
+static CxUiResult onCreditsBrowse(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    TweaksPage* self = stvlNextPtr(cvars);
+    string dir = 0, path = 0;
+
+    if (ssdStringOut(self->feature->settings, _S"creditsfile", &dir))
+        pathParent(&dir, dir);
+
+    CxUiFileFilter filter = { langGet(self->ss, _S"tweaks_creditsfile_type"), _S"*.ogg" };
+    if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent     = self->ui->settingsw->win,
+                                              .title      = langGet(self->ss, _S"tweaks_creditsfile_title"),
+                                              .filters    = &filter,
+                                              .nfilters   = 1,
+                                              .initialDir = dir },
+                       &path) != CXUI_FILE_Cancelled) {
+        pathNormalize(&path);
+        setCreditsFile(self, path);
+    }
+
+    strDestroy(&dir);
+    strDestroy(&path);
+    return CXUI_Handled;
+}
+
+void TweaksPage_updateCredits(_In_ TweaksPage* self)
+{
+    Subspace* ss          = self->ss;
+    QuantumSlipstream* qs = fregGet(QuantumSlipstream, ss->freg);
+    bool enabled          = qs && featureIsEnabled(qs);
+    bool locked           = qs && featureIsLocked(qs);
+    bool canchange        = enabled && !locked;
+    bool canchoose        = canchange && cxuiCheckValue(self->creditsmusic);
+    string path           = 0;
+    ssdStringOut(self->feature->settings, _S"creditsfile", &path);
+
+    strref note = NULL;
+    if (!enabled)
+        note = _S"tweaks_creditsfile_noqs";
+    else if (locked)
+        note = _S"quantumslipstream_locked";
+    else if (canchoose && !strEmpty(path) && !ModBuild_isVorbis(ss->rootfs, path))
+        note = _S"tweaks_creditsfile_bad";
+    cxuiLabelSetText(self->creditsnote, note ? langGet(ss, note) : NULL);
+
+    pathToPlatform(&path, path);
+    pageSetText(self->creditsfile, path);
+    cxuiWidgetSetEnabled(self->creditsmusic, canchange);
+    cxuiWidgetSetEnabled(self->creditsfile, canchoose);
+    cxuiWidgetSetEnabled(self->creditsbrowse, canchoose);
+    strDestroy(&path);
 }
 
 static CxUiCheck* addToggle(TweaksPage* self, CxUiBox* box, strref name, CxUiChangeFn changed)
@@ -157,6 +244,12 @@ bool TweaksPage_make(_In_ TweaksPage* self)
     pageSeparator(box);
     pageTitle(box, langGet(ss, _S"tweaks_audio"));
     self->creditsmusic = addToggle(self, box, _S"tweaks_creditsmusic", onCreditsMusic);
+    CxUiBox* filerow   = pageRow(box, 9);
+    pageLabel(filerow, langGet(ss, _S"tweaks_creditsfile"));
+    self->creditsfile = pageTextField(filerow, 0, NULL, self);
+    cxuiOnCommit(self->creditsfile, onCreditsFile, stvar(ptr, self));
+    self->creditsbrowse = pageButton(filerow, langGet(ss, _S"settings_ftl_browse"), onCreditsBrowse, self);
+    self->creditsnote   = pageText(box, NULL, 34);
 
     self->h = CxUiWidget(box);
     return true;
@@ -184,6 +277,7 @@ bool TweaksPage_update(_In_ TweaksPage* self)
     cxuiCheckSetValue(self->savecompat, ssdVal(bool, sets, _S"savecompat", false));
     cxuiCheckSetValue(self->postgamesave, ssdVal(bool, sets, _S"postgamesave", false));
     cxuiCheckSetValue(self->creditsmusic, ssdVal(bool, sets, _S"creditsmusic", false));
+    tweakspageUpdateCredits(self);
     return true;
 }
 

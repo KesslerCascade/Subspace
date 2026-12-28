@@ -7,6 +7,7 @@
 #include "feature/infoblock/infoblock.h"
 #include "feature/numerichull/numerichull.h"
 #include "feature/practicemode/practicemode.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "feature/runtracker/runtracker.h"
 #include "feature/savemanager/savemanager.h"
 #include "feature/screenshot/screenshot.h"

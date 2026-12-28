@@ -12,10 +12,6 @@
 
 static const uint8 pkg_magic[4] = { 'P', 'K', 'G', '\012' };
 
-#define BSWAPU16(x) ((((x) & 0xff) << 8) | ((x) >> 8));
-#define BSWAPU32(x) \
-    ((((x) & 0xff) << 24) | (((x) & 0xff00) << 8) | (((x) & 0xff0000) >> 8) | ((x) >> 24))
-
 _objinit_guaranteed bool PkgFile_init(_In_ PkgFile* self)
 {
     // Autogen begins -----

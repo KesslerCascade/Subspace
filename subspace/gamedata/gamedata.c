@@ -46,7 +46,22 @@ GameDataState GameData_state(_In_ GameData* self)
     return ret;
 }
 
-bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ strref ftldir)
+static bool mountPackage(VFS* vfs, VFS* parentvfs, strref path)
+{
+    bool ret      = false;
+    VFSFile* file = vfsOpen(parentvfs, path, FS_Read);
+    PkgFile* pkg  = file ? pkgfileOpen(file) : NULL;
+    if (pkg) {
+        PkgFS* pkgfs = pkgfsCreate(pkg);
+        ret          = vfsMountProvider(vfs, pkgfs, _S"/");
+        objRelease(&pkgfs);
+    }
+    objRelease(&pkg);
+    return ret;
+}
+
+bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ strref ftldir,
+                   _In_opt_ strref overlay)
 {
     bool ret = false;
     GameDataState gds;
@@ -77,6 +92,8 @@ bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ s
     pkgfs = pkgfsCreate(pkg);
     if (vfsMountProvider(self->ftldat, pkgfs, _S"/"))
         ret = true;
+    if (!strEmpty(overlay) && mountPackage(self->ftldat, parentvfs, overlay))
+        strDup(&self->overlay, overlay);
 
     GameDataLoader* gdl = gamedataloaderCreate(ss, self);
     tqRun(ss->workq, &gdl);
@@ -181,6 +198,7 @@ void GameData_destroy(_In_ GameData* self)
 {
     // Autogen begins -----
     objRelease(&self->ftldat);
+    strDestroy(&self->overlay);
     rwlockDestroy(&self->lock);
     objRelease(&self->loaded);
     htDestroy(&self->text);

@@ -33,6 +33,7 @@ typedef enum GameInstState {
     RWLock lock;
 
     string exepath;
+    string overlay;     // package with changed files, for FTL to read before its own
     LaunchMode mode;
     GameInstState state;
     hashtable[string,object] features;

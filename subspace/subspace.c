@@ -4,6 +4,7 @@
 #include "control/controlserver.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
@@ -176,7 +177,14 @@ bool subspaceLoadData(Subspace* ss, strref ftldir)
     bool ret        = false;
     GameData* ndata = gamedataCreate();
 
-    ret = gamedataLoad(ndata, ss, ss->rootfs, ftldir);
+    string ftldat = 0, overlay = 0;
+    QuantumSlipstream* qs = fregGet(QuantumSlipstream, ss->freg);
+    pathJoin(&ftldat, ftldir, FTLDAT_FILENAME);
+    if (qs)
+        quantumslipstreamOverlayFor(qs, &overlay, ftldat);
+    ret = gamedataLoad(ndata, ss, ss->rootfs, ftldir, overlay);
+    strDestroy(&ftldat);
+    strDestroy(&overlay);
 
     if (ret) {
         withWriteLock (&ss->lock) {
@@ -312,6 +320,11 @@ static void subspaceStartup(void)
     string ftldir = 0;
     ssdStringOut(subspace.settings, _S"ftl/exe", &ftldir);
     if (!strEmpty(ftldir)) {
+        // making an overlay takes a moment, so the data is loaded without one first
+        QuantumSlipstream* qs = fregGet(QuantumSlipstream, subspace.freg);
+        if (qs && !quantumslipstreamPrepare(qs, true))
+            quantumslipstreamChanged(qs);
+
         pathParent(&ftldir, ftldir);
         subspaceLoadData(&subspace, ftldir);
     }

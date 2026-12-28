@@ -29,16 +29,19 @@ static bool loadTextSingle(GameData *data, strref fname)
     if (!root)
         return false;
 
-    cxml_set* node_set = cxml_xpath(root, "/FTL/text");
-
-    if (!node_set) {
+    if (!root->root_element) {
         cxml_destroy(root);
         return false;
     }
 
-    cxml_for_each(nv, &node_set->items)
+    // not with cxml_xpath, which can't be used in two threads at once
+    cxml_for_each(nv, &root->root_element->children)
     {
         cxml_element_node* node = (cxml_element_node*)nv;
+        if (_cxml_get_node_type(nv) != CXML_ELEM_NODE ||
+            !strEq((strref)cxml_string_as_raw(&node->name.qname), _S"text"))
+            continue;
+
         cxml_attr_node* nameattr    = cxml_table_get(node->attributes, "name");
         if (!nameattr)
             continue;
@@ -60,8 +63,6 @@ static bool loadTextSingle(GameData *data, strref fname)
     }
 
     cxml_destroy(root);
-    cxml_set_free(node_set);
-    xaFree(node_set);
 
     return true;
 }

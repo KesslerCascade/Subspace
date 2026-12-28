@@ -92,6 +92,7 @@ if(WIN32)
         win32/loader/rtldoverrides.c
         win32/patch/patch_osdep.c
         win32/patch/patch_sil.c
+        win32/bass_overrides.c
         win32/d3d.c
         win32/int64.c
         win32/kernel32_overrides.c
@@ -142,6 +143,7 @@ add_executable(subspacegame
     feature/infoblock.c
     feature/numerichull.c
     feature/practicemode.c
+    feature/quantumslipstream.c
     feature/runtracker.c
     feature/savemanager.c
     feature/screenshot.c
@@ -195,6 +197,7 @@ add_executable(subspacegame
     hook/hackingsystem/hackingsystem_getspenddrone.c
     hook/mainmenu/mainmenu_open.c
     hook/misc/misc_random32.c
+    hook/misc/resource_register_package.c
     hook/mousecontrol/mousecontrol_onrender.c
     hook/projectile/projectile_collisioncheck.c
     hook/projectile/projectile_initialize.c
