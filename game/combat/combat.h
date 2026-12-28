@@ -57,6 +57,7 @@ enum SHOTCLASS_ENUM { SHOT_PROJECTILE, SHOT_BOMB, SHOT_BEAM, SHOT_BATTERY };
 // ShipManager for SHOT_FROM_CRYSTAL.
 void shotFrom(int source, void* origin);
 void shotInit(Projectile* proj, WeaponBlueprint* blueprint);
+ProjectileFactory* shotWeapon(void);   // the weapon that is making projectiles now, or NULL
 
 // Around CollisionCheck. Whatever is damaged in between was damaged by that projectile.
 void shotCheckBegin(Projectile* proj, int shotclass, Collideable* other);

@@ -2,6 +2,7 @@
 #include <cx/utils.h>
 #include "control/runlog.h"
 #include "ftl/stdlib.h"
+#include "inventory/weaponuse.h"
 #include "subspacegame.h"
 
 static void InvItem_dtor(stype st, stgeneric* gen, flags_t flags)
@@ -88,6 +89,8 @@ bool invRemove(InventoryType typ, strref name, InventoryLocation where)
         if (!items.a[i].ignore && typ == items.a[i].typ &&
             (where == INVL_Any || items.a[i].loc == where) && strEq(items.a[i].name, name)) {
             saRemove(&items, i);
+            if (typ == INVT_Weapon)
+                weaponUseForget(name);
 
             runLogSend(&Log_InvRemove,
                        gc.curInvSource ? gc.curInvSource : _S"Other",
@@ -113,6 +116,8 @@ void invRemoveAll(void)
                        items.a[i].name,
                        InventoryLocationNames[items.a[i].loc]);
 
+            if (items.a[i].typ == INVT_Weapon)
+                weaponUseForget(items.a[i].name);
             saRemove(&items, i);
         }
     }
@@ -147,4 +152,5 @@ void invReset(void)
     lazyInit(&items_init_state, items_init, NULL);
 
     saClear(&items);
+    weaponUseReset();
 }

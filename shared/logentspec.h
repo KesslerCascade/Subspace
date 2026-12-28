@@ -40,6 +40,7 @@ extern LogEntSpec Log_InvMove;
 extern LogEntSpec Log_InvRemove;
 extern LogEntSpec Log_Resource;
 extern LogEntSpec Log_InvValue;
+extern LogEntSpec Log_InvUse;
 extern LogEntSpec Log_SystemAdd;
 extern LogEntSpec Log_SystemRemove;
 extern LogEntSpec Log_Upgrade;

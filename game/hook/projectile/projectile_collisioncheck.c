@@ -3,16 +3,19 @@
 #include "ftl/projectile.h"
 #include "ftl/ship.h"
 #include "hook/hook.h"
+#include "inventory/weaponuse.h"
 #include "patch/patchlist.h"
 
 // ---- Hooks ----------------
 
 // This is called very often, so there is nothing else here. The run tracker needs to know the source of
-// damage even if there is no combat log.
+// damage and which weapons were fired even if there is no combat log.
 static int checkBegin(Projectile* self, int shotclass, Collideable* other)
 {
-    if (RunTracker_feature.enabled)
+    if (RunTracker_feature.enabled) {
         shotCheckBegin(self, shotclass, other);
+        weaponUseCheck(self);
+    }
     return 1;
 }
 

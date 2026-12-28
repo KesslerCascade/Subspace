@@ -107,13 +107,24 @@ LogEntSpec Log_Resource = {
     .paramNames = { "source",  "type",    "amount", "total" }
 };
 
-// The full price of an item from an event, sent after its InvAdd. It sells for half of that.
+// The full price of an item from an event, sent after its InvAdd. It sells for half of that. Useslogged is
+// set for a weapon, and missing in older logs, which don't have InvUse.
 LogEntSpec Log_InvValue = {
     .id         = "InvValue",
-    .numParams  = 3,
+    .numParams  = 4,
     .priority   = 17,
-    .paramTypes = { LP_STRING, LP_STRING, LP_INT  },
-    .paramNames = { "type",    "name",    "value" }
+    .paramTypes = { LP_STRING, LP_STRING, LP_INT,  LP_BOOL      },
+    .paramNames = { "type",    "name",    "value", "useslogged" }
+};
+
+// A weapon was fired for the first time, or for the first time since a saved game was loaded. If there are
+// several of that name in the same place, number says which one it is, starting at 1 for the one that came first.
+LogEntSpec Log_InvUse = {
+    .id         = "InvUse",
+    .numParams  = 4,
+    .priority   = 18,
+    .paramTypes = { LP_STRING, LP_STRING, LP_STRING,  LP_INT   },
+    .paramNames = { "type",    "name",    "location", "number" }
 };
 
 // Ship systems. The names are FTL's internal ones, capitalized, plus "Reactor" for upgrades.

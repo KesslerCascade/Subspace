@@ -106,6 +106,9 @@ Patch* RunTracker_patches[] = {
     &patch_DroneSystem_PowerDrone,
     &patch_HackingSystem_GetSpendDrone,
     &patch_ShipManager_ModifyDroneCount,
+    &patch_Projectile_CollisionCheck,
+    &patch_Projectile_Initialize,
+    &patch_ProjectileFactory_Update,
     0
 };
 

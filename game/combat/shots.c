@@ -93,6 +93,11 @@ void shotFrom(int source, void* origin)
     fromOrigin = origin;
 }
 
+ProjectileFactory* shotWeapon(void)
+{
+    return fromSource == SHOT_FROM_WEAPON ? (ProjectileFactory*)fromOrigin : NULL;
+}
+
 // Counts from 1. Returns 0 if the weapon isn't in the weapon system of the ship.
 static int weaponSlot(CompleteShip* ship, ProjectileFactory* weapon)
 {

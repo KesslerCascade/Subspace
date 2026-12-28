@@ -23,6 +23,7 @@ static LogEntSpec* specs[] = {
     &Log_InvRemove,
     &Log_Resource,
     &Log_InvValue,
+    &Log_InvUse,
     &Log_SystemAdd,
     &Log_SystemRemove,
     &Log_Upgrade,

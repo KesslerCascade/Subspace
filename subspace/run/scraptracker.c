@@ -47,6 +47,7 @@ _objfactory_guaranteed ScrapTracker* ScrapTracker_create(RunInfo* run)
     logrelaySubscribe(self->ss->runlog, self, _S"Scrap");
     logrelaySubscribe(self->ss->runlog, self, _S"InvAdd");
     logrelaySubscribe(self->ss->runlog, self, _S"InvValue");
+    logrelaySubscribe(self->ss->runlog, self, _S"InvUse");
     logrelaySubscribe(self->ss->runlog, self, _S"InvMove");
     logrelaySubscribe(self->ss->runlog, self, _S"InvRemove");
     logrelaySubscribe(self->ss->runlog, self, _S"Sector");
@@ -167,6 +168,22 @@ static int findItem(ScrapTracker* self, LogEnt* ent, strref location)
     return ret;
 }
 
+// Finds the item that an InvUse is about
+static int findUsed(ScrapTracker* self, LogEnt* ent)
+{
+    strref type     = cfieldString(ent->params, _S"type");
+    strref name     = cfieldString(ent->params, _S"name");
+    strref location = cfieldString(ent->params, _S"location");
+    int32 number    = cfieldValD(int32, ent->params, _S"number", 1);
+
+    foreach (sarray, idx, ScrapItem*, item, self->items) {
+        if (strEq(item->type, type) && strEq(item->name, name) && strEq(item->location, location) &&
+            --number <= 0)
+            return idx;
+    }
+    return findItem(self, ent, location);
+}
+
 // Finds the most recently added item of that name that doesn't have a price yet
 static int findUnpriced(ScrapTracker* self, LogEnt* ent)
 {
@@ -190,7 +207,7 @@ static bool itemInstalled(ScrapItem* item)
 // What an item that is still on the ship counts for
 static int32 itemValue(ScrapItem* item)
 {
-    return (item->used || itemInstalled(item)) ? item->price : 0;
+    return (item->used || (!item->useslogged && itemInstalled(item))) ? item->price : 0;
 }
 
 // Changes what an item counts for, at the beacon where it was found
@@ -245,9 +262,18 @@ void ScrapTracker_logNotify(_In_ ScrapTracker* self, LogEnt* ent, bool replay)
         if (idx >= 0) {
             ScrapItem* item = self->items.a[idx];
             item->price     = cfieldValD(int32, ent->params, _S"value", 0);
+            // a bool in the message, but an int from the database
+            item->useslogged = cfieldValD(int32, ent->params, _S"useslogged", 0) != 0;
 
             ScrapTotals delta = { .rawdropvalue = item->price };
             addDelta(self, item->sectorpoint, item->savepoint, &delta, replay);
+            countItem(self, item, itemValue(item), replay);
+        }
+    } else if (ent->spec == &Log_InvUse) {
+        int idx = findUsed(self, ent);
+        if (idx >= 0) {
+            ScrapItem* item = self->items.a[idx];
+            item->used      = true;
             countItem(self, item, itemValue(item), replay);
         }
     } else if (ent->spec == &Log_InvMove) {
@@ -272,7 +298,7 @@ void ScrapTracker_logNotify(_In_ ScrapTracker* self, LogEnt* ent, bool replay)
         // Items are often put in a free slot when they are found, so being installed only counts as
         // use for good when the ship leaves with them.
         foreach (sarray, idx, ScrapItem*, item, self->items) {
-            if (itemInstalled(item))
+            if (!item->useslogged && itemInstalled(item))
                 item->used = true;
         }
     } else if (ent->spec == &Log_Sector) {

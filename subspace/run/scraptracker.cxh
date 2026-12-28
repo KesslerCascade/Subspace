@@ -28,7 +28,8 @@ class ScrapItem {
     string location;
     int32 price;            // full price, 0 if it didn't come from an event
     int32 counted;          // how much of it is currently part of dropvalue
-    bool used;              // was installed when the ship left a beacon
+    bool useslogged;        // InvUse says when it is used
+    bool used;              // or else, it was installed when the ship left a beacon
     int64 sectorpoint;      // where it was found
     int64 savepoint;
 

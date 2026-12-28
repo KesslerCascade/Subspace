@@ -37,12 +37,10 @@ bool runLogSend(LogEntSpec* spec, ...)
     char tmpbuf[3] = { 'p', 0, 0 };
     for (int i = 0; i < spec->numParams; i++) {
         tmpbuf[1] = '1' + i;
-        if (spec->paramTypes[i] == LP_INT)
-            cfieldSet(msg, (strref)tmpbuf, int32, va_arg(args, int));
-        else if (spec->paramTypes[i] == LP_STRING)
+        if (spec->paramTypes[i] == LP_STRING)
             cfieldSet(msg, (strref)tmpbuf, strref, va_arg(args, strref));
         else
-            va_arg(args, int);
+            cfieldSet(msg, (strref)tmpbuf, int32, va_arg(args, int));
     }
     va_end(args);
 
