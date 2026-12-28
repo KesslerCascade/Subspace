@@ -408,7 +408,8 @@ Symbol SYM(ShipManager_DamageArea) = {
     SYMNAME("ShipManager::DamageArea"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageArea_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageArea_trace_2 },
-             { .type = SYMBOL_FIND_EXPORT, .name = "" },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name = "_ZN11ShipManager10DamageAreaE6Pointf6Damageb" },
              { 0 } }
 };
 FuncInfo FUNCINFO(ShipManager_DamageArea) = {
@@ -436,7 +437,7 @@ Symbol SYM(ShipManager_DamageBeam) = {
     SYMNAME("ShipManager::DamageBeam"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_DamageBeam_trace },
              { .type = SYMBOL_FIND_EXPORT,
-                .name = "_ZN11ShipManager10DamageAreaE6Pointf6Damageb" },
+                .name = "_ZN11ShipManager10DamageBeamE6PointfS0_6Damage" },
              { 0 } }
 };
 FuncInfo FUNCINFO(ShipManager_DamageBeam) = {
@@ -484,7 +485,7 @@ DisasmTrace ShipManager_OnLoop_trace = {
              { DT_OP(SKIP), .imin = 125, .imax = 475 },
              { I_CALL, .argout = { DT_OUT_SYM4 } },   // CALL
                                                        // ShipSystem::GetExploded
-              { I_TEST, .args = { ARG_REG, ARG_REG }, .args = { { REG_AL }, { REG_AL } } },
+              { I_TEST, .argf = { ARG_REG, ARG_REG }, .args = { { REG_AL }, { REG_AL } } },
              { DT_OP(SKIP), .imin = 1, .imax = 6, .flow = DT_FLOW_JMP_BOTH },
              { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(ShipManager_DamageHull) } },
              { DT_OP(FINISH) } },
