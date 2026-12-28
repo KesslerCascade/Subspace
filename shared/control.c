@@ -136,6 +136,12 @@ bool controlMsgReady(ControlState* cs)
     return false;
 }
 
+// The length of a string is sent in 16 bits, so a longer one is cut off
+static uint32_t sendLen(strref str)
+{
+    return min(strLen(str), UINT16_MAX);
+}
+
 static int32_t writeOneVal(StreamBuffer* sb, int typ, void* v, size_t rawsz)
 {
     int32_t ret = 0;
@@ -156,10 +162,17 @@ static int32_t writeOneVal(StreamBuffer* sb, int typ, void* v, size_t rawsz)
         ret = 1;
         break;
     case CF_STRING: {
-        uint32_t len = strLen(*(strref*)v);
-        uint16_t ssz = min(len, 65536);   // TODO: Some kind of safety check here
-        sbufPWrite(sb, (uint8_t*)&ssz, 2);
-        sbufPWriteStr(sb, *(strref*)v);
+        strref str   = *(strref*)v;
+        uint16_t len = sendLen(str);
+        sbufPWrite(sb, (uint8_t*)&len, 2);
+        if (len == strLen(str)) {
+            sbufPWriteStr(sb, str);
+        } else {
+            string cut = 0;
+            strSubStr(&cut, str, 0, len);
+            sbufPWriteStr(sb, cut);
+            strDestroy(&cut);
+        }
         ret = len + 2;
         break;
     }
@@ -203,16 +216,17 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
             ncf.h.flags |= CF_ARRAY;
         }
 
-        if (arrtype == stTypeId(string) && count > 0) {
+        if (arrtype == stTypeId(string)) {
             // special case, have to count all the strings, plus lengths
             ncf.h.ftype = CF_STRING;
             dsize = 4;
             for (uint32_t j = 0; j < saSize(val->data.st_sarray); j++) {
                 sa_string* arr = (sa_string*)&val->data.st_sarray;
-                dsize += strLen(arr->a[j]) + 2;
+                dsize += sendLen(arr->a[j]) + 2;
             }
         } else {
-            int typeid = (count == 0 ? stvarTypeId(val) : arrtype);
+            bool isarray = ncf.h.flags & CF_ARRAY;
+            int typeid   = isarray ? arrtype : stvarTypeId(val);
 
             switch (typeid) {
             case stTypeId(int32):
@@ -247,7 +261,7 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
                 break;
             case stTypeId(string):
                 ncf.h.ftype = CF_STRING;
-                dsize       = strLen(val->data.st_string) + 2;
+                dsize       = sendLen(val->data.st_string) + 2;
                 break;
             case stTypeId(opaque):
                 ncf.h.ftype = CF_RAW;
@@ -257,7 +271,7 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
                 devFatalError("Unsupported data type for control message field");
             }
 
-            if (count > 0) {
+            if (isarray) {
                 dsize *= count;
                 dsize += 4;
             }
