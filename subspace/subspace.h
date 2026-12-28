@@ -103,5 +103,6 @@ bool subspaceLoadData(Subspace* ss, strref ftldir);
 bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
+bool fileInUse(strref path);   // by a program that keeps others from writing to it
 int64 toLocalTime(int64 time);
 bool openFolder(strref fpath);

@@ -2,13 +2,24 @@
 #include "subspace.h"
 
 struct sqlite3;
+
+typedef enum DbStatus {
+    DB_Ready,
+    DB_Error,
+    DB_TooNew,          // a newer version of Subspace has upgraded it
+    DB_NoBackup         // it needs an upgrade, and couldn't be copied first
+} DbStatus;
+
 [methodprefix db] class Database {
     Subspace* ss;
 
     sqlite3* db;
+    string path;
 
     bool open();
-    bool check();       // upgrade schema if necessary
+    DbStatus check();   // upgrade schema if necessary
+    // Copies the database as it is before an upgrade, to a new file beside it. Returns its path.
+    bool backup(int ver, [inout] string* out);
     void close();
 
     factory create(Subspace* ss);

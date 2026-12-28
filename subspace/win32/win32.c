@@ -41,6 +41,24 @@ void fatalError(strref msg, bool winerr)
     ExitProcess(1);
 }
 
+bool fileInUse(strref path)
+{
+    string native = 0;
+    pathToPlatform(&native, path);
+    HANDLE h = CreateFileW(strToUTF16S(native),
+                           GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL,
+                           OPEN_EXISTING,
+                           0,
+                           NULL);
+    bool ret = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    strDestroy(&native);
+    return ret;
+}
+
 static DYNAMIC_TIME_ZONE_INFORMATION dtzi;
 
 static LazyInitState timezones_init;

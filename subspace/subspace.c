@@ -14,6 +14,7 @@
 #include "ui/subspaceui.h"
 
 #include <cx/debug.h>
+#include <cx/format.h>
 #include <cx/log.h>
 #include <cx/settings.h>
 #include <cx/sys.h>
@@ -230,6 +231,31 @@ static void upgradeSettings(SSDNode* settings)
     strDestroy(&tmpstr);
 }
 
+// Explains why something in Subspace's own folder can't be used, and exits
+static void folderError(strref fmt)
+{
+    string dir = 0, msg = 0;
+    pathToPlatform(&dir, subspace.basedir);
+    strFormat(&msg, fmt, stvar(string, dir));
+    fatalError(msg, false);
+}
+
+static void openDatabase(void)
+{
+    DbStatus status = dbOpen(subspace.db) ? dbCheck(subspace.db) : DB_Error;
+
+    if (status == DB_TooNew)
+        folderError(
+            _S
+            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}\\db");
+    if (status == DB_NoBackup)
+        folderError(
+            _S
+            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}\\db");
+    if (status != DB_Ready)
+        fatalError(_S"Failed to open database.", false);
+}
+
 static void subspaceStartup(void)
 {
     // Basic prerequisites
@@ -259,9 +285,13 @@ static void subspaceStartup(void)
 
     // 05 -------- Log file setup
     if (!logOpen(subspace.fs, LOG_FILENAME)) {
-        fatalError(
-            _S"Could not open log file. Please ensure there is only one copy of Subspace running.",
-            false);
+        string logpath = 0;
+        strConcat(&logpath, subspace.basedir, LOG_FILENAME);
+        if (fileInUse(logpath))
+            fatalError(_S"Subspace is already running.", false);
+        folderError(
+            _S
+            "Subspace can't write to its folder:\n\n${string}\n\nPlease move somewhere writable, such as your Documents folder or the desktop. Not under Program Files.");
     }
     logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
@@ -296,9 +326,7 @@ static void subspaceStartup(void)
 
     // 10 -------- Database
     subspace.db = dbCreate(&subspace);
-    if (!dbOpen(subspace.db) || !dbCheck(subspace.db)) {
-        fatalError(_S"Failed to open database.", false);
-    }
+    openDatabase();
 
     // 11 -------- Log relay and live log
     subspace.runlog  = logrelayCreate(&subspace);
