@@ -251,6 +251,13 @@ _objfactory_guaranteed SummaryRow* SummaryRow_createLine(Subspace* ss, GameData*
         tipLine(&self->tip, text);
         strDestroy(&text);
     }
+    if (line->bought) {
+        // in place of the picture for what is still in use
+        if (line->fate == SUMFATE_None || line->fate == SUMFATE_Installed)
+            self->fateimage = _S"bought";
+        else
+            self->boughtimage = _S"bought";
+    }
     if (line->soldfor > 0)
         tipNumber(ss, &self->tip, _S"summary_tip_soldfor", line->soldfor);
 

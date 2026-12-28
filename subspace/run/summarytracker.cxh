@@ -56,6 +56,7 @@ class SummaryLine {
     string type;            // Weapon, Drone or Augment; the race of a crew member
     string name;            // FTL's internal name; the name of a crew member, if known
     string location;        // of an item
+    bool bought;            // in a store
     int32 paid;
     int32 soldfor;
     SummaryFate fate;

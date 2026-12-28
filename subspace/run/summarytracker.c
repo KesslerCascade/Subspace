@@ -298,14 +298,16 @@ static void processItemAdd(SummaryTracker* self, LogEnt* ent, SummarySector* sec
     }
 
     if (strEq(source, _S"Store")) {
+        line->bought     = true;
         line->paid       = self->spentstore;
         self->spentstore = 0;
     } else if (strEq(source, _S"Other")) {
         int32 cost = blueprintCost(self, ent);
         int64 where;
         if (takeDeal(self, -cost, ent->savepoint, &where)) {
-            line->paid = cost;
-            sec        = findSector(self, where);
+            line->bought = true;
+            line->paid   = cost;
+            sec          = findSector(self, where);
         }
     }
     addLine(self, &sec->lines, &line, true);
@@ -361,6 +363,7 @@ static void processCrewAdd(SummaryTracker* self, LogEnt* ent, SummarySector* sec
     }
 
     if (strEq(source, _S"Store")) {
+        line->bought    = true;
         line->paid      = self->spentcrew;
         self->spentcrew = 0;
     }
@@ -427,6 +430,7 @@ static void process(SummaryTracker* self, LogEnt* ent)
                                               NULL,
                                               cfieldString(ent->params, _S"name"));
         if (strEq(source, _S"Store")) {
+            line->bought      = true;
             line->paid        = self->spentsystem;
             self->spentsystem = 0;
         }
@@ -435,6 +439,7 @@ static void process(SummaryTracker* self, LogEnt* ent)
         SummaryLine* line = summarylineCreate(SUMMARY_Crew,
                                               cfieldString(ent->params, _S"race"),
                                               NULL);
+        line->bought      = true;
         line->paid        = self->spentcrew;
         self->spentcrew   = 0;
         addLine(self, &sec->lines, &line, false);

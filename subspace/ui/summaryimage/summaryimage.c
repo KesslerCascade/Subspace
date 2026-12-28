@@ -715,6 +715,12 @@ static void drawLine(SummaryImage* self, CxUiDraw* d, SummaryRow* row, CxUiRect 
                  row->fatecolor,
                  (CxUiRect){ right, box.y, FATE_WIDTH, h });
     }
+    CxUiImage* bought = ssuiImage(self->ui, row->boughtimage, 1.0f);
+    if (bought) {
+        int32 w = imageWidth(bought);
+        right -= w + 2;
+        drawImageIn(d, bought, (CxUiRect){ right, box.y, w, h });
+    }
     uiTextDrawFit(d,
                   self->font,
                   (CxUiRect){ x, box.y, right - x - 2, h },

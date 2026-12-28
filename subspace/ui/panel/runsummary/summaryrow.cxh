@@ -20,6 +20,7 @@ class SummaryRow {
     string iconname;
     strref image;           // or one of ours
     string price;
+    strref boughtimage;     // for what was bought, if fateimage doesn't show it already
     strref fateimage;
     string fatesector;
     CxUiColor color;        // of the name
