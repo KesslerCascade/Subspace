@@ -22,6 +22,22 @@ _objfactory_guaranteed CombatLog* CombatLog_create(Subspace* ss)
     return self;
 }
 
+extern void SubspaceFeature_applyDefaultSettings(_In_ SubspaceFeature* self);   // parent
+#define parent_applyDefaultSettings() SubspaceFeature_applyDefaultSettings((SubspaceFeature*)(self))
+void CombatLog_applyDefaultSettings(_In_ CombatLog* self)
+{
+    // feature registry isn't available yet, so grab this from settings
+    bool tracking = ssdVal(bool, self->ss->settings, _S"feature/RunTracker/enabled", false);
+    if (tracking && ssdVal(bool, self->ss->settings, _S"feature/RunTracker/available", false))
+        return;
+
+    // if the run tracker was turned off, this stays off when it's turned on again
+    if (!tracking && self->enabled)
+        ssdSet(self->ss->settings, _S"feature/CombatLog/enabled", true, stvar(bool, false));
+    self->enabled = false;
+    self->locked  = true;
+}
+
 // Autogen begins -----
 // clang-format off
 #include "feature/combatlog/combatlog.auto.inc"
