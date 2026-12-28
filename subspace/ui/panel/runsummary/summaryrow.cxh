@@ -13,6 +13,7 @@ class SummaryRow {
     string shortname;       // for a narrow panel
     string tip;
     SummaryTotals totals;   // of a bar
+    int32 beacons;          // visited in the sector; 0 if unknown
 
     // of a line
     strref icontype;        // of one of the game's pictures

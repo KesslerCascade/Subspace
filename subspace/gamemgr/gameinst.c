@@ -271,16 +271,35 @@ void GameInst_destroy(_In_ GameInst* self)
     // Autogen ends -------
 }
 
+void GameInst_setVersion(_In_ GameInst* self, hashtable fields)
+{
+    stvar val;
+    if (htFind(fields, strref, _S"ver", stvar, &val, HT_Borrow) && stvarIs(&val, sarray) &&
+        saSize(val.data.st_sarray) == 3) {
+        int32* ver = (int32*)val.data.st_sarray.a;
+        for (int i = 0; i < 3; i++) self->ver[i] = ver[i];
+    }
+}
+
+void GameInst_getVersion(_In_ GameInst* self, _Inout_ string* out)
+{
+    if (self->ver[0] == 0) {
+        strClear(out);
+        return;
+    }
+    strFormat(out,
+              _S"${int}.${int}.${int}",
+              stvar(int32, self->ver[0]),
+              stvar(int32, self->ver[1]),
+              stvar(int32, self->ver[2]));
+}
+
 void GameInst_onValidate(_In_ GameInst* self, ControlClient* client)
 {
     withReadLock (&self->lock) {
         if (self->state == GI_Validated) {
             string verstr = 0;
-            strFormat(&verstr,
-                      _S"${int}.${int}.${int}",
-                      stvar(int32, self->ver[0]),
-                      stvar(int32, self->ver[1]),
-                      stvar(int32, self->ver[2]));
+            ginstGetVersion(self, &verstr);
 
             // determine compatibility level by how many non-optional features were reported
             int nmatch = 0;

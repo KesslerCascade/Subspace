@@ -35,6 +35,7 @@ class RunInfo {
     int64 runid;        // -1 if not tracked
     int32 seed;
     int64 stableid;     // tells apart stable runs with the same seed; 0 if it isn't stable
+    string ftlVersion;  // that it was last played with; empty if not known
     int32 ae;           // whether it has Advanced Edition; -1 if not known
     string shipType;
     string shipName;
@@ -68,6 +69,7 @@ class RunInfo {
     string runDir;
 
     [sorted] sarray[object[SectorInfo]] sectors;
+    [sorted] sarray[int64] beacons;     // sector and position of each one visited
 
     bool recording;     // is this run being currently recorded (i.e. not a historical run)
     bool focused;       // is focused by the UI
@@ -104,6 +106,9 @@ class RunInfo {
     SectorInfo *getSector(int64 sectorpoint);
     // Gets the sectorpoint of every sector so far
     void listSectors(sa_int64* out);
+    // How many beacons of a sector were visited, not counting any twice. FTL's own number leaves out
+    // the ones that the fleet has taken.
+    int32 beaconCount(int64 sectorpoint);
     HullTracker *getHull();
     ScrapTracker *getScrap();
     SummaryTracker *getSummary();

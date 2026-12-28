@@ -42,7 +42,6 @@ typedef struct SummaryTotals {
     int32 scrapsold;        // from selling items
     int32 scrapspent;       // or lost
 
-    int32 beacons;          // 0 if unknown
     int32 stores;
 
     int32 hull;             // on leaving the sector, or now

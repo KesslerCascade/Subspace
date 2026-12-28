@@ -93,12 +93,12 @@ static void tipResource(Subspace* ss, string* tip, strref text, SummaryResource*
     strDestroy(&change);
 }
 
-static void tipTotals(Subspace* ss, string* tip, SummaryTotals* tot)
+static void tipTotals(Subspace* ss, string* tip, SummaryTotals* tot, int32 beacons)
 {
     string line = 0, change = 0;
 
-    if (tot->beacons > 0)
-        tipNumber(ss, tip, _S"summary_tip_beacons", tot->beacons);
+    if (beacons > 0)
+        tipNumber(ss, tip, _S"summary_tip_beacons", beacons);
     if (tot->havestores)
         tipNumber(ss, tip, _S"summary_tip_stores", tot->stores);
 
@@ -136,6 +136,7 @@ _objfactory_guaranteed SummaryRow* SummaryRow_createSector(Subspace* ss, GameDat
     SummaryRow* self = SummaryRow_create(true);
     self->sectorpoint = sec->sectorpoint;
     self->totals      = sec->totals;
+    self->beacons     = runinfoBeaconCount(run, sec->sectorpoint);
     spointFormat(&self->number, sec->sectorpoint);
 
     string type = 0, key = 0;
@@ -164,7 +165,7 @@ _objfactory_guaranteed SummaryRow* SummaryRow_createSector(Subspace* ss, GameDat
               langGet(ss, _S"runinfo_sector_format"),
               stvar(string, self->number),
               stvar(string, self->name));
-    tipTotals(ss, &self->tip, &self->totals);
+    tipTotals(ss, &self->tip, &self->totals, self->beacons);
 
     strDestroy(&type);
     strDestroy(&key);

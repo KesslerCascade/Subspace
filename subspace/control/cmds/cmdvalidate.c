@@ -9,16 +9,9 @@ void cmdValidate(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtab
 
     withWriteLock (&inst->lock) {
         if (result) {
-            stvar val;
-            if (htFind(fields, strref, _S"ver", stvar, &val, HT_Borrow)) {
-                if (stvarIs(&val, sarray) && saSize(val.data.st_sarray) == 3) {
-                    int* ver     = (int*)val.data.st_sarray.a;
-                    inst->ver[0] = ver[0];
-                    inst->ver[1] = ver[1];
-                    inst->ver[2] = ver[2];
-                }
-            }
+            ginstSetVersion(inst, fields);
 
+            stvar val;
             if (htFind(fields, strref, _S"features", stvar, &val, HT_Borrow)) {
                 if (stvarIs(&val, sarray)) {
                     sa_string* arr = (sa_string*)&val.data.st_sarray;

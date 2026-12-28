@@ -28,10 +28,13 @@ _objfactory_guaranteed SummaryImagePage* SummaryImagePage_create(SubspaceUI* ui)
     return self;
 }
 
-// The duration is one of the statistics
 static void updateActive(SummaryImagePage* self)
 {
-    cxuiWidgetSetEnabled(self->checks[SIP_Duration], cxuiCheckValue(self->checks[SIP_Stats]));
+    for (int i = 0; i < SIP_Count; i++) {
+        SummaryImagePart parent = summaryImageParts[i].parent;
+        if (parent != SIP_Count)
+            cxuiWidgetSetEnabled(self->checks[i], cxuiCheckValue(self->checks[parent]));
+    }
 }
 
 static CxUiResult onCheck(stvlist* cvars, CxUiChangeEvent* ev)
@@ -51,20 +54,18 @@ extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
 bool SummaryImagePage_make(_In_ SummaryImagePage* self)
 {
     CxUiBox* box = pageColumn();
-    string key   = 0;
 
     pageTitle(box, langGet(self->ss, _S"summaryimage"));
     pageText(box, langGet(self->ss, _S"summaryimage_long"), 45);
 
     for (int i = 0; i < SIP_Count; i++) {
         CxUiBox* row = pageRow(box, 0);
-        if (i == SIP_Duration)
+        if (summaryImageParts[i].parent != SIP_Count)
             pageSpace(row, 18, 1);
-        strConcat(&key, _S"summaryimage_part_", (strref)summaryImageParts[i]);
-        self->checks[i] = pageCheck(row, langGet(self->ss, key), NULL, onCheck, self);
+        strref text     = langGet(self->ss, (strref)summaryImageParts[i].text);
+        self->checks[i] = pageCheck(row, text, NULL, onCheck, self);
     }
 
-    strDestroy(&key);
     self->h = CxUiWidget(box);
     return true;
 }

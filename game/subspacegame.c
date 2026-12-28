@@ -182,6 +182,7 @@ void sscmain2(void)
 
     ControlMsg* msg = controlMsgCreate(_S"GameReady");
     cfieldSet(msg, _S"start", bool, true);
+    controlMsgSetVersion(msg);
     controlClientQueue(msg);
 
     // loop until we get the all-clear

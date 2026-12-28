@@ -398,9 +398,6 @@ static void process(SummaryTracker* self, LogEnt* ent)
         objRelease(&bp);
     } else if (ent->spec == &Log_Sector) {
         strDup(&sec->type, cfieldString(ent->params, _S"type"));
-    } else if (ent->spec == &Log_Event) {
-        if (cfieldValD(int32, ent->params, _S"initial", 0))
-            tot->beacons++;
     } else if (ent->spec == &Log_Store) {
         tot->havestores = true;
         tot->stores++;

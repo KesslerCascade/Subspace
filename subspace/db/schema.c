@@ -26,7 +26,8 @@ static bool dbCreateRuns(sqlite3* db)
                      "damage_taken INTEGER NOT NULL DEFAULT 0,"
                      "rundir TEXT,"
                      "stableid INTEGER NOT NULL DEFAULT 0,"
-                     "ae INTEGER NOT NULL DEFAULT -1"
+                     "ae INTEGER NOT NULL DEFAULT -1,"
+                     "ftlver TEXT NOT NULL DEFAULT ''"
                      ")",
                      NULL,
                      NULL,
@@ -425,6 +426,16 @@ static bool dbUpgradeFromV5(sqlite3* db, int* destver)
     return dbRecreateCombatLog(db);
 }
 
+static bool dbUpgradeFromV6(sqlite3* db, int* destver)
+{
+    // which version of FTL the runs so far were played with isn't known
+    return sqlite3_exec(db,
+                        "ALTER TABLE runs ADD COLUMN ftlver TEXT NOT NULL DEFAULT ''",
+                        NULL,
+                        NULL,
+                        NULL) == SQLITE_OK;
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -449,6 +460,9 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 5:
         ret = dbUpgradeFromV5(db, &destver);
+        break;
+    case 6:
+        ret = dbUpgradeFromV6(db, &destver);
         break;
     default:
         ret = false;

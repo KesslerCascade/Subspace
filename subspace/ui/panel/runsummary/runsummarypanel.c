@@ -31,7 +31,7 @@
 #define ICON_HEIGHT 18
 #define FATE_COLUMN 34
 #define PRICE_COLUMN 40
-#define SCRAP_COLUMN 50
+#define BEACON_COLUMN 30
 #define SCROLL_LINES 3
 
 static const CxUiColor colorBar       = CXUI_HEX(0x000080);
@@ -330,18 +330,15 @@ static void drawBar(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, Summary
         return;
     }
 
-    // the scrap is always at the right
-    BarCell scrap = { .game = _S"scrap", .color = colorText };
-    summaryFormatChange(&scrap.text,
-                 row->totals.scrapcollected + row->totals.scrapsold - row->totals.scrapspent);
-    CxUiImage* img = cellImage(self, &scrap, cxuiDrawScale(d));
-    int32 scrapw   = cxuiFontAdvance(cxuiWidgetFont(cv), scrap.text) + cxuiPx(cv, 4) +
-        (img ? cxuiPx(cv, BAR_ICON) : 0);
-    if (width == WIDTH_Wide)
-        scrapw = max(scrapw, cxuiPx(cv, SCRAP_COLUMN));
-    drawCell(self, d, &scrap, (CxUiRect){ right - scrapw, y, scrapw, h });
-    strDestroy(&scrap.text);
-    right -= scrapw + gap;
+    // the beacons are always at the right
+    if (row->beacons > 0) {
+        BarCell beacons = { .image = _S"beacon", .color = colorText };
+        int32 w         = cxuiPx(cv, BEACON_COLUMN);
+        strFromInt32(&beacons.text, row->beacons, 10);
+        drawCell(self, d, &beacons, (CxUiRect){ right - w, y, w, h });
+        strDestroy(&beacons.text);
+        right -= w + gap;
+    }
 
     int32 numw = max(cxuiFontAdvance(font, row->number), cxuiPx(cv, 14)) + gap;
     cxuiDrawTextBox(d, font, (CxUiRect){ x, y, numw, h }, row->number, how, colorBarNumber);

@@ -106,6 +106,17 @@ out:
     return ret;
 }
 
+void controlMsgSetVersion(ControlMsg* msg)
+{
+    sa_int32 ver;
+    saInit(&ver, int32, 3);
+    saPush(&ver, int32, g_version_major);
+    saPush(&ver, int32, g_version_minor);
+    saPush(&ver, int32, g_version_rev);
+    htInsert(&msg->fields, strref, _S"ver", stvar, stvar(sarray, ver));
+    saDestroy(&ver);
+}
+
 void controlSendValidate(ControlState* cs, bool success, int failreason)
 {
     ControlMsg* msg;
@@ -113,13 +124,7 @@ void controlSendValidate(ControlState* cs, bool success, int failreason)
     cfieldSet(msg, _S"result", bool, success);
 
     if (success) {
-        sa_int32 ver;
-        saInit(&ver, int32, 3);
-        saPush(&ver, int32, g_version_major);
-        saPush(&ver, int32, g_version_minor);
-        saPush(&ver, int32, g_version_rev);
-        htInsert(&msg->fields, strref, _S"ver", stvar, stvar(sarray, ver));
-        saDestroy(&ver);
+        controlMsgSetVersion(msg);
 
         sa_string features;
         saInit(&features, string, 16);

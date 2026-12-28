@@ -79,11 +79,24 @@ static const CxUiColor colorBlack     = CXUI_HEX(0x000000);
 static const BarStyle styleRewards = { CXUI_HEX(0xc82828), 70, true, true };
 static const BarStyle styleItems   = { CXUI_HEX(0x28a828), 70, true, true };
 
-const char* const summaryImageParts[SIP_Count] = {
-    [SIP_Ship] = "ship",   [SIP_Seed] = "seed", [SIP_Stats] = "stats",
-    [SIP_Duration] = "duration", [SIP_Scrap] = "scrap", [SIP_Hull] = "hull",
-    [SIP_Resources] = "resources", [SIP_Events] = "events", [SIP_Start] = "start",
-    [SIP_Footer] = "footer",
+const SummaryImagePartInfo summaryImageParts[SIP_Count] = {
+    [SIP_Ship]           = { "ship", "summaryimage_part_ship", SIP_Count },
+    [SIP_Seed]           = { "seed", "summaryimage_part_seed", SIP_Count },
+    [SIP_Stats]          = { "stats", "summaryimage_part_stats", SIP_Count },
+    [SIP_Score]          = { "score", "summaryimage_stat_score", SIP_Stats },
+    [SIP_Duration]       = { "duration", "summaryimage_stat_duration", SIP_Stats },
+    [SIP_ScrapCollected] = { "scrapcollected", "summaryimage_stat_scrap", SIP_Stats },
+    [SIP_Beacons]        = { "beacons", "summaryimage_stat_beacons", SIP_Stats },
+    [SIP_Ships]          = { "ships", "summaryimage_stat_ships", SIP_Stats },
+    [SIP_Crew]           = { "crew", "summaryimage_stat_crew", SIP_Stats },
+    [SIP_Damage]         = { "damage", "summaryimage_stat_damage", SIP_Stats },
+    [SIP_Scrap]          = { "scrap", "summaryimage_part_scrap", SIP_Count },
+    [SIP_Hull]           = { "hull", "summaryimage_part_hull", SIP_Count },
+    [SIP_Resources]      = { "resources", "summaryimage_part_resources", SIP_Count },
+    [SIP_Events]         = { "events", "summaryimage_part_events", SIP_Count },
+    [SIP_Start]          = { "start", "summaryimage_part_start", SIP_Count },
+    [SIP_Footer]         = { "footer", "summaryimage_part_footer", SIP_Count },
+    [SIP_FtlVersion]     = { "ftlversion", "summaryimage_part_ftlversion", SIP_Footer },
 };
 
 // -------- What is in it
@@ -115,12 +128,21 @@ intptr SummaryImageSector_cmp(_In_ SummaryImageSector* self, SummaryImageSector*
     return stCmp(int64, self->sectorpoint, other->sectorpoint);
 }
 
-static void addStat(SummaryImage* self, strref title, int32 value)
+static void addStatText(SummaryImage* self, SummaryImagePart part, strref text)
 {
+    strref title       = langGet(self->ss, (strref)summaryImageParts[part].text);
+    StatLayoutInfo* li = statlayoutinfoCreate(title, text, false);
+    saPushC(&self->stats, object, &li);
+}
+
+static void addStat(SummaryImage* self, SummaryImagePart part, int32 value)
+{
+    if (!self->parts[part])
+        return;
+
     string text = 0;
     strFromInt32(&text, value, 10);
-    StatLayoutInfo* li = statlayoutinfoCreate(langGet(self->ss, title), text, false);
-    saPushC(&self->stats, object, &li);
+    addStatText(self, part, text);
     strDestroy(&text);
 }
 
@@ -136,9 +158,7 @@ static void addDuration(SummaryImage* self, int64 time)
     } else {
         strFormat(&text, langGet(self->ss, _S"summaryimage_minutes"), stvar(int32, minutes));
     }
-    StatLayoutInfo* li =
-        statlayoutinfoCreate(langGet(self->ss, _S"summaryimage_stat_duration"), text, false);
-    saPushC(&self->stats, object, &li);
+    addStatText(self, SIP_Duration, text);
     strDestroy(&text);
 }
 
@@ -229,17 +249,18 @@ static void loadInfo(SummaryImage* self, GameData* data, RunInfo* run)
             run->result == RUN_Defeat                  ? colorDefeat :
                                                          colorAbandoned;
 
-        if (self->parts[SIP_Stats]) {
-            addStat(self, _S"summaryimage_stat_score", runinfoScore(run));
-            if (played >= 0)
-                addDuration(self, played);
-            addStat(self, _S"summaryimage_stat_scrap", run->scrapCollected);
-            addStat(self, _S"summaryimage_stat_beacons", run->beaconsExplored);
-            addStat(self, _S"summaryimage_stat_ships", run->shipsDefeated);
-            addStat(self, _S"summaryimage_stat_crew", run->crewHired);
-            if (run->damageTaken >= 0)
-                addStat(self, _S"summaryimage_stat_damage", run->damageTaken);
-        }
+        if (self->parts[SIP_FtlVersion])
+            strDup(&self->ftlversion, run->ftlVersion);
+
+        addStat(self, SIP_Score, runinfoScore(run));
+        if (played >= 0)
+            addDuration(self, played);
+        addStat(self, SIP_ScrapCollected, run->scrapCollected);
+        addStat(self, SIP_Beacons, run->beaconsExplored);
+        addStat(self, SIP_Ships, run->shipsDefeated);
+        addStat(self, SIP_Crew, run->crewHired);
+        if (run->damageTaken >= 0)
+            addStat(self, SIP_Damage, run->damageTaken);
     }
 }
 
@@ -339,8 +360,11 @@ _objfactory_guaranteed SummaryImage* SummaryImage_create(SubspaceUI* ui, RunInfo
 
     self->ss = ui->ss;
     self->ui = ui;
-    for (int i = 0; i < SIP_Count; i++)
-        self->parts[i] = summaryImageHasPart(self->ss, i);
+    for (int i = 0; i < SIP_Count; i++) {
+        SummaryImagePart parent = summaryImageParts[i].parent;
+        self->parts[i]          = summaryImageHasPart(self->ss, i) &&
+            (parent == SIP_Count || self->parts[parent]);
+    }
 
     objInstInit(self);
 
@@ -627,9 +651,10 @@ static int32 barHeight(SummaryImage* self)
     return BAR_LINE * lines + BAR_PAD * 2;
 }
 
-static void drawNumbers(SummaryImage* self, CxUiDraw* d, SummaryTotals* tot, CxUiRect box)
+static void drawNumbers(SummaryImage* self, CxUiDraw* d, SummaryRow* bar, CxUiRect box)
 {
-    string temp = 0;
+    SummaryTotals* tot = &bar->totals;
+    string temp        = 0;
     // the pictures of the game have different widths
     CxUiRect cell[3];
     static const int32 at[4] = { 0, 32, 71, 100 };
@@ -638,8 +663,10 @@ static void drawNumbers(SummaryImage* self, CxUiDraw* d, SummaryTotals* tot, CxU
         cell[i] = (CxUiRect){ box.x + x1, box.y, x2 - x1, BAR_LINE };
     }
 
-    summaryFormatChange(&temp, tot->scrapcollected + tot->scrapsold - tot->scrapspent);
-    drawCell(self, d, resourceImage(self, _S"scrap"), temp, colorText, cell[0]);
+    if (bar->beacons > 0) {
+        strFromInt32(&temp, bar->beacons, 10);
+        drawCell(self, d, ssuiImage(self->ui, _S"beacon", 1.0f), temp, colorText, cell[0]);
+    }
     if (tot->havestores) {
         strFromInt32(&temp, tot->stores, 10);
         drawCell(self, d, ssuiImage(self->ui, _S"store", 1.0f), temp, colorText, cell[1]);
@@ -716,7 +743,7 @@ static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec,
                   CXUI_TEXT_Left | CXUI_TEXT_Middle,
                   colorText);
     if (self->parts[SIP_Resources])
-        drawNumbers(self, d, &bar->totals, (CxUiRect){ x, y + BAR_LINE, right - x, BAR_LINE });
+        drawNumbers(self, d, bar, (CxUiRect){ x, y + BAR_LINE, right - x, BAR_LINE });
 
     y = box.y + barh;
     foreach (sarray, idx, SummaryRow*, row, sec->lines) {
@@ -801,12 +828,20 @@ static void drawFooter(SummaryImage* self, CxUiDraw* d, int32 y)
 {
     CxUiRect box = { PAD, y, self->width - PAD * 2, FOOTER_HEIGHT };
     box.w -= drawRight(d, self->small, box, SUBSPACE_URL, colorDim);
+    string text = 0;
+    if (strEmpty(self->ftlversion))
+        strDup(&text, langGet(self->ss, _S"summaryimage_footer"));
+    else
+        strFormat(&text,
+                  langGet(self->ss, _S"summaryimage_footer_version"),
+                  stvar(string, self->ftlversion));
     uiTextDrawFit(d,
                   self->small,
                   box,
-                  langGet(self->ss, _S"summaryimage_footer"),
+                  text,
                   CXUI_TEXT_Left | CXUI_TEXT_Middle,
                   colorStatName);
+    strDestroy(&text);
 }
 
 static int32 drawAll(SummaryImage* self, CxUiDraw* d)
@@ -857,7 +892,7 @@ _Ret_opt_valid_ CxUiImage* SummaryImage_render(_In_ SummaryImage* self)
 
 static void partKey(string* out, SummaryImagePart part)
 {
-    strConcat(out, _S"ui/summaryimage/", (strref)summaryImageParts[part]);
+    strConcat(out, _S"ui/summaryimage/", (strref)summaryImageParts[part].name);
 }
 
 bool summaryImageHasPart(Subspace* ss, SummaryImagePart part)
@@ -913,6 +948,7 @@ void SummaryImage_destroy(_In_ SummaryImage* self)
     strDestroy(&self->sector);
     strDestroy(&self->seed);
     strDestroy(&self->result);
+    strDestroy(&self->ftlversion);
     saDestroy(&self->stats);
     saDestroy(&self->sectors);
     saDestroy(&self->start);

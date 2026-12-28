@@ -3,18 +3,25 @@
 #include "ui/panel/runsummary/summaryrow.cxh"
 #include "ui/widget/barchart.cxh"
 
-// What can be left out. The names of the settings are in summaryImageParts, in this order.
+// What can be left out. summaryImageParts has more about them, in this order.
 typedef enum SummaryImagePart {
     SIP_Ship,               // picture of the ship
     SIP_Seed,
     SIP_Stats,
-    SIP_Duration,           // one of the statistics
+    SIP_Score,              // the statistics
+    SIP_Duration,
+    SIP_ScrapCollected,
+    SIP_Beacons,
+    SIP_Ships,
+    SIP_Crew,
+    SIP_Damage,
     SIP_Scrap,              // graphs
     SIP_Hull,
     SIP_Resources,          // the numbers below the name of a sector
     SIP_Events,             // items, systems and crew
     SIP_Start,              // starting crew and equipment
     SIP_Footer,             // says what made it
+    SIP_FtlVersion,         // in the footer
     SIP_Count
 } SummaryImagePart;
 
@@ -44,6 +51,7 @@ class SummaryImage {
     string sector;          // where it ended, unless that was a victory
     string seed;
     string result;
+    string ftlversion;
     CxUiColor resultcolor;
 
     sarray[object[StatLayoutInfo]] stats;

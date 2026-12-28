@@ -14,6 +14,9 @@ void cmdNewGame(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtabl
     if (cfieldVal(bool, fields, _S"ae", &ae))
         nrun->ae = ae;
     nrun->stableid = cfieldValD(int64, fields, _S"stableid", 0);
+    withReadLock (&inst->lock) {
+        ginstGetVersion(inst, &nrun->ftlVersion);
+    }
 
     ginstSetRun(inst, nrun);
     runinfoNewGame(nrun, seed, shiptype, shipname, difficulty);

@@ -43,8 +43,15 @@ _objinit_guaranteed bool RunInfo_init(_In_ RunInfo* self)
     // Autogen begins -----
     rwlockInit(&self->lock);
     saInit(&self->sectors, object, 1, SA_Sorted);
+    saInit(&self->beacons, int64, 1, SA_Sorted);
     return true;
     // Autogen ends -------
+}
+
+// Tells the beacons of a run apart
+static int64 beaconKey(int64 sectorpoint, int32 x, int32 y)
+{
+    return (sectorpoint << 32) | ((int64)(x & 0xffff) << 16) | (y & 0xffff);
 }
 
 static void RunInfo_newUntracked(RunInfo* self, int seed, strref shipType, strref shipName,
@@ -80,7 +87,7 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     DbStmt*
         stmt = dbPrepare(self->ss->db,
                          _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, "
-                          "stableid, ae) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                          "stableid, ae, ftlver) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     dbstmtBind(stmt, 1, stvar(int32, seed));
     dbstmtBind(stmt, 2, stvar(strref, shipType));
     dbstmtBind(stmt, 3, stvar(strref, shipName));
@@ -88,6 +95,7 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     dbstmtBind(stmt, 5, stvar(int64, now));
     dbstmtBind(stmt, 6, stvar(int64, self->stableid));
     dbstmtBind(stmt, 7, stvar(int32, self->ae));
+    dbstmtBind(stmt, 8, stvar(strref, strEmpty(self->ftlVersion) ? _S"" : self->ftlVersion));
     if (dbstmtExec(stmt)) {
         withWriteLock (&self->lock) {
             self->runid = dbLastId(self->ss->db);
@@ -100,6 +108,25 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
                stvar(strref, shipType));
     } else {
         logStr(Error, _S"Could not track run due to database error");
+    }
+    objRelease(&stmt);
+}
+
+static void loadBeacons(Database* db, int64 runid, sa_int64* out)
+{
+    saInit(out, int64, 128, SA_Sorted);
+    DbStmt* stmt = dbPrepare(db, _S"SELECT DISTINCT sectorpoint, x, y FROM beacons WHERE runid = ?");
+    if (!stmt)
+        return;
+
+    dbstmtBind(stmt, 1, stvar(int64, runid));
+    while (dbstmtExec(stmt) && saSize(stmt->row) == 3) {
+        int64 sectorpoint = 0;
+        int32 x = 0, y = 0;
+        stConvert(int64, &sectorpoint, stvar, stmt->row.a[0]);
+        stConvert(int32, &x, stvar, stmt->row.a[1]);
+        stConvert(int32, &y, stvar, stmt->row.a[2]);
+        saPush(out, int64, beaconKey(sectorpoint, x, y), SA_Unique);
     }
     objRelease(&stmt);
 }
@@ -123,6 +150,21 @@ static void loadSectors(Database* db, int64 runid, sa_SectorInfo* out)
         saPushC(out, object, &nsec);
     }
 
+    objRelease(&stmt);
+}
+
+// A run may go on in another version of FTL than it was started in
+static void saveVersion(RunInfo* self)
+{
+    if (strEmpty(self->ftlVersion))
+        return;
+
+    DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET ftlver=? WHERE runid=?");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(strref, self->ftlVersion));
+        dbstmtBind(stmt, 2, stvar(int64, self->runid));
+        dbstmtExec(stmt);
+    }
     objRelease(&stmt);
 }
 
@@ -154,6 +196,8 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, stmt->row.a[0].data.st_int64, &loadsectors);
+        sa_int64 loadbeacons = saInitNone;
+        loadBeacons(self->ss->db, stmt->row.a[0].data.st_int64, &loadbeacons);
 
         withWriteLock (&self->lock) {
             self->seed = seed;
@@ -176,9 +220,12 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
+            saDestroy(&self->beacons);
+            self->beacons = loadbeacons;
 
             runinfoSetRecording(self, true);
         }
+        saveVersion(self);
 
         logFmt(Info,
                _S"Loaded run [${int}]: ${string} (${string})",
@@ -200,7 +247,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
         self->ss->db,
         _S
         "SELECT start, end, savepoint, sectorpoint, seed, shiptype, shipname, difficulty, result, beacons_explored, ships_defeated, "
-        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae "
+        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae, ftlver "
         "FROM runs WHERE runid = ?");
     if (!stmt)
         return false;
@@ -209,10 +256,12 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to load run!");
 
-    if (saSize(stmt->row) == 18) {
+    if (saSize(stmt->row) == 19) {
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, runid, &loadsectors);
+        sa_int64 loadbeacons = saInitNone;
+        loadBeacons(self->ss->db, runid, &loadbeacons);
 
         withWriteLock (&self->lock) {
             self->modified = clockWall();
@@ -236,9 +285,12 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
             stConvert(string, &self->runDir, stvar, stmt->row.a[15]);
             stConvert(int64, &self->stableid, stvar, stmt->row.a[16]);
             stConvert(int32, &self->ae, stvar, stmt->row.a[17]);
+            stConvert(string, &self->ftlVersion, stvar, stmt->row.a[18]);
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
+            saDestroy(&self->beacons);
+            self->beacons = loadbeacons;
         }
 
         logFmt(Info,
@@ -407,6 +459,18 @@ void RunInfo_listSectors(_In_ RunInfo* self, sa_int64* out)
             saPush(out, int64, sec->sectorpoint);
         }
     }
+}
+
+int32 RunInfo_beaconCount(_In_ RunInfo* self, int64 sectorpoint)
+{
+    int32 ret = 0;
+    withReadLock (&self->lock) {
+        foreach (sarray, idx, int64, key, self->beacons) {
+            if (key >> 32 == sectorpoint)
+                ret++;
+        }
+    }
+    return ret;
 }
 
 HullTracker* RunInfo_getHull(_In_ RunInfo* self)
@@ -873,6 +937,7 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
         self->updatedBeaconShip = false;
         strDup(&self->initialEvent, event);
         strClear(&self->otherShip);
+        saPush(&self->beacons, int64, beaconKey(sectorpoint, x, y), SA_Unique);
     }
 
     if (recording) {
@@ -958,12 +1023,14 @@ void RunInfo_destroy(_In_ RunInfo* self)
 {
     // Autogen begins -----
     rwlockDestroy(&self->lock);
+    strDestroy(&self->ftlVersion);
     strDestroy(&self->shipType);
     strDestroy(&self->shipName);
     strDestroy(&self->initialEvent);
     strDestroy(&self->otherShip);
     strDestroy(&self->runDir);
     saDestroy(&self->sectors);
+    saDestroy(&self->beacons);
     objRelease(&self->hull);
     objRelease(&self->scrap);
     objRelease(&self->summary);
