@@ -109,6 +109,11 @@ class RunInfo {
     // How many beacons of a sector were visited, not counting any twice. FTL's own number leaves out
     // the ones that the fleet has taken.
     int32 beaconCount(int64 sectorpoint);
+    // The same for the whole run, or FTL's number if they weren't recorded. Hold the lock.
+    int32 beaconTotal();
+    // Everything collected, with what the scrap recovery arm added, or FTL's number if that isn't
+    // known. Hold the lock.
+    int32 scrapTotal();
     HullTracker *getHull();
     ScrapTracker *getScrap();
     SummaryTracker *getSummary();

@@ -255,8 +255,8 @@ static void loadInfo(SummaryImage* self, GameData* data, RunInfo* run)
         addStat(self, SIP_Score, runinfoScore(run));
         if (played >= 0)
             addDuration(self, played);
-        addStat(self, SIP_ScrapCollected, run->scrapCollected);
-        addStat(self, SIP_Beacons, run->beaconsExplored);
+        addStat(self, SIP_ScrapCollected, runinfoScrapTotal(run));
+        addStat(self, SIP_Beacons, runinfoBeaconTotal(run));
         addStat(self, SIP_Ships, run->shipsDefeated);
         addStat(self, SIP_Crew, run->crewHired);
         if (run->damageTaken >= 0)

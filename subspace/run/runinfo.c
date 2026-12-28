@@ -473,6 +473,16 @@ int32 RunInfo_beaconCount(_In_ RunInfo* self, int64 sectorpoint)
     return ret;
 }
 
+int32 RunInfo_beaconTotal(_In_ RunInfo* self)
+{
+    return saSize(self->beacons) > 0 ? saSize(self->beacons) : self->beaconsExplored;
+}
+
+int32 RunInfo_scrapTotal(_In_ RunInfo* self)
+{
+    return self->scrapActual > 0 ? self->scrapActual : self->scrapCollected;
+}
+
 HullTracker* RunInfo_getHull(_In_ RunInfo* self)
 {
     HullTracker* ret = NULL;
@@ -938,7 +948,11 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
         strDup(&self->initialEvent, event);
         strClear(&self->otherShip);
         saPush(&self->beacons, int64, beaconKey(sectorpoint, x, y), SA_Unique);
+        self->modified = clockWall();
     }
+
+    if (self->focused)
+        ssuiUpdateMain(self->ss->ui, _S"gameinfo");
 
     if (recording) {
         DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET savepoint=? WHERE runid=?");

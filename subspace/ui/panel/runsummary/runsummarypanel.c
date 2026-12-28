@@ -31,7 +31,7 @@
 #define ICON_HEIGHT 18
 #define FATE_COLUMN 34
 #define PRICE_COLUMN 40
-#define BEACON_COLUMN 30
+#define COUNT_COLUMN 30
 #define SCROLL_LINES 3
 
 static const CxUiColor colorBar       = CXUI_HEX(0x000080);
@@ -263,7 +263,7 @@ static int32 cellWidth(RunSummaryPanel* self, BarCell* cell, float32 scale)
 static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bool narrow,
                       CxUiRect box)
 {
-    BarCell cells[5] = { 0 };
+    BarCell cells[4] = { 0 };
     int32 n = 0, weights = 0;
 
     if (tot->haveresources) {
@@ -274,16 +274,10 @@ static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bo
         cells[n]   = (BarCell){ .game = _S"drones", .color = colorText, .weight = 21 };
         summaryFormatChange(&cells[n++].text, tot->drones.end - tot->drones.start);
     }
-    if (!narrow || !tot->haveresources) {
-        if (tot->havestores) {
-            cells[n] = (BarCell){ .image = _S"store", .color = colorText, .weight = 15 };
-            strFromInt32(&cells[n++].text, tot->stores, 10);
-        }
-        if (tot->havehull) {
-            cells[n] = (BarCell){ .image = _S"hull", .weight = 15 };
-            cells[n].color = summaryHullColor(tot->hull);
-            strFromInt32(&cells[n++].text, tot->hull, 10);
-        }
+    if (tot->havehull && (!narrow || !tot->haveresources)) {
+        cells[n]       = (BarCell){ .image = _S"hull", .weight = 15 };
+        cells[n].color = summaryHullColor(tot->hull);
+        strFromInt32(&cells[n++].text, tot->hull, 10);
     }
 
     // leave out the last ones when there isn't enough room for all
@@ -308,6 +302,19 @@ static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bo
     }
 }
 
+// Draws a number at the right end of a box, and returns what is left of the box
+static CxUiRect drawCount(RunSummaryPanel* self, CxUiDraw* d, strref image, int32 count,
+                          CxUiRect box)
+{
+    BarCell cell = { .image = image, .color = colorText };
+    strFromInt32(&cell.text, count, 10);
+    int32 w = max(cxuiPx(self->canvas, COUNT_COLUMN), cellWidth(self, &cell, cxuiDrawScale(d)));
+    drawCell(self, d, &cell, (CxUiRect){ box.x + box.w - w, box.y, w, box.h });
+    strDestroy(&cell.text);
+    box.w -= w + cxuiPx(self->canvas, 4);
+    return box;
+}
+
 static void drawBar(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, SummaryWidth width,
                     CxUiRect box)
 {
@@ -330,27 +337,28 @@ static void drawBar(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, Summary
         return;
     }
 
-    // the beacons are always at the right
-    if (row->beacons > 0) {
-        BarCell beacons = { .image = _S"beacon", .color = colorText };
-        int32 w         = cxuiPx(cv, BEACON_COLUMN);
-        strFromInt32(&beacons.text, row->beacons, 10);
-        drawCell(self, d, &beacons, (CxUiRect){ right - w, y, w, h });
-        strDestroy(&beacons.text);
-        right -= w + gap;
-    }
-
     int32 numw = max(cxuiFontAdvance(font, row->number), cxuiPx(cv, 14)) + gap;
     cxuiDrawTextBox(d, font, (CxUiRect){ x, y, numw, h }, row->number, how, colorBarNumber);
-    int32 namex = x + numw;
+
+    // stores and beacons are always at the right; the name goes before the stores if it's narrow
+    CxUiRect rest = { x + numw, y, right - x - numw, h };
+    if (row->beacons > 0)
+        rest = drawCount(self, d, _S"beacon", row->beacons, rest);
+    if (row->totals.havestores &&
+        (width != WIDTH_Narrow ||
+         cxuiFontAdvance(font, name) + cxuiPx(cv, COUNT_COLUMN) + gap <= rest.w))
+        rest = drawCount(self, d, _S"store", row->totals.stores, rest);
 
     if (width == WIDTH_Wide) {
-        int32 namew = (right - namex) * 2 / 5;
-        uiTextDrawFit(d, font, (CxUiRect){ namex, y, namew, h }, name, how, colorText);
-        int32 cellsx = namex + namew + gap;
-        drawCells(self, d, &row->totals, false, (CxUiRect){ cellsx, y, right - cellsx, h });
+        int32 namew = rest.w * 2 / 5;
+        uiTextDrawFit(d, font, (CxUiRect){ rest.x, y, namew, h }, name, how, colorText);
+        drawCells(self,
+                  d,
+                  &row->totals,
+                  false,
+                  (CxUiRect){ rest.x + namew + gap, y, rest.w - namew - gap, h });
     } else {
-        uiTextDrawFit(d, font, (CxUiRect){ namex, y, right - namex, h }, name, how, colorText);
+        uiTextDrawFit(d, font, rest, name, how, colorText);
         drawCells(self,
                   d,
                   &row->totals,

@@ -360,6 +360,14 @@ static void gotoSubPanel(GameInfoPanel* self, void* subpanel)
     }
 }
 
+static void formatBoth(string* out, int32 ours, int32 ftl)
+{
+    if (ours != ftl)
+        strFormat(out, _S"${int} (${int})", stvar(int32, ours), stvar(int32, ftl));
+    else
+        strFromInt32(out, ours, 10);
+}
+
 void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
 {
     gotoSubPanel(self, self->info);
@@ -390,18 +398,12 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
         StatLayoutInfo* li;
         saClear(&self->items);
 
-        if (run->scrapActual > 0 && run->scrapActual != run->scrapCollected) {
-            strFormat(&temp,
-                      _S"${int} (${int})",
-                      stvar(int32, run->scrapActual),
-                      stvar(int32, run->scrapCollected));
-        } else {
-            strFromInt32(&temp, run->scrapCollected, 10);
-        }
+        // our own numbers, and those of FTL if they differ
+        formatBoth(&temp, runinfoScrapTotal(run), run->scrapCollected);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_scrap"), temp, false);
         saPushC(&self->items, object, &li);
 
-        strFromInt32(&temp, run->beaconsExplored, 10);
+        formatBoth(&temp, runinfoBeaconTotal(run), run->beaconsExplored);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_beacons"), temp, false);
         saPushC(&self->items, object, &li);
 
