@@ -9,6 +9,7 @@
 #include "db/dbstmt.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include <cx/buffer/buffer.h>
 #include <sqlite3.h>
 #include "db/database.h"
 
@@ -52,6 +53,11 @@ bool DbStmt_bind(_In_ DbStmt* self, int ncol, stvar val)
                               strC(val.data.st_string),
                               strLen(val.data.st_string),
                               SQLITE_TRANSIENT) == SQLITE_OK)
+            ret = true;
+    } else if (stvarIs(&val, buffer)) {
+        Buffer buf = val.data.st_buffer;
+        if (sqlite3_bind_blob(self->stmt, ncol, buf->data, (int)buf->len, SQLITE_TRANSIENT) ==
+            SQLITE_OK)
             ret = true;
     } else if (STYPE_SUBTYPE(stvarTypeId(&val)) == STST_INT ||
                STYPE_SUBTYPE(stvarTypeId(&val)) == STST_UINT) {
@@ -101,6 +107,13 @@ static bool DbStmt_parseRow(DbStmt* self)
             string str = 0;
             strCopy(&str, (strref)sqlite3_column_text(self->stmt, i));
             self->row.a[i] = stvar(string, str);
+        } break;
+        case SQLITE_BLOB: {
+            Buffer buf = 0;
+            bufAppendBytes(&buf,
+                           sqlite3_column_blob(self->stmt, i),
+                           sqlite3_column_bytes(self->stmt, i));
+            self->row.a[i] = stvar(buffer, buf);
         } break;
         case SQLITE_NULL:
             self->row.a[i] = stvar(none, NULL);

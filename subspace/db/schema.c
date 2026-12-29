@@ -198,12 +198,12 @@ static bool dbCreateLog(sqlite3* db)
     return ret;
 }
 
-// copy and paste this because it's identical for now, but may change later
 static bool dbCreateCombatLog(sqlite3* db)
 {
-    // seq counts the entries of a run. Fights are counted too, from 1; an entry outside of one has 0.
+    // The entries from the beacon that the ship is at. seq counts the entries of a run. Fights are
+    // counted too, from 1; an entry outside of one has 0.
     if (sqlite3_exec(db,
-                     "CREATE TABLE combatlog ("
+                     "CREATE TABLE combatlog_current ("
                      "runid INTEGER NOT NULL,"
                      "seq INTEGER NOT NULL,"
                      "savepoint INTEGER NOT NULL,"
@@ -225,17 +225,54 @@ static bool dbCreateCombatLog(sqlite3* db)
                      NULL,
                      NULL,
                      NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create combatlog_current table");
+        return false;
+    }
+
+    // The rest, packed; see run/combatdb.h. seq is that of the first entry, and fight the last number.
+    // It has a rowid because WITHOUT ROWID needs a lot more space for blobs of this size.
+    if (sqlite3_exec(db,
+                     "CREATE TABLE combatlog ("
+                     "runid INTEGER NOT NULL,"
+                     "savepoint INTEGER NOT NULL,"
+                     "sectorpoint INTEGER NOT NULL,"
+                     "seq INTEGER NOT NULL,"
+                     "count INTEGER NOT NULL,"
+                     "fight INTEGER NOT NULL,"
+                     "time INTEGER NOT NULL,"
+                     "size INTEGER NOT NULL,"
+                     "data BLOB NOT NULL,"
+                     "PRIMARY KEY (runid, seq))",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK) {
         logStr(Error, _S"Failed to create combatlog table");
+        return false;
+    }
+
+    // with this, no entry can be lost or be there twice, whatever happens while they are packed
+    if (sqlite3_exec(db,
+                     "CREATE TRIGGER combatlog_packed AFTER INSERT ON combatlog BEGIN "
+                     "DELETE FROM combatlog_current WHERE runid = NEW.runid AND "
+                     "seq >= NEW.seq AND seq < NEW.seq + NEW.count; END",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create combatlog_packed trigger");
         return false;
     }
 
     return true;
 }
 
-// Nothing was ever saved in it before version 6
+// Nothing was ever saved in it before version 6, and only while testing before version 8
 static bool dbRecreateCombatLog(sqlite3* db)
 {
-    return sqlite3_exec(db, "DROP TABLE combatlog", NULL, NULL, NULL) == SQLITE_OK &&
+    return sqlite3_exec(db,
+                        "DROP TABLE IF EXISTS combatlog; DROP TABLE IF EXISTS combatlog_current",
+                        NULL,
+                        NULL,
+                        NULL) == SQLITE_OK &&
         dbCreateCombatLog(db);
 }
 
@@ -436,6 +473,11 @@ static bool dbUpgradeFromV6(sqlite3* db, int* destver)
                         NULL) == SQLITE_OK;
 }
 
+static bool dbUpgradeFromV7(sqlite3* db, int* destver)
+{
+    return dbRecreateCombatLog(db);
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -463,6 +505,9 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 6:
         ret = dbUpgradeFromV6(db, &destver);
+        break;
+    case 7:
+        ret = dbUpgradeFromV7(db, &destver);
         break;
     default:
         ret = false;

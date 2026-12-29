@@ -15,6 +15,7 @@
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
+#include "run/combatdb.h"
 #include "run/hulltracker.h"
 #include "run/livelog.h"
 #include "run/logent.h"
@@ -106,6 +107,7 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
                stvar(int64, self->runid),
                stvar(strref, shipName),
                stvar(strref, shipType));
+        combatdbPackOthers(self->ss, self->runid);
     } else {
         logStr(Error, _S"Could not track run due to database error");
     }
@@ -339,14 +341,16 @@ void RunInfo_loadGame(_In_ RunInfo* self, int seed, _In_opt_ strref shipType,
 void RunInfo_finish(_In_ RunInfo* self, RunResult result)
 {
     RunResult oldresult;
-    int64 now = clockWall();
+    bool recording = false;
+    int64 now      = clockWall();
     withReadLock (&self->lock) {
         oldresult = self->result;
+        recording = self->recording;
     }
     if (oldresult != RUN_Active)
         return;   // can't finish a run that's already been finished!
 
-    if (self->recording) {
+    if (recording) {
         DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET result=?, end=? WHERE runid=?");
         if (stmt) {
             dbstmtBind(stmt, 1, stvar(int32, result));
@@ -363,6 +367,9 @@ void RunInfo_finish(_In_ RunInfo* self, RunResult result)
         runinfoSetRecording(self, false);
         self->modified  = clockWall();
     }
+
+    if (recording)
+        combatdbPack(self->ss, self->runid, -1);
 
     if (self->focused)
         ssuiUpdateMain(self->ss->ui, _S"gameinfo");
@@ -701,27 +708,6 @@ out:
     objRelease(&ent);
 }
 
-// Continues the numbers of an earlier session when a saved game is loaded
-static void loadCombatSeq(RunInfo* self)
-{
-    int32 seq = 0, fights = 0;
-
-    DbStmt* stmt = dbPrepare(self->ss->db,
-                             _S"SELECT ifnull(max(seq), 0), ifnull(max(fight), 0) FROM combatlog "
-                             "WHERE runid = ?");
-    if (stmt) {
-        dbstmtBind(stmt, 1, stvar(int64, self->runid));
-        if (dbstmtExec(stmt) && saSize(stmt->row) == 2) {
-            stConvert(int32, &seq, stvar, stmt->row.a[0]);
-            stConvert(int32, &fights, stvar, stmt->row.a[1]);
-        }
-        objRelease(&stmt);
-    }
-
-    self->combatSeq    = seq;
-    self->combatFights = fights;
-}
-
 #define COMBAT_COLUMNS (8 + LOG_MAX_PARAMS)
 #define COMBAT_ROWS    100   // most to insert at once
 
@@ -737,8 +723,9 @@ void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, 
     withWriteLock (&self->lock) {
         recording = self->recording && self->runid != -1;
         if (recording) {
+            // continue the numbers of an earlier session when a saved game is loaded
             if (self->combatSeq < 0)
-                loadCombatSeq(self);
+                combatdbLast(&self->combatSeq, &self->combatFights, self->ss, self->runid);
 
             savepoint   = max(SPOINT(beacons, 0), self->savepoint);
             sectorpoint = max(SPOINT(sector, 0), self->sectorpoint);
@@ -759,8 +746,8 @@ void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, 
         int rows = min(count - start, COMBAT_ROWS);
 
         strDup(&sql,
-               _S"INSERT INTO combatlog (runid, seq, savepoint, sectorpoint, fight, time, gametime, "
-               "id, param1, param2, param3, param4, param5, param6, param7, param8) VALUES ");
+               _S"INSERT INTO combatlog_current (runid, seq, savepoint, sectorpoint, fight, time, "
+               "gametime, id, param1, param2, param3, param4, param5, param6, param7, param8) VALUES ");
         for (int i = 0; i < rows; i++) {
             strAppend(&sql,
                       i == 0 ? _S"(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" :
@@ -980,6 +967,8 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
             dbstmtExec(stmt);
         }
         objRelease(&stmt);
+
+        combatdbPack(self->ss, runid, savepoint);
     }
 }
 

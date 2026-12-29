@@ -168,6 +168,7 @@ add_executable(subspace
     kbmgr/keymap.c
     lang/lang.c
     lang/langdb.c
+    run/combatdb.c
     run/hulltracker.c
     run/livelog.c
     run/logent.c
@@ -247,7 +248,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg libmod cxml)
+target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod cxml)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)

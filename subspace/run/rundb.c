@@ -20,7 +20,9 @@ bool rundbSetAbandoned(Subspace* ss, int64 runid)
 bool rundbHasCombat(Subspace* ss, int64 runid)
 {
     bool ret     = false;
-    DbStmt* stmt = dbPrepare(ss->db, _S"SELECT 1 FROM combatlog WHERE runid=? LIMIT 1");
+    DbStmt* stmt = dbPrepare(ss->db,
+                             _S"SELECT 1 FROM combatlog WHERE runid=?1 UNION ALL "
+                             "SELECT 1 FROM combatlog_current WHERE runid=?1 LIMIT 1");
     if (stmt) {
         dbstmtBind(stmt, 1, stvar(int64, runid));
         ret = dbstmtExec(stmt) && saSize(stmt->row) == 1;
@@ -57,6 +59,7 @@ bool rundbDelete(Subspace* ss, int64 runid)
     objRelease(&stmt);
 
     ret = clearTable(ss->db, _S"beacons", runid) && clearTable(ss->db, _S"combatlog", runid) &&
+        clearTable(ss->db, _S"combatlog_current", runid) &&
         clearTable(ss->db, _S"log", runid) && clearTable(ss->db, _S"saves", runid) &&
         clearTable(ss->db, _S"sectors", runid) && clearTable(ss->db, _S"runs", runid);
 
