@@ -959,3 +959,36 @@ Symbol SYM(FireSpreader_roomCount_offset) = {
              { .type = SYMBOL_FIND_DISASM, .disasm = &FireSpreader_CounterRoom_alt_trace },
              { 0 } }
 };
+
+INITWRAP(ShipManager_GetNetDodgeFactor);
+Symbol SYM(ShipManager_GetNetDodgeFactor) = {
+    SYMNAME("ShipManager::GetNetDodgeFactor"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipStatus_RenderEvadeOxygen_evade_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager17GetNetDodgeFactorEv" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(ShipManager_GetNetDodgeFactor) = { .nargs   = 1,
+                                                     .stdcall = true,
+                                                     .args = { { 4, ARG_PTR, REG_ECX, false } } };
+
+DisasmTrace ShipManager_GetNetDodgeFactor_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipManager_GetNetDodgeFactor),
+    .ops  = { { DT_OP(SKIP), .imin = 3, .imax = 10 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL ShipManager::GetDodgeFactor
+              { DT_OP(SKIP), .imin = 4, .imax = 16 },
+             { I_LEA, .argf = { 0, ARG_ADDR }, .args = { { 0 }, { .addr = 60 } } },   // + 60 for the cloak
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_GetDodgeFactor) }
+};
+
+INITWRAP(ShipManager_GetDodgeFactor);
+Symbol SYM(ShipManager_GetDodgeFactor) = {
+    SYMNAME("ShipManager::GetDodgeFactor"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ShipManager_GetNetDodgeFactor_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager14GetDodgeFactorEv" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(ShipManager_GetDodgeFactor) = { .nargs   = 1,
+                                                  .stdcall = true,
+                                                  .args    = { { 4, ARG_PTR, REG_ECX, false } } };

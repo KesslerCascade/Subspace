@@ -65,6 +65,10 @@ void shotCheckEnd(void);
 void shotDamagesArea(Ship* ship, Pointf location);
 void shotDamaged(bool hit);   // what DamageArea or DamageBeam returned
 
+// FTL rolls whether the ship dodges the projectile being checked
+void shotRoll(ShipManager* target, int evasion);
+extern bool shotSeesRolls;   // that is hooked in this version of FTL
+
 // The source of damage in the run log for the projectile being checked, or NULL if there is none
 strref shotDamageSource(void);
 int shotCurrent(void);   // and its number, or 0

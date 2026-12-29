@@ -215,6 +215,7 @@ add_executable(subspacegame
     hook/shipmanager/shipmanager_damagehull.c
     hook/shipmanager/shipmanager_damagecrew.c
     hook/shipmanager/shipmanager_damagesystem.c
+    hook/shipmanager/shipmanager_getdodgefactor.c
     hook/shipmanager/shipmanager_jumpleave.c
     hook/shipmanager/shipmanager_modifydronecount.c
     hook/shipmanager/shipmanager_modifyscrapcount.c

@@ -116,6 +116,14 @@ DECLFUNC(ShipManager_DamageSystem);
 typedef bool (*FUNCTYPE(ShipManager_DamageCrew))(ShipManager* self, CrewMember* crew, Damage damage);
 DECLFUNC(ShipManager_DamageCrew);
 
+// How likely the ship is to dodge, in percent. The second one also counts the cloak, and can be over 100.
+typedef int (*FUNCTYPE(ShipManager_GetDodgeFactor))(ShipManager* self);
+DECLFUNC(ShipManager_GetDodgeFactor);
+
+typedef int (*FUNCTYPE(ShipManager_GetNetDodgeFactor))(ShipManager* self);
+DECLFUNC(ShipManager_GetNetDodgeFactor);
+#define ShipManager_GetNetDodgeFactor(self) FCALL(ftlbase, ShipManager_GetNetDodgeFactor, self)
+
 extern DisasmTrace ShipManager_DamageSystem_systems_trace;
 DECLSYM(ShipManager_vSystemList_offset);
 // vector<ShipSystem*>

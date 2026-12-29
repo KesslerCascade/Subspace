@@ -230,12 +230,14 @@ LogEntSpec Log_Shoot = {
 };
 
 // The result is Hit, Absorbed, Dodged, Missed, ShotDown or Collided. If another shot did it, that is by.
+// The chance is the percentage that the ship it was fired at would not dodge it, at the moment when FTL
+// rolled for that. It is -1 if FTL never did: it was shot down before, or can't be dodged, like a beam.
 LogEntSpec Log_ShotEnd = {
     .id          = "ShotEnd",
     .combat      = true,
-    .numParams   = 4,
-    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_INT },
-    .paramNames  = { "ship",  "shot", "result",  "by"   }
+    .numParams   = 5,
+    .paramTypes  = { LP_SHIP, LP_INT, LP_STRING, LP_INT, LP_INT   },
+    .paramNames  = { "ship",  "shot", "result",  "by",   "chance" }
 };
 
 // Damage to a ship, as much as it really took. The shot is 0 for anything else that did it, and then the

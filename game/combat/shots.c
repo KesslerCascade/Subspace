@@ -22,6 +22,7 @@ typedef struct Shot {
     int ship;
     int shotclass;
     int seen;     // frame in which it was checked last
+    int chance;   // percentage to hit, or -1 before FTL rolls for it
     bool hit;     // for a beam, which goes on after that
     bool ended;
 } Shot;
@@ -53,6 +54,8 @@ static struct {
     bool damaged;
 } check = { .shot = -1 };
 
+bool shotSeesRolls;
+
 static int findShot(void* proj)
 {
     int count = saSize(shots.list);
@@ -72,7 +75,7 @@ static void endShot(Shot* shot, strref result, int by)
     if (shot->num == 0 || shot->ended)
         return;
     shot->ended = true;
-    combatAdd(&Log_ShotEnd, shot->ship, shot->num, result, by);
+    combatAdd(&Log_ShotEnd, shot->ship, shot->num, result, by, shot->chance);
 }
 
 static void removeShot(int idx)
@@ -126,7 +129,7 @@ void shotInit(Projectile* proj, WeaponBlueprint* blueprint)
         shots.init = true;
     }
 
-    Shot shot = { .proj = proj, .blueprint = blueprint, .source = fromSource };
+    Shot shot = { .proj = proj, .blueprint = blueprint, .source = fromSource, .chance = -1 };
     if (fromSource == SHOT_FROM_WEAPON) {
         CompleteShip* player = WorldManager_playerShip(CApp_world(theApp));
         shot.slot            = weaponSlot(player, fromOrigin);
@@ -182,6 +185,25 @@ static void launch(Shot* shot, int shotclass)
 static bool isShip(Collideable* obj)
 {
     return !strcmp(objClassName(obj), "11ShipManager");
+}
+
+void shotRoll(ShipManager* target, int evasion)
+{
+    if (check.shot < 0)
+        return;
+
+    // FTL also rolls for a bomb that is sent to the own ship, but pays no attention to it
+    Shot* shot = getShot(check.shot);
+    if (combatShip(ShipManager_ship(target)) != shot->ship)
+        shot->chance = 100 - clamp(evasion, 0, 100);
+}
+
+static void dodged(Shot* shot)
+{
+    // nothing hits a ship that is jumping away or not hostile, without a roll
+    if (shotSeesRolls && shot->chance < 0)
+        shot->chance = 0;
+    endShot(shot, _S"Dodged", 0);
 }
 
 static bool hasMissed(Projectile* proj, int shotclass)
@@ -255,7 +277,7 @@ void shotCheckEnd(void)
             endShot(shot, _S"Hit", 0);
         } else if (check.shotclass == SHOT_BOMB) {
             if (missed)
-                endShot(shot, _S"Dodged", 0);
+                dodged(shot);
             else if (BombProjectile_bSuperShield(proj))
                 endShot(shot, _S"Absorbed", 0);
             else if (check.damaging)
@@ -269,7 +291,10 @@ void shotCheckEnd(void)
             else
                 collide(shot);
         } else if (missed) {
-            endShot(shot, check.damaging && !check.inRoom ? _S"Missed" : _S"Dodged", 0);
+            if (check.damaging && !check.inRoom)
+                endShot(shot, _S"Missed", 0);
+            else
+                dodged(shot);
         }
     }
 

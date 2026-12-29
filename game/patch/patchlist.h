@@ -50,6 +50,7 @@ extern Patch patch_ShipManager_AddWeapon;
 extern Patch patch_ShipManager_CheckCrystalAugment;
 extern Patch patch_ShipManager_DamageCrew;
 extern Patch patch_ShipManager_DamageSystem;
+extern Patch patch_ShipManager_GetDodgeFactor;
 extern Patch patch_ShipManager_ModifyDroneCount;
 extern Patch patch_ShipManager_ModifyScrapCount;
 extern Patch patch_ShipManager_SunDamage;

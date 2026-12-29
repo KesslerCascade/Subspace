@@ -5,6 +5,7 @@
 #include "hook/function.h"
 
 extern DisasmTrace ShipStatus_RenderEvadeOxygen_trace;
+extern DisasmTrace ShipStatus_RenderEvadeOxygen_evade_trace;
 extern DisasmTrace ShipStatus_LinkShip_trace_v1;
 extern DisasmTrace ShipStatus_LinkShip_trace_v2;
 
