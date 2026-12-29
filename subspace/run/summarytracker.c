@@ -21,7 +21,7 @@ static const char* summaryLogs[] = { "Start",     "Sector",    "Event",      "St
                                      "Scrap",     "Resource",  "HullDamage", "InvAdd",
                                      "InvMove",   "InvRemove", "SystemAdd",  "CrewHire",
                                      "CrewAdd",   "CrewRemove", "CrewRename", "Victory",
-                                     "Defeat" };
+                                     "Defeat",    "Upgrade" };
 
 _objfactory_guaranteed SummaryLine*
 SummaryLine_create(SummaryKind kind, _In_opt_ strref type, _In_opt_ strref name)
@@ -32,6 +32,18 @@ SummaryLine_create(SummaryKind kind, _In_opt_ strref type, _In_opt_ strref name)
     self->kind = kind;
     strDup(&self->type, type);
     strDup(&self->name, name);
+
+    objInstInit(self);
+    return self;
+}
+
+_objfactory_guaranteed SummaryUpgrade* SummaryUpgrade_create(_In_opt_ strref name, int32 from)
+{
+    SummaryUpgrade* self;
+    self = objInstCreate(SummaryUpgrade);
+
+    strDup(&self->name, name);
+    self->from = self->to = from;
 
     objInstInit(self);
     return self;
@@ -52,6 +64,7 @@ _objinit_guaranteed bool SummarySector_init(_In_ SummarySector* self)
 {
     // Autogen begins -----
     saInit(&self->lines, object, 1);
+    saInit(&self->upgrades, object, 1);
     return true;
     // Autogen ends -------
 }
@@ -388,6 +401,23 @@ static void processCrewRemove(SummaryTracker* self, LogEnt* ent)
     saRemove(&self->aboard, idx);
 }
 
+static void processUpgrade(LogEnt* ent, SummarySector* sec)
+{
+    strref name         = cfieldString(ent->params, _S"name");
+    SummaryUpgrade* upg = NULL;
+    foreach (sarray, idx, SummaryUpgrade*, u, sec->upgrades) {
+        if (strEq(u->name, name))
+            upg = u;
+    }
+    if (!upg) {
+        SummaryUpgrade* add = summaryupgradeCreate(name, cfieldValD(int32, ent->params, _S"from", 0));
+        upg                 = add;   // the array keeps it
+        saPushC(&sec->upgrades, object, &add);
+    }
+    upg->to = max(upg->to, cfieldValD(int32, ent->params, _S"to", 0));
+    upg->cost += cfieldValD(int32, ent->params, _S"cost", 0);
+}
+
 static void process(SummaryTracker* self, LogEnt* ent)
 {
     SummarySector* sec = findSector(self, ent->sectorpoint);
@@ -439,6 +469,8 @@ static void process(SummaryTracker* self, LogEnt* ent)
             self->spentsystem = 0;
         }
         addLine(self, &sec->lines, &line, false);
+    } else if (ent->spec == &Log_Upgrade) {
+        processUpgrade(ent, sec);
     } else if (ent->spec == &Log_CrewHire) {
         SummaryLine* line = summarylineCreate(SUMMARY_Crew,
                                               cfieldString(ent->params, _S"race"),
@@ -502,6 +534,7 @@ void SummarySector_destroy(_In_ SummarySector* self)
     // Autogen begins -----
     strDestroy(&self->type);
     saDestroy(&self->lines);
+    saDestroy(&self->upgrades);
     // Autogen ends -------
 }
 
@@ -513,6 +546,13 @@ void SummaryTracker_destroy(_In_ SummaryTracker* self)
     saDestroy(&self->start);
     saDestroy(&self->aboard);
     saDestroy(&self->deals);
+    // Autogen ends -------
+}
+
+void SummaryUpgrade_destroy(_In_ SummaryUpgrade* self)
+{
+    // Autogen begins -----
+    strDestroy(&self->name);
     // Autogen ends -------
 }
 

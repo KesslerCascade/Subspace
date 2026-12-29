@@ -13,6 +13,7 @@
 #include "gamedata/gamedata.h"
 #include "run/runinfo.h"
 #include "ui/panel/runsummary/summarytext.h"
+#include "ui/panel/runsummary/upgradestrip.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
@@ -33,6 +34,7 @@
 #define PRICE_COLUMN 40
 #define COUNT_COLUMN 30
 #define SCROLL_LINES 3
+#define SCROLL_WIDTH 17    // about what the scroll bar takes
 
 static const CxUiColor colorBar       = CXUI_HEX(0x000080);
 static const CxUiColor colorBarStart  = CXUI_HEX(0x3a3a5e);
@@ -102,6 +104,9 @@ static void addRows(RunSummaryPanel* self, GameData* data, RunInfo* run, Summary
         addRow(self, summaryrowCreateSector(self->ss, data, run, sec));
         if (isFolded(self, sec->sectorpoint))
             continue;
+        SummaryRow* upgrades = summaryrowCreateUpgrades(self->ss, data, sec);
+        if (upgrades)
+            addRow(self, upgrades);
         foreach (sarray, lidx, SummaryLine*, line, sec->lines) {
             addRow(self, summaryrowCreateLine(self->ss, data, line));
         }
@@ -120,8 +125,21 @@ static SummaryWidth panelWidth(RunSummaryPanel* self)
     return w < cxuiPx(self->canvas, WIDTH_NARROW) ? WIDTH_Narrow : WIDTH_Normal;
 }
 
+// What there is for the upgrades whether the scroll bar is there or not, for the same reason
+static int32 stripWidth(RunSummaryPanel* self)
+{
+    return uiWidgetRect(CxUiWidget(self->box)).w - cxuiPx(self->canvas, SCROLL_WIDTH);
+}
+
+static float32 stripScale(RunSummaryPanel* self)
+{
+    return cxuiPx(self->canvas, 96) / 96.0f;
+}
+
 static int32 rowHeight(RunSummaryPanel* self, SummaryRow* row, SummaryWidth width)
 {
+    if (saSize(row->upgrades) > 0)
+        return upgradeStripHeight(row, stripWidth(self), stripScale(self));
     if (!row->bar)
         return cxuiPx(self->canvas, LINE_HEIGHT);
 
@@ -449,6 +467,14 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
             break;
         if (row->bar)
             drawBar(self, ev->draw, row, width, box);
+        else if (saSize(row->upgrades) > 0)
+            upgradeStripDraw(self->ui,
+                             ev->draw,
+                             cxuiWidgetFont(self->canvas),
+                             row,
+                             box,
+                             stripWidth(self),
+                             stripScale(self));
         else
             drawLine(self, ev->draw, row, width, box, idx == self->hover);
     }

@@ -84,6 +84,8 @@ static void loadBlueprint(GameData* data, strref type, cxml_element_node* node)
             strDup(&bp->image, elementText(el));
         } else if (cxml_string_cmp_raw_equals(tag, "cost")) {
             strToInt32(&bp->cost, elementText(el), 10, 0);
+        } else if (cxml_string_cmp_raw_equals(tag, "maxPower")) {
+            strToInt32(&bp->maxlevel, elementText(el), 10, 0);
         } else if (cxml_string_cmp_raw_equals(tag, "health")) {
             strToInt32(&bp->health, attribute(el, "amount"), 10, 0);
         }

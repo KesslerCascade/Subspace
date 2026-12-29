@@ -10,6 +10,7 @@ class Blueprint {
     string image;           // weaponArt of a weapon, droneImage of a drone that flies, img of a ship
     int32 cost;
     int32 health;           // hull of a ship
+    int32 maxlevel;         // of a system
 
     factory create();
 }

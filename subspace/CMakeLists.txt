@@ -202,6 +202,7 @@ add_executable(subspace
     ui/panel/hullgraph/hullseries.c
     ui/panel/runsummary/runsummarypanel.c
     ui/panel/runsummary/summaryrow.c
+    ui/panel/runsummary/upgradestrip.c
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/gamecard.c

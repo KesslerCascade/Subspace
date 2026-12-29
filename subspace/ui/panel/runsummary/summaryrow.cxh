@@ -3,7 +3,17 @@
 
 class GameData;
 
-// A row of the panel as it's shown: the bar of a sector or a line below it
+// The levels of a system before and after a sector
+class UpgradeCell {
+    string name;            // as its picture has it, or reactor
+    int32 from;
+    int32 to;
+    int32 max;              // 0 if only the number is shown
+
+    factory create(strref name);
+}
+
+// A row of the panel as it's shown: the bar of a sector, its upgrades or a line below them
 class SummaryRow {
     bool bar;
     int64 sectorpoint;      // of a bar, 0 for the one of what the ship started with
@@ -14,6 +24,9 @@ class SummaryRow {
     string tip;
     SummaryTotals totals;   // of a bar
     int32 beacons;          // visited in the sector; 0 if unknown
+
+    // of the upgrades, for all of them; see upgradestrip.h
+    sarray[object[UpgradeCell]] upgrades;
 
     // of a line
     strref icontype;        // of one of the game's pictures
@@ -28,5 +41,6 @@ class SummaryRow {
 
     factory create(bool bar);
     factory createSector(Subspace* ss, GameData* data, RunInfo* run, SummarySector* sec);
+    [canfail] factory createUpgrades(Subspace* ss, GameData* data, SummarySector* sec);
     factory createLine(Subspace* ss, GameData* data, SummaryLine* line);
 }

@@ -65,11 +65,22 @@ class SummaryLine {
     factory create(SummaryKind kind, strref type, strref name);
 }
 
+// All the upgrades of a system in a sector, or of the reactor
+class SummaryUpgrade {
+    string name;            // FTL's internal name, or Reactor
+    int32 from;             // level before the first one
+    int32 to;               // and after the last one
+    int32 cost;
+
+    factory create(strref name, int32 from);
+}
+
 class SummarySector {
     int64 sectorpoint;
     string type;
     SummaryTotals totals;
     sarray[object[SummaryLine]] lines;
+    sarray[object[SummaryUpgrade]] upgrades;
 
     factory create(int64 sectorpoint);
 }

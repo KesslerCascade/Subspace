@@ -5,7 +5,7 @@
 
 /// Loads one of FTL's own pictures, cut to what isn't transparent in it
 /// @param data The game's data, which has to be available
-/// @param type Resource, System, Crew, Weapon or Drone
+/// @param type Resource, System, Crew, Weapon, Drone, Ship or Upgrade, a plain picture of a system
 /// @param name FTL's internal name
 /// @return The picture, always with alpha, or NULL if there is none
 _Ret_maybenull_ Image* gameImageLoad(_In_ GameData* data, strref type, strref name);

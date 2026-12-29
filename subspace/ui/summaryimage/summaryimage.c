@@ -17,6 +17,7 @@
 #include "run/scraptracker.h"
 #include "ui/panel/hullgraph/hullseries.h"
 #include "ui/panel/runsummary/summarytext.h"
+#include "ui/panel/runsummary/upgradestrip.h"
 #include "ui/subspaceui.h"
 #include "ui/summaryimage/share.h"
 #include "ui/util/runtext.h"
@@ -93,6 +94,7 @@ const SummaryImagePartInfo summaryImageParts[SIP_Count] = {
     [SIP_Scrap]          = { "scrap", "summaryimage_part_scrap", SIP_Count },
     [SIP_Hull]           = { "hull", "summaryimage_part_hull", SIP_Count },
     [SIP_Resources]      = { "resources", "summaryimage_part_resources", SIP_Count },
+    [SIP_Upgrades]       = { "upgrades", "summaryimage_part_upgrades", SIP_Count },
     [SIP_Events]         = { "events", "summaryimage_part_events", SIP_Count },
     [SIP_Start]          = { "start", "summaryimage_part_start", SIP_Count },
     [SIP_Footer]         = { "footer", "summaryimage_part_footer", SIP_Count },
@@ -292,6 +294,8 @@ static void loadSectors(SummaryImage* self, GameData* data, RunInfo* run)
                 SummaryImageSector* s = addSector(self, sec->sectorpoint);
                 s->bar                = summaryrowCreateSector(self->ss, data, run, sec);
                 self->resources       = self->resources || sec->totals.haveresources;
+                if (self->parts[SIP_Upgrades])
+                    s->upgrades = summaryrowCreateUpgrades(self->ss, data, sec);
                 if (self->parts[SIP_Events])
                     addLines(self, data, &s->lines, sec->lines, SUMFATE_None);
             }
@@ -729,7 +733,8 @@ static void drawLine(SummaryImage* self, CxUiDraw* d, SummaryRow* row, CxUiRect 
                   row->color);
 }
 
-static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec, CxUiRect box)
+static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec, int32 striph,
+                       CxUiRect box)
 {
     SummaryRow* bar = sec->bar;
     int32 barh = barHeight(self), x = box.x + 6, y = box.y + BAR_PAD, right = box.x + box.w - 3;
@@ -752,6 +757,15 @@ static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec,
         drawNumbers(self, d, bar, (CxUiRect){ x, y + BAR_LINE, right - x, BAR_LINE });
 
     y = box.y + barh;
+    if (striph > 0)
+        upgradeStripDraw(self->ui,
+                         d,
+                         self->font,
+                         sec->upgrades,
+                         (CxUiRect){ box.x + 1, y, box.w - 1, striph },
+                         box.w - 1,
+                         1.0f);
+    y += striph;
     foreach (sarray, idx, SummaryRow*, row, sec->lines) {
         drawLine(self, d, row, (CxUiRect){ box.x + 1, y, box.w - 1, LINE_HEIGHT });
         y += LINE_HEIGHT;
@@ -759,19 +773,25 @@ static void drawSector(SummaryImage* self, CxUiDraw* d, SummaryImageSector* sec,
     cxuiDrawFill(d, box.x, box.y, 1, box.h, colorDivider);
 }
 
-// Each row is as tall as its sector with the most lines
+// Each row is as tall as its sector with the most lines, and has as much room for upgrades in all
 static int32 drawSectors(SummaryImage* self, CxUiDraw* d, int32 y)
 {
     int32 n = saSize(self->sectors), ret = 0;
     for (int32 from = 0; from < n; from += self->perrow) {
-        int32 to = min(from + self->perrow, n), lines = 0;
-        for (int32 i = from; i < to; i++) lines = max(lines, saSize(self->sectors.a[i]->lines));
+        int32 to = min(from + self->perrow, n), lines = 0, strip = 0;
+        for (int32 i = from; i < to; i++) {
+            SummaryImageSector* sec = self->sectors.a[i];
+            lines                   = max(lines, saSize(sec->lines));
+            if (sec->upgrades)
+                strip = max(strip, upgradeStripHeight(sec->upgrades, self->column - 1, 1.0f));
+        }
 
-        int32 h = barHeight(self) + lines * LINE_HEIGHT;
+        int32 h = barHeight(self) + strip + lines * LINE_HEIGHT;
         for (int32 i = from; d && i < to; i++) {
             drawSector(self,
                        d,
                        self->sectors.a[i],
+                       strip,
                        (CxUiRect){ self->left + self->column * (i - from),
                                    y + ret + 4,
                                    self->column,
@@ -940,6 +960,7 @@ void SummaryImageSector_destroy(_In_ SummaryImageSector* self)
 {
     // Autogen begins -----
     objRelease(&self->bar);
+    objRelease(&self->upgrades);
     saDestroy(&self->lines);
     // Autogen ends -------
 }

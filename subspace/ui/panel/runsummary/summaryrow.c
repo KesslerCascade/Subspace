@@ -183,6 +183,78 @@ static void blueprintTitle(GameData* data, Blueprint* bp, bool shorter, strref n
     strDup(out, strEmpty(ret) ? name : ret);
 }
 
+// Those with long bars come first, and then the subsystems. The reactor has a place of its own.
+static const char* upgradeOrder[] = { "shields", "engines",  "weapons",    "drones",    "oxygen",
+                                      "medbay",  "clonebay", "cloaking",   "hacking",   "mind",
+                                      "teleporter", "artillery", "pilot",  "sensors",   "doors",
+                                      "battery" };
+
+static int32 upgradeRank(strref name)
+{
+    int32 n = sizeof(upgradeOrder) / sizeof(upgradeOrder[0]);
+    for (int32 i = 0; i < n; i++) {
+        if (strEq(name, (strref)upgradeOrder[i]))
+            return i;
+    }
+    return strEq(name, _S"reactor") ? n + 1 : n;
+}
+
+_objfactory_guaranteed UpgradeCell* UpgradeCell_create(_In_opt_ strref name)
+{
+    UpgradeCell* self;
+    self = objInstCreate(UpgradeCell);
+
+    strDup(&self->name, name);
+    strLower(&self->name);   // the log has it capitalized
+
+    objInstInit(self);
+    return self;
+}
+
+// NULL if the sector had none
+_objfactory_check SummaryRow* SummaryRow_createUpgrades(Subspace* ss, GameData* data,
+                                                        SummarySector* sec)
+{
+    if (saSize(sec->upgrades) == 0)
+        return NULL;
+
+    SummaryRow* self = SummaryRow_create(false);
+    string title = 0, line = 0;
+    for (int32 rank = 0; rank <= upgradeRank(_S"reactor"); rank++) {
+        foreach (sarray, idx, SummaryUpgrade*, u, sec->upgrades) {
+            UpgradeCell* cell = upgradecellCreate(u->name);
+            if (upgradeRank(cell->name) != rank) {
+                objRelease(&cell);
+                continue;
+            }
+
+            if (strEq(cell->name, _S"reactor")) {
+                strDup(&title, langGet(ss, _S"summary_reactor"));
+            } else {
+                Blueprint* bp = gamedataGetBlueprint(data, _S"System", u->name);
+                blueprintTitle(data, bp, false, u->name, &title);
+                cell->max = max(bp ? bp->maxlevel : 0, u->to);
+                objRelease(&bp);
+            }
+            cell->from = u->from;
+            cell->to   = u->to;
+            saPushC(&self->upgrades, object, &cell);
+
+            strFormat(&line,
+                      langGet(ss, u->cost > 0 ? _S"summary_tip_upgrade" : _S"summary_tip_upgrade_free"),
+                      stvar(string, title),
+                      stvar(int32, u->from),
+                      stvar(int32, u->to),
+                      stvar(int32, u->cost));
+            tipLine(&self->tip, line);
+        }
+    }
+
+    strDestroy(&title);
+    strDestroy(&line);
+    return self;
+}
+
 _objfactory_guaranteed SummaryRow* SummaryRow_createLine(Subspace* ss, GameData* data,
                                                          SummaryLine* line)
 {
@@ -274,9 +346,25 @@ void SummaryRow_destroy(_In_ SummaryRow* self)
     strDestroy(&self->mediumname);
     strDestroy(&self->shortname);
     strDestroy(&self->tip);
+    saDestroy(&self->upgrades);
     strDestroy(&self->iconname);
     strDestroy(&self->price);
     strDestroy(&self->fatesector);
+    // Autogen ends -------
+}
+
+void UpgradeCell_destroy(_In_ UpgradeCell* self)
+{
+    // Autogen begins -----
+    strDestroy(&self->name);
+    // Autogen ends -------
+}
+
+_objinit_guaranteed bool SummaryRow_init(_In_ SummaryRow* self)
+{
+    // Autogen begins -----
+    saInit(&self->upgrades, object, 1);
+    return true;
     // Autogen ends -------
 }
 

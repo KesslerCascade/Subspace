@@ -163,6 +163,18 @@ static Image* trim(Image* img)
     return x2 > x1 ? imageSlice(img, x1, y1, x2 - x1, y2 - y1) : NULL;
 }
 
+// Keeps what is white, in a quiet color, and drops the black edge around it
+static void flatten(Image* img)
+{
+    for (int i = 0; i < img->width * img->height; i++) {
+        uint8* p = &img->pixels[i * 4];
+        p[3]     = (uint8)(p[3] * p[0] / 255);
+        p[0]     = 0x96;
+        p[1]     = 0xa0;
+        p[2]     = 0xbe;
+    }
+}
+
 _Ret_maybenull_ Image* gameImageLoad(_In_ GameData* data, strref type, strref name)
 {
     Image* img    = NULL;
@@ -171,6 +183,8 @@ _Ret_maybenull_ Image* gameImageLoad(_In_ GameData* data, strref type, strref na
     if (strEq(type, _S"Resource"))
         img = loadPng(data->ftldat, _S"ui_icons/icon_", name, NULL);
     else if (strEq(type, _S"System"))
+        img = loadPng(data->ftldat, _S"icons/s_", name, _S"_overlay");
+    else if (strEq(type, _S"Upgrade"))
         img = loadPng(data->ftldat, _S"icons/s_", name, _S"_overlay");
     else if (strEq(type, _S"Crew"))
         img = loadPerson(data, name, 255, 255, 255);
@@ -181,6 +195,9 @@ _Ret_maybenull_ Image* gameImageLoad(_In_ GameData* data, strref type, strref na
     else if (bp && strEq(type, _S"Ship"))
         img = loadPng(data->ftldat, _S"customizeUI/miniship_", bp->image, NULL);
     objRelease(&bp);
+
+    if (img && img->pixels && strEq(type, _S"Upgrade"))
+        flatten(img);
 
     Image* ret = img && img->pixels ? trim(img) : NULL;
     objRelease(&img);
