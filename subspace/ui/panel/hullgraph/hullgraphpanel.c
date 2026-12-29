@@ -136,7 +136,7 @@ extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool HullGraphPanel_make(_In_ HullGraphPanel* self)
 {
-    self->chart = barchartCreate(colorPanel, colorText, true);
+    self->chart = barchartCreate(colorPanel, colorText, 1);
     self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the hull tracker

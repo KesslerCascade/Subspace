@@ -135,21 +135,22 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
     self->top = barTop(self->series, ncat);
 
     CxUiRect p = { 0, (int32)(12 * scale), 0, 0 };
-    if (self->legend) {
-        int32 margin = (int32)(20 * scale);
-        CxUiRect box = { margin, (int32)(5 * scale), sz.w - margin * 2, sz.h };
-        int32 h      = barLegend(NULL, font, self->series, box, scale, self->fg);
-        // the graph comes first in a low panel
-        if (h > 0 && h <= sz.h / 3) {
-            barLegend(d, font, self->series, box, scale, self->fg);
-            p.y += h + (int32)(2 * scale);
-        }
+    int32 margin = (int32)(20 * scale), used = 0;
+    foreach (sarray, idx, BarSeries*, s, self->series) {
+        used += barUsed(s) ? 1 : 0;
+    }
+    CxUiRect box = { margin, (int32)(5 * scale), sz.w - margin * 2, sz.h };
+    int32 lh     = barLegend(NULL, font, self->series, box, scale, self->fg);
+    // the graph comes first in a low panel
+    if (used >= self->legendmin && lh <= sz.h / 3) {
+        barLegend(d, font, self->series, box, scale, self->fg);
+        p.y += lh + (int32)(2 * scale);
     }
     p.h        = sz.h - p.y - fm.height - (int32)(17 * scale);
     int32 step = barTickStep(self->top, max(p.h, 1), (int32)(fm.height * 1.6f));
     strFromInt32(&temp, self->top / step * step, 10);
     p.x = cxuiFontAdvance(font, temp) + (int32)(33 * scale);
-    p.w = sz.w - p.x - (int32)(20 * scale);
+    p.w = sz.w - p.x - margin;
     self->plot = p;
 
     if (p.w > 0 && p.h > 0) {
@@ -205,15 +206,15 @@ static CxUiResult onMouse(stvlist* cvars, CxUiMouseEvent* ev)
     return CXUI_Default;
 }
 
-_objfactory_guaranteed BarChart* BarChart_create(CxUiColor bg, CxUiColor fg, bool legend)
+_objfactory_guaranteed BarChart* BarChart_create(CxUiColor bg, CxUiColor fg, int32 legendmin)
 {
     BarChart* self;
     self = objInstCreate(BarChart);
 
-    self->bg     = bg;
-    self->fg     = fg;
-    self->legend = legend;
-    self->canvas = cxuiCanvasCreate(NULL);
+    self->bg        = bg;
+    self->fg        = fg;
+    self->legendmin = legendmin;
+    self->canvas    = cxuiCanvasCreate(NULL);
     cxuiWidgetSetExpand(self->canvas, CXUI_EXPAND_Both);
     cxuiOnPaint(self->canvas, onPaint, stvar(ptr, self));
     cxuiOnMouse(self->canvas, onMouse, stvar(ptr, self));

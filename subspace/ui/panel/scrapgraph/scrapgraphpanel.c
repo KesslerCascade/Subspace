@@ -137,7 +137,7 @@ extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool ScrapGraphPanel_make(_In_ ScrapGraphPanel* self)
 {
-    self->chart = barchartCreate(colorPanel, colorText, false);
+    self->chart = barchartCreate(colorPanel, colorText, 2);
     self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the scrap tracker

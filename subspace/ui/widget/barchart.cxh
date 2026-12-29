@@ -27,7 +27,7 @@ class BarChart {
     object[CxUiFont] font;
     CxUiColor bg;
     CxUiColor fg;
-    bool legend;
+    int32 legendmin;    // how many series need to have bars for a legend
 
     sarray[string] categories;
     sarray[object[BarSeries]] series;
@@ -36,7 +36,7 @@ class BarChart {
     CxUiRect plot;
     int32 top;          // value at the top of the plot
 
-    factory create(CxUiColor bg, CxUiColor fg, bool legend);
+    factory create(CxUiColor bg, CxUiColor fg, int32 legendmin);
     init();
 
     // Takes out all categories and series
