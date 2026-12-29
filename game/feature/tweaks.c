@@ -4,6 +4,7 @@
 #include "feature/feature.h"
 #include "feature/quantumslipstream.h"
 #include "ftl/capp.h"
+#include "ftl/cfps.h"
 #include "ftl/filehelper.h"
 #include "ftl/globals.h"
 #include "ftl/soundcontrol.h"
@@ -29,6 +30,20 @@ void tweaksSetFrameTime()
     TweaksSettings* settings = Tweaks_feature.settings;
 
     g_TargetFrameTimeMS = (double)1000. / (double)settings->targetfps;
+}
+
+// Without the frame limiter there is no target frame time for a fixed step to match, so the game
+// would run at the wrong speed
+bool tweaksUseFixedStep()
+{
+    TweaksSettings* settings = Tweaks_feature.settings;
+
+    return Tweaks_feature.enabled && settings->fixedstep && g_opt_framelimit;
+}
+
+float tweaksFixedSpeedFactor()
+{
+    return min((float)g_TargetFrameTimeMS * CFPS_SPEED_PER_MS, CFPS_MAX_SPEED_FACTOR);
 }
 
 bool tweaksPreserveLoad()
@@ -168,6 +183,7 @@ Patch* Tweaks_patches[] = {
 FeatureSettingsSpec Tweaks_spec = {
     .size = sizeof(TweaksSettings),
     .ent  = { { .name = _S"targetfps", .type = CF_INT, .off = offsetof(TweaksSettings, targetfps) },
+             { .name = _S"fixedstep", .type = CF_BOOL, .off = offsetof(TweaksSettings, fixedstep) },
              { .name = _S"preserveload",
                 .type = CF_BOOL,
                 .off  = offsetof(TweaksSettings, preserveload) },
@@ -190,5 +206,6 @@ SubspaceFeature Tweaks_feature = {
                         &SYM(FileHelper_renameFile),
                         &SYM(CApp_world_offset),
                         &SYM(WorldManager_SaveGame),
+                        &SYM(opt_framelimit),
                         0 }
 };

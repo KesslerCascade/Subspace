@@ -149,6 +149,8 @@
     "tweaks_60fps": "60 FPS",
     "tweaks_120fps": "120 FPS",
     "tweaks_custom": "Custom:",
+    "tweaks_fixedstep": "Fixed time step (Warning: May change gameplay!)",
+    "tweaks_fixedstep_tip": "Every frame moves the game forward by the same amount of time. If the computer can't keep up with the chosen frame rate, the game slows down instead of taking longer steps.\nThis only has an effect when the frame limiter is ON.",
     "ftl_tutorial_title": "Playing... the tutorial?!",
     "ftl_tutorial_text": "Well, I'm not going to judge... much.",
     "feature_practicemode": "Practice Mode",

@@ -92,6 +92,13 @@ static void setToggle(TweaksPage* self, strref setting, CxUiCheck* check)
     featureSendSettingCur(self->feature, setting);
 }
 
+static CxUiResult onFixedStep(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    TweaksPage* self = stvlNextPtr(cvars);
+    setToggle(self, _S"fixedstep", self->fixedstep);
+    return CXUI_Handled;
+}
+
 static CxUiResult onPreserveLoad(stvlist* cvars, CxUiChangeEvent* ev)
 {
     TweaksPage* self = stvlNextPtr(cvars);
@@ -232,6 +239,7 @@ bool TweaksPage_make(_In_ TweaksPage* self)
     self->fpscustom = pageTextField(customrow, 10, onCustomFps, self);
     cxuiTextFieldSetMaxLength(self->fpscustom, 4);
     cxuiOnCommit(self->fpscustom, onCustomFpsDone, stvar(ptr, self));
+    self->fixedstep = addToggle(self, box, _S"tweaks_fixedstep", onFixedStep);
 
     pageSpace(box, 1, 10);
     pageSeparator(box);
@@ -273,6 +281,7 @@ bool TweaksPage_update(_In_ TweaksPage* self)
             showCustomFps(self);
     }
 
+    cxuiCheckSetValue(self->fixedstep, ssdVal(bool, sets, _S"fixedstep", false));
     cxuiCheckSetValue(self->preserveload, ssdVal(bool, sets, _S"preserveload", false));
     cxuiCheckSetValue(self->savecompat, ssdVal(bool, sets, _S"savecompat", false));
     cxuiCheckSetValue(self->postgamesave, ssdVal(bool, sets, _S"postgamesave", false));

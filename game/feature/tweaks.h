@@ -6,6 +6,7 @@ typedef struct SoundControl SoundControl;
 
 typedef struct TweaksSettings {
     int targetfps;
+    bool fixedstep;
     bool preserveload;
     bool savecompat;
     bool postgamesave;
@@ -14,6 +15,8 @@ typedef struct TweaksSettings {
 
 int tweaksGetTargetFPS();
 void tweaksSetFrameTime();
+bool tweaksUseFixedStep();
+float tweaksFixedSpeedFactor();
 bool tweaksPreserveLoad();
 void tweaksPrepareSave();
 void tweaksFinalizeSave();

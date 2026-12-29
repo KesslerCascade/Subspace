@@ -4,6 +4,7 @@
 #include "timewarp.h"
 
 #include "feature/feature.h"
+#include "feature/tweaks.h"
 #include "ftl/capp.h"
 #include "ftl/cfps.h"
 #include "ftl/globals.h"
@@ -32,7 +33,6 @@ static const GL_Color warpTextColors[2] = {
 #define MAX_WARP_FACTOR 64
 #define MIN_WARP_FACTOR 0.125
 
-#define SPEED_PER_MS 0.016f          // FTL's speed factor is 16 per second
 #define MAX_STEP     (16.f / 60.f)   // Steps are never longer than a frame at 60 FPS, even if there
                                      // isn't time for all of them. With longer ones the game plays out
                                      // differently: projectiles can miss the shields.
@@ -156,11 +156,12 @@ float timeWarpAdjustSpeedFactor(float orig)
         return orig * gs.warpFactor;
 
     if (gs.warpStepsLeft == 0) {
-        // first step of a frame, plan it from how long the previous one took
+        // first step of a frame, plan it from how long the previous one took or should have taken
         double now     = CFPS_GetTime(FPSControl);
-        double elapsed = clamp(now - frameStart, 0, MAX_FRAME_MS);
+        double elapsed = tweaksUseFixedStep() ? g_TargetFrameTimeMS :
+                                                clamp(now - frameStart, 0, MAX_FRAME_MS);
         frameStart     = now;
-        realFactor     = elapsed * SPEED_PER_MS;
+        realFactor     = elapsed * CFPS_SPEED_PER_MS;
 
         float total      = realFactor * gs.warpFactor;
         gs.warpStepsLeft = max((int)ceilf(total / MAX_STEP), 1);

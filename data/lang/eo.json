@@ -231,6 +231,8 @@
     "tweaks_60fps": "60 FPS",
     "tweaks_120fps": "120 FPS",
     "tweaks_custom": "Kutimo:",
+    "tweaks_fixedstep": "Fiksa tempopaŝo (Averto: Povas ŝanĝi la ludadon!)",
+    "tweaks_fixedstep_tip": "Ĉiu bildo antaŭenigas la ludon je la sama tempo. Se la komputilo ne povas sekvi la elektitan bildfrekvencon, la ludo malrapidiĝas anstataŭ fari pli longajn paŝojn.\nĈi tio efikas nur kiam la bildlimigilo estas ŜALTITA.",
     "feature_quantumslipstream": "Modifoj (Quantum Slipstream)",
     "quantumslipstream_page": "Modifoj",
     "feature_quantumslipstream_desc": "Ludu kun modifoj de Slipstream sen ŝanĝi la dosierojn de FTL. Ne ŝanĝebla dum la ludo funkcias.",

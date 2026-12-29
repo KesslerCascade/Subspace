@@ -8,6 +8,7 @@ class TweaksPage extends SettingsPage {
     // these belong to h
     CxUiRadioGroup *fps;
     CxUiTextField *fpscustom;
+    CxUiCheck *fixedstep;
     CxUiCheck *preserveload;
     CxUiCheck *savecompat;
     CxUiCheck *postgamesave;
