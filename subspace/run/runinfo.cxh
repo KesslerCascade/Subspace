@@ -17,7 +17,8 @@ typedef enum {
 // Savepoint is 256 * [beacon number] + extra
 // Where extra is the number of extra sectors or beacons there are.
 // For sectors going to a secret sector increments extra.
-// For beacons, waiting on the same beacon increments extra.
+// For beacons, the number is FTL's own count of them. It goes up with every arrival and wait, except
+// where the rebel fleet or the flagship is. Those increment extra.
 
 #define SPOINT(num, extra) ((((int64)(num)) << 8) | ((extra) & 0xff))
 #define SPOINT_NUM(spoint) (int32)(((spoint) >> 8))
@@ -69,7 +70,7 @@ class RunInfo {
     string runDir;
 
     [sorted] sarray[object[SectorInfo]] sectors;
-    [sorted] sarray[int64] beacons;     // sector and position of each one visited
+    [sorted] sarray[int64] beacons;     // sector and position of each one explored
 
     bool recording;     // is this run being currently recorded (i.e. not a historical run)
     bool focused;       // is focused by the UI
@@ -106,8 +107,8 @@ class RunInfo {
     SectorInfo *getSector(int64 sectorpoint);
     // Gets the sectorpoint of every sector so far
     void listSectors(sa_int64* out);
-    // How many beacons of a sector were visited, not counting any twice. FTL's own number leaves out
-    // the ones that the fleet has taken.
+    // How many beacons of a sector were explored: each one once, and none that the fleet had taken.
+    // FTL's own number leaves those out too, but counts going back and waiting.
     int32 beaconCount(int64 sectorpoint);
     // The same for the whole run, or FTL's number if they weren't recorded. Hold the lock.
     int32 beaconTotal();

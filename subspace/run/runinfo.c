@@ -49,6 +49,12 @@ _objinit_guaranteed bool RunInfo_init(_In_ RunInfo* self)
     // Autogen ends -------
 }
 
+// If a beacon counts as explored. FTL doesn't count one that the fleet has taken.
+static bool beaconExplored(int64 savepoint)
+{
+    return SPOINT_EXTRA(savepoint) == 0;
+}
+
 // Tells the beacons of a run apart
 static int64 beaconKey(int64 sectorpoint, int32 x, int32 y)
 {
@@ -117,18 +123,20 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
 static void loadBeacons(Database* db, int64 runid, sa_int64* out)
 {
     saInit(out, int64, 128, SA_Sorted);
-    DbStmt* stmt = dbPrepare(db, _S"SELECT DISTINCT sectorpoint, x, y FROM beacons WHERE runid = ?");
+    DbStmt* stmt = dbPrepare(db, _S"SELECT savepoint, sectorpoint, x, y FROM beacons WHERE runid = ?");
     if (!stmt)
         return;
 
     dbstmtBind(stmt, 1, stvar(int64, runid));
-    while (dbstmtExec(stmt) && saSize(stmt->row) == 3) {
-        int64 sectorpoint = 0;
+    while (dbstmtExec(stmt) && saSize(stmt->row) == 4) {
+        int64 savepoint = 0, sectorpoint = 0;
         int32 x = 0, y = 0;
-        stConvert(int64, &sectorpoint, stvar, stmt->row.a[0]);
-        stConvert(int32, &x, stvar, stmt->row.a[1]);
-        stConvert(int32, &y, stvar, stmt->row.a[2]);
-        saPush(out, int64, beaconKey(sectorpoint, x, y), SA_Unique);
+        stConvert(int64, &savepoint, stvar, stmt->row.a[0]);
+        stConvert(int64, &sectorpoint, stvar, stmt->row.a[1]);
+        stConvert(int32, &x, stvar, stmt->row.a[2]);
+        stConvert(int32, &y, stvar, stmt->row.a[3]);
+        if (beaconExplored(savepoint))
+            saPush(out, int64, beaconKey(sectorpoint, x, y), SA_Unique);
     }
     objRelease(&stmt);
 }
@@ -934,7 +942,8 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
         self->updatedBeaconShip = false;
         strDup(&self->initialEvent, event);
         strClear(&self->otherShip);
-        saPush(&self->beacons, int64, beaconKey(sectorpoint, x, y), SA_Unique);
+        if (beaconExplored(savepoint))
+            saPush(&self->beacons, int64, beaconKey(sectorpoint, x, y), SA_Unique);
         self->modified = clockWall();
     }
 
