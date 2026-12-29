@@ -2,6 +2,7 @@
 
 #include "win32/bass_overrides.h"
 #include "win32/kernel32_overrides.h"
+#include "win32/msvcrt_overrides.h"
 #include "win32/nodevices.h"
 #include "rtld.h"
 
@@ -12,6 +13,7 @@ enum {
     OVERRIDE_KERNEL32 = 1,
     OVERRIDE_DEVICES  = 2,
     OVERRIDE_BASS     = 3,
+    OVERRIDE_MSVCRT   = 4,
 };
 
 int overrideModule(const char* name)
@@ -23,6 +25,8 @@ int overrideModule(const char* name)
         return OVERRIDE_DEVICES;
     if (!stricmp(name, "Bass.dll"))
         return OVERRIDE_BASS;
+    if (!stricmp(name, "Msvcrt.dll"))
+        return OVERRIDE_MSVCRT;
 
     return 0;
 }
@@ -70,6 +74,19 @@ static DWORD overrideBass(const char* name)
     return 0;
 }
 
+static DWORD overrideMsvcrt(const char* name)
+{
+#ifdef SUBSPACE_TEST
+    if (!ftlHeapOverridden())
+        return 0;
+#endif
+    SCOVR(malloc);
+    SCOVR(calloc);
+    SCOVR(realloc);
+    SCOVR(free);
+    return 0;
+}
+
 DWORD overrideProcAddress(int module, const char* name)
 {
     switch (module & OVERRIDE_ALL_MASK) {
@@ -79,6 +96,8 @@ DWORD overrideProcAddress(int module, const char* name)
         return overrideDevices(name);
     case OVERRIDE_BASS:
         return overrideBass(name);
+    case OVERRIDE_MSVCRT:
+        return overrideMsvcrt(name);
     }
     return 0;
 }

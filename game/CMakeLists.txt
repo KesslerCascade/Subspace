@@ -20,6 +20,12 @@ include_directories(${SHARED_SOURCE_DIR})
 
 add_subdirectory(../lib lib)
 
+# FTL's memory comes from cx's mimalloc too (win32/msvcrt_overrides.c). With the checks for corruption that cx
+# turns on it is no faster than the heap it replaces.
+get_target_property(mimalloc_defines mimalloc-obj COMPILE_DEFINITIONS)
+list(FILTER mimalloc_defines EXCLUDE REGEX "MI_SECURE=")
+set_property(TARGET mimalloc-obj PROPERTY COMPILE_DEFINITIONS ${mimalloc_defines} MI_SECURE=0)
+
 include (../lib/cx/cmake/werror.cmake)
 
 if(WIN32)
@@ -96,6 +102,7 @@ if(WIN32)
         win32/d3d.c
         win32/int64.c
         win32/kernel32_overrides.c
+        win32/msvcrt_overrides.c
         win32/nodevices.c
         win32/subspacegame.rc
         win32/osdep.c

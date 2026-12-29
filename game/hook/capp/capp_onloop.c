@@ -12,6 +12,7 @@
 #include "hook/hook.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
+#include "test/testdriver.h"
 
 #define NUM_STATS 4
 static int lastStats[NUM_STATS];
@@ -101,6 +102,14 @@ void subspace_CApp_OnLoop_post(CApp* self)
         CApp_OnLoop(self);   // calls the original, without the hooks
         afterStep(self);
     }
+
+#ifdef SUBSPACE_TEST
+    while (testBenchStep()) {
+        subspace_CApp_OnLoop_pre(self);
+        CApp_OnLoop(self);
+        afterStep(self);
+    }
+#endif
 }
 
 // ---- Patch ----------------

@@ -4,9 +4,11 @@
 
 #include "control/controlclient.h"
 #include "ftl/capp.h"
+#include "ftl/cfps.h"
 #include "ftl/commandgui.h"
 #include "ftl/completeship.h"
 #include "ftl/location.h"
+#include "ftl/misc.h"
 #include "ftl/projectilefactory.h"
 #include "ftl/scorekeeper.h"
 #include "ftl/shipmanager.h"
@@ -17,6 +19,7 @@
 #include "ftl/worldmanager.h"
 #include "feature/seededruns.h"
 #include "input/keybinds.h"
+#include "win32/msvcrt_overrides.h"
 #include "control.h"
 
 static CommandGui* gameGui(void)
@@ -54,6 +57,69 @@ static void cmdTestPause(ControlMsg* msg, hashtable fields)
     bool paused     = false;
     if (gui && cfieldVal(bool, fields, _S"paused", &paused))
         CommandGui_SetPaused(gui, paused, false);
+}
+
+// ---- Benchmark ----------------
+
+static int benchSteps, benchDone;
+static int64 benchStart;
+
+static void seedRandom(hashtable fields)
+{
+    int32 seed = 0;
+    if (cfieldVal(int32, fields, _S"seed", &seed)) {
+        ftl_srand(seed);
+        srandom32(seed);
+    }
+}
+
+static void cmdTestSeed(ControlMsg* msg, hashtable fields)
+{
+    seedRandom(fields);
+}
+
+static void cmdTestBench(ControlMsg* msg, hashtable fields)
+{
+    CommandGui* gui = gameGui();
+    if (!gui || !cfieldVal(int32, fields, _S"steps", &benchSteps))
+        return;
+
+    seedRandom(fields);
+    CommandGui_SetPaused(gui, false, false);
+    benchDone       = 0;
+    benchStart      = 0;
+    gs.frameAdvStep = true;   // makes each step that of 60 FPS, from this one on
+}
+
+bool testBenchStep(void)
+{
+    if (benchSteps == 0)
+        return false;
+
+    LARGE_INTEGER now, freq;
+    QueryPerformanceCounter(&now);
+    if (benchStart == 0) {
+        benchStart = now.QuadPart;   // the first step began before this and isn't counted
+        return true;
+    }
+
+    CommandGui* gui = gameGui();
+    if (++benchDone < benchSteps && gui && !CommandGui_IsPaused(gui))
+        return true;
+
+    QueryPerformanceFrequency(&freq);
+    ControlMsg* rmsg = controlMsgCreate(_S"TestBench");
+    cfieldSet(rmsg, _S"steps", int32, benchDone);
+    cfieldSet(rmsg,
+              _S"ms",
+              float64,
+              (double)(now.QuadPart - benchStart) * 1000 / freq.QuadPart);
+    controlClientQueue(rmsg);
+    benchSteps      = 0;
+    gs.frameAdvStep = false;
+    if (gui)
+        CommandGui_SetPaused(gui, true, false);
+    return false;
 }
 
 // ---- Weapons ----------------
@@ -143,6 +209,8 @@ static void cmdTestState(ControlMsg* msg, hashtable fields)
         cfieldSet(rmsg, _S"steps", int32, gs.lastFrame1s);
         weaponState(rmsg, sm);
     }
+    cfieldSet(rmsg, _S"foreign", int32, foreignBlocks);
+    cfieldSet(rmsg, _S"heap", bool, ftlHeapOverridden());
     controlClientQueue(rmsg);
 }
 
@@ -197,6 +265,8 @@ void registerTestCmds(void)
     controlClientRegister(_S"TestPause", cmdTestPause);
     controlClientRegister(_S"TestState", cmdTestState);
     controlClientRegister(_S"TestMap", cmdTestMap);
+    controlClientRegister(_S"TestSeed", cmdTestSeed);
+    controlClientRegister(_S"TestBench", cmdTestBench);
 }
 
 #endif
