@@ -126,11 +126,11 @@ static CxUiSlider* addSlider(TimeWarpPage* self, CxUiGridBox* grid, strref name,
     cxuiWidgetSetAlign(label, CXUI_ALIGN_Start, CXUI_ALIGN_Center);
 
     CxUiSlider* slider = cxuiSliderCreate(&(CxUiSliderDesc){ .min      = lowest,
-                                                             .max      = 5,
+                                                             .max      = 6,
                                                              .value    = lowest,
                                                              .step     = 1,
                                                              .pageStep = 1,
-                                                             .ticks    = 6 - lowest,
+                                                             .ticks    = 7 - lowest,
                                                              .length   = 200 });
     cxuiWidgetSetTip(slider, langGet(self->ss, tip));
     cxuiOnChange(slider, changed, stvar(ptr, self));

@@ -1,25 +1,16 @@
 #include "control/controlclient.h"
-#include "feature/timewarp.h"
+#include "feature/feature.h"
+#include "feature/screenshot.h"
 #include "ftl/capp.h"
 #include "ftl/cfps.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
+#include "subspacegame.h"
 
 // ---- Hooks ----------------
 
-static int framecounter = 0;
 int subspace_CApp_OnRender_pre(CApp* self)
 {
-    gs.frameCount++;
-
-    if (TimeWarp_feature.enabled && gs.timeWarpActive && gs.warpFactor > 1) {
-        framecounter++;
-        if (framecounter >= (int)gs.warpFactor)
-            framecounter = 0;
-        else
-            return 0;   // don't render this frame
-    }
-
     double now = CFPS_GetTime(FPSControl);
     gs.renderCount++;
 

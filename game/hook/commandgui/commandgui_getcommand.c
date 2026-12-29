@@ -2,6 +2,7 @@
 
 #include "control/runlog.h"
 #include "feature/practicemode.h"
+#include "feature/timewarp.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
@@ -10,6 +11,10 @@
 
 int subspace_CommandGui_GetCommand_post(int ret, CommandGui* self)
 {
+    // every command leaves the current game, which must not go on in the same frame
+    if (ret != -1 || gs.saveAndQuit)
+        timeWarpEnd();
+
     if (gs.saveAndQuit)
         return 8;
 

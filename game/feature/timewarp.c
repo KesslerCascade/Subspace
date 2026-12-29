@@ -1,5 +1,6 @@
 #include "ftl/stdlib.h"
 
+#include <math.h>
 #include "timewarp.h"
 
 #include "feature/feature.h"
@@ -13,19 +14,13 @@
 #include "control.h"
 #include "subspacegame.h"
 
-static double baseFrameTime = 16.66666666666667;
-static double lastTime;
-static int warpFrames;
-
-static double warpTime;
-static double realTime;
-static double avgFrameMS;   // milliseconds per frame, averaged over the last several frames
+static double frameStart;   // when the first step of the current frame began
+static float stepFactor;    // speed factor of each step in this frame
+static float realFactor;    // speed factor of the whole frame in real time
 
 static float colorTimer     = 0;
 static float animationTimer = 0;
 static float fadeTimer      = 16;
-
-static char savedFrameLimit;   // whether frame limiter was on or off when time warp began
 
 static bool firstTap = false;
 
@@ -34,8 +29,16 @@ static const GL_Color warpTextColors[2] = {
     { 1, 0.898, 0, 0.9 }
 };
 
-#define MAX_WARP_FACTOR 32
+#define MAX_WARP_FACTOR 64
 #define MIN_WARP_FACTOR 0.125
+
+#define SPEED_PER_MS 0.016f          // FTL's speed factor is 16 per second
+#define MAX_STEP     (16.f / 60.f)   // Steps are never longer than a frame at 60 FPS, even if there
+                                     // isn't time for all of them. With longer ones the game plays out
+                                     // differently: projectiles can miss the shields.
+#define MAX_FRAME_MS 50.             // most time to make up for in one frame
+#define MAX_STEPS_MS 28.             // most time to spend on the steps of one frame, which leaves
+                                     // enough to draw it at 30 FPS
 
 #define TIMEWARP_FONT         24
 #define TIMEWARP_CHEVRON_FONT 18
@@ -52,14 +55,9 @@ static void doTheTimeWarpAgain()
         CommandGui_SetPaused(gui, 0, 0);
     }
 
-    // Adjust FPS target, but only for faster than normal time.
-    // We cap the tick time at the original to ensure we don't go below 60 FPS when in slow
-    // motion mode.
-    g_TargetFrameTimeMS = min(baseFrameTime / gs.warpFactor, baseFrameTime);
-    lastTime            = CFPS_GetTime(FPSControl);
-    warpFrames          = 0;
-    warpTime            = 0;
-    realTime            = 0;
+    // the last frame began one frame ago, as far as the warp is concerned
+    frameStart       = CFPS_GetTime(FPSControl) - g_TargetFrameTimeMS;
+    gs.warpStepsLeft = 0;
 }
 
 bool timeWarpBegin()
@@ -69,9 +67,6 @@ bool timeWarpBegin()
     if (gs.timeWarpActive)
         return true;
 
-    savedFrameLimit = g_opt_framelimit;   // save frame limiter state in case we need to change it
-
-    baseFrameTime     = g_TargetFrameTimeMS;   // capture current frame time (i.e. from tweaks)
     gs.timeWarpActive = true;
     gs.warpFactor     = 1;
     fadeTimer         = 0;
@@ -105,13 +100,6 @@ bool timeWarpIncrease()
 
     if (gs.warpFactor > 0.99 && gs.warpFactor < 1.01)
         timeWarpEnd();
-
-    // Warp factors > 1 use frameskip warp which REQUIRES that the frame limiter be enabled.
-    // Otherwise if vsync is on, there will be a burst of frames at the maximum rate, then a long
-    // pause waiting for vsync. This causes CFPS calculation to get all screwed up and advance
-    // the time step far slower than it should.
-    if (gs.warpFactor > 1)
-        g_opt_framelimit = 1;
 
     if (fadeTimer > 16)
         fadeTimer = 2;
@@ -149,55 +137,64 @@ void timeWarpEnd()
     if (!gs.timeWarpActive)
         return;
 
-    g_opt_framelimit = savedFrameLimit;
-
-    gs.timeWarpActive   = false;
-    gs.warpFactor       = 1;
-    gs.warpFactorActual = 1;
-    g_TargetFrameTimeMS = baseFrameTime;   // restore frame time for FPS limiter
-    fadeTimer           = 0;
-    firstTap            = false;
+    gs.timeWarpActive = false;
+    gs.warpFactor     = 1;
+    fadeTimer         = 0;
+    firstTap          = false;
 }
 
 // ---- Warp implementation ----------------
 
+// Warps faster than normal time run several steps of game logic for each frame that is drawn. The
+// steps happen within one pass of FTL's main loop, so its frame limiter and vsync only ever wait for
+// the drawn frame.
+
+// Called at the start of every step; returns the speed factor to use for it
 float timeWarpAdjustSpeedFactor(float orig)
 {
-    // SpeedFactor is capped to 0.5 to prevent things like projectiles warping past shields
-    float speedFactor = min(orig * gs.warpFactor, 0.5);
+    if (gs.warpFactor <= 1)
+        return orig * gs.warpFactor;
 
-    warpFrames++;
-    int warpFrameCheck = max((int)(2 * gs.warpFactor), 5);
+    if (gs.warpStepsLeft == 0) {
+        // first step of a frame, plan it from how long the previous one took
+        double now     = CFPS_GetTime(FPSControl);
+        double elapsed = clamp(now - frameStart, 0, MAX_FRAME_MS);
+        frameStart     = now;
+        realFactor     = elapsed * SPEED_PER_MS;
 
-    // calculate the actual warp factor based on real time elapsed vs advanced game time,
-    // but don't do it every frame because GetTime calls QueryPerformanceCounter a couple times
-    if (warpFrames % warpFrameCheck == warpFrameCheck - 1) {
-        double now       = CFPS_GetTime(FPSControl);
-        double frameTime = (now - lastTime);
-        lastTime         = now;
-
-        warpTime += frameTime * speedFactor;
-        realTime += frameTime * orig;
-        gs.warpFactorActual = (realTime > 0) ? warpTime / realTime : 0;
-
-        // fine-tune the frame time to try to reach our target FPS, but only for faster than normal
-        // warps
-        if (gs.warpFactor > 1) {
-            double frameTimeAdj   = 0;
-            double idealFrameTime = min(baseFrameTime / gs.warpFactor, baseFrameTime);
-
-            avgFrameMS = frameTime /
-                (double)warpFrameCheck;   // actually the average over the last few frames
-            if (avgFrameMS > idealFrameTime * 1.02)
-                frameTimeAdj = -avgFrameMS / 1000;
-            else if (avgFrameMS < idealFrameTime * 0.98)
-                frameTimeAdj = avgFrameMS / 1000;
-
-            g_TargetFrameTimeMS = max(min(g_TargetFrameTimeMS + frameTimeAdj, baseFrameTime), 0);
-        }
+        float total      = realFactor * gs.warpFactor;
+        gs.warpStepsLeft = max((int)ceilf(total / MAX_STEP), 1);
+        stepFactor       = total / gs.warpStepsLeft;
     }
 
-    return speedFactor;
+    return stepFactor;
+}
+
+// Called at the end of every step; returns whether to run another one before drawing
+bool timeWarpNextStep()
+{
+    if (gs.warpStepsLeft == 0)
+        return false;
+
+    // Stop early if something ended the time warp or paused the game, or if this computer can't keep
+    // up: then the game is slower than the warp factor, but still responds.
+    gs.warpStepsLeft--;
+    if (!gs.timeWarpActive || CommandGui_IsPaused(CApp_gui(theApp)) ||
+        CFPS_GetTime(FPSControl) - frameStart >= MAX_STEPS_MS)
+        gs.warpStepsLeft = 0;
+
+    if (gs.warpStepsLeft > 0)
+        return true;
+
+    // what is animated while drawing goes by real time
+    CFPS_SpeedFactor(FPSControl) = realFactor;
+    return false;
+}
+
+float timeWarpRealSpeedFactor()
+{
+    float factor = CFPS_SpeedFactor(FPSControl);
+    return (gs.timeWarpActive && gs.warpFactor < 1) ? factor / gs.warpFactor : factor;
 }
 
 void timeWarpBeginFrame(CommandGui* gui)
@@ -215,20 +212,10 @@ void timeWarpBeginFrame(CommandGui* gui)
 void timeWarpRender()
 {
     if (gs.timeWarpActive || fadeTimer < 16) {
-        float speedFactorReal = CFPS_SpeedFactor(FPSControl);
+        float speedFactorReal = timeWarpRealSpeedFactor();
 
-        // In time warps > 1 we're also frame skipping, so timeWarpRender wlil be called less often,
-        // and we need to adjust for that
-        if (gs.warpFactor > 1)
-            speedFactorReal *= (int)gs.warpFactor;
-
-        if (gs.timeWarpActive)
-            animationTimer += speedFactorReal;   // animation takes warp factor into account!
-
-        if (gs.warpFactor > 0.1) {
-            speedFactorReal /= gs.warpFactor;   // cancel out the warp factor for color & fade
-                                                // timers
-        }
+        if (gs.timeWarpActive)   // animation takes warp factor into account!
+            animationTimer += speedFactorReal * gs.warpFactor;
 
         colorTimer += speedFactorReal;
         fadeTimer += speedFactorReal;
@@ -351,6 +338,7 @@ static bool timeWarp_Enable(SubspaceFeature* feat, void* settings, bool enabled)
 }
 
 Patch* TimeWarp_patches[] = {
+    &patch_CApp_OnLoop,
     &patch_CFPS_OnLoop,
     &patch_CFPS_TargetFrameTime,
     &patch_CommandGui_KeyDown,
@@ -381,7 +369,6 @@ SubspaceFeature TimeWarp_feature = {
                         &SYM(CFPS_GetTime),
                         &SYM(CFPS_fps_offset),
                         &SYM(CFPS_SpeedFactor_offset),
-                        &SYM(TargetFrameTimeMS),
                         &SYM(CSurface_GL_SetColor),
                         &SYM(freetype_easy_print),
                         &SYM(freetype_easy_printCenter),
@@ -389,7 +376,6 @@ SubspaceFeature TimeWarp_feature = {
                         &SYM(CommandGui_IsPaused),
                         &SYM(CommandGui_SetPaused),
                         &SYM(CApp_gui_offset),
-                        &SYM(opt_framelimit),
                         &SYM(crt_sin),
                         &SYM(crt_snprintf),
                         0 }

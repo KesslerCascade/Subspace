@@ -264,6 +264,7 @@ Symbol SYM(CApp_gui_offset) = {
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnExecute_worldgen_trace }, { 0 } }
 };
 
+INITWRAP(CApp_OnLoop);
 Symbol SYM(CApp_OnLoop) = {
     SYMNAME("CApp::OnLoop"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnExecute_rungame_trace_1 },

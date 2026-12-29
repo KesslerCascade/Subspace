@@ -3,7 +3,6 @@
 #include <stddef.h>
 #include "feature/feature.h"
 #include "feature/quantumslipstream.h"
-#include "feature/timewarp.h"
 #include "ftl/capp.h"
 #include "ftl/filehelper.h"
 #include "ftl/globals.h"
@@ -28,10 +27,6 @@ int tweaksGetTargetFPS()
 void tweaksSetFrameTime()
 {
     TweaksSettings* settings = Tweaks_feature.settings;
-
-    // don't touch frame time during time warp; the TimeWarp feature will manage that because of frameskip!
-    if (gs.timeWarpActive)
-        return;
 
     g_TargetFrameTimeMS = (double)1000. / (double)settings->targetfps;
 }
@@ -150,11 +145,8 @@ bool tweaksOverrideGameOverMusic(SoundControl* sounds)
 static bool tweaks_Enable(SubspaceFeature* feat, void* settings, bool enabled)
 {
     gs.tweaksOverrideFPS = enabled;
-    if (!enabled) {
-        if (gs.timeWarpActive)
-            timeWarpEnd();      // need to change the frame time back but can't do it with time warp active
+    if (!enabled)
         g_TargetFrameTimeMS = g_DefaultFrameTimeMS;
-    }
 
     return enabled;
 }

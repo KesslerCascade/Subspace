@@ -1,5 +1,6 @@
 #include "weapontraining.h"
 
+#include "feature/timewarp.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
 #include "ftl/cfps.h"
@@ -269,12 +270,7 @@ void weaponTrainingRender()
             color = warningColor;
         }
     } else if (message) {
-        float elapsed = CFPS_SpeedFactor(FPSControl);
-        if (gs.timeWarpActive && gs.warpFactor > 1)
-            elapsed *= (int)gs.warpFactor;   // frames are skipped
-        if (gs.timeWarpActive && gs.warpFactor > 0.1)
-            elapsed /= gs.warpFactor;        // count real time
-        messageTimer -= elapsed;
+        messageTimer -= timeWarpRealSpeedFactor();
         color.a = min(messageTimer / 16, 1);
         if (messageTimer <= 0)
             message = NULL;

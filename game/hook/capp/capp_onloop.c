@@ -4,6 +4,7 @@
 #include "feature/practicemode.h"
 #include "feature/savemanager.h"
 #include "feature/screenshot.h"
+#include "feature/timewarp.h"
 #include "feature/tweaks.h"
 #include "ftl/capp.h"
 #include "ftl/scorekeeper.h"
@@ -19,13 +20,14 @@ static int lastStats[NUM_STATS];
 
 int subspace_CApp_OnLoop_pre(CApp* self)
 {
+    gs.frameCount++;
     osNextFrame();                   // record the current time for anything that uses it this frame
     controlClientProcessInbound();   // process any incoming control messages
 
     return 1;                        // we do want to execute the original CApp::OnLoop
 }
 
-void subspace_CApp_OnLoop_post(CApp* self)
+static void afterStep(CApp* self)
 {
     StatTracker* stats = ScoreKeeper_stats(SKeeper);
     int statschanged   = 0;
@@ -87,6 +89,18 @@ void subspace_CApp_OnLoop_post(CApp* self)
 
     combatFlush();
     controlClientProcessOutbound();
+}
+
+void subspace_CApp_OnLoop_post(CApp* self)
+{
+    afterStep(self);
+
+    // a time warp runs more steps before FTL gets to draw the frame
+    while (timeWarpNextStep()) {
+        subspace_CApp_OnLoop_pre(self);
+        CApp_OnLoop(self);   // calls the original, without the hooks
+        afterStep(self);
+    }
 }
 
 // ---- Patch ----------------

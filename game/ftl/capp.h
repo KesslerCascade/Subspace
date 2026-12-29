@@ -42,6 +42,7 @@ typedef int (*FUNCTYPE(CApp_OnExecute))(CApp* self);
 DECLFUNC(CApp_OnExecute);
 typedef void (*FUNCTYPE(CApp_OnLoop))(CApp* self);
 DECLFUNC(CApp_OnLoop);
+#define CApp_OnLoop(self) FCALL(ftlbase, CApp_OnLoop, self)
 typedef void (*FUNCTYPE(CApp_OnRender))(CApp* self);
 DECLFUNC(CApp_OnRender);
 #define CApp_OnRender(self) FCALL(ftlbase, CApp_OnRender, self)

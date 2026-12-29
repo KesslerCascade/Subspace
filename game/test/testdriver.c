@@ -137,6 +137,10 @@ static void cmdTestState(ControlMsg* msg, hashtable fields)
         cfieldSet(rmsg, _S"beacons", int32, ScoreKeeper_stats(SKeeper)[1].current);
         cfieldSet(rmsg, _S"enemy", bool, !!CompleteShip_enemyShip(WorldManager_playerShip(world)));
         cfieldSet(rmsg, _S"warp", float32, gs.timeWarpActive ? gs.warpFactor : 1);
+        // seconds played at this beacon, and frames drawn and processed in the last second
+        cfieldSet(rmsg, _S"time", float64, gs.gameTime);
+        cfieldSet(rmsg, _S"fps", int32, gs.lastRender1s);
+        cfieldSet(rmsg, _S"steps", int32, gs.lastFrame1s);
         weaponState(rmsg, sm);
     }
     controlClientQueue(rmsg);
