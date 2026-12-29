@@ -3,7 +3,7 @@
 #include "ftl/projectile.h"
 #include "ftl/ship.h"
 #include "hook/hook.h"
-#include "inventory/weaponuse.h"
+#include "inventory/invuse.h"
 #include "patch/patchlist.h"
 
 // ---- Hooks ----------------
@@ -14,7 +14,7 @@ static int checkBegin(Projectile* self, int shotclass, Collideable* other)
 {
     if (RunTracker_feature.enabled) {
         shotCheckBegin(self, shotclass, other);
-        weaponUseCheck(self);
+        invUseShotCheck(self);
     }
     return 1;
 }

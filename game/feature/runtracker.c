@@ -121,6 +121,7 @@ SubspaceFeature RunTracker_feature = {
                         &SYM(CSurface_GL_SetColor),
                         &SYM(ShipManager_weaponSystem_offset),
                         &SYM(WeaponSystem_weapons_offset),
+                        &SYM(ShipManager_droneSystem_offset),
                         &SYM(DroneSystem_drones_offset),
                         &SYM(ProjectileFactory_blueprint_offset),
                         &SYM(CommandGui_equipScreen_offset),

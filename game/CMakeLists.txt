@@ -250,10 +250,10 @@ add_executable(subspacegame
     inventory/crew.c
     inventory/inventory.c
     inventory/invscan.c
+    inventory/invuse.c
     inventory/resources.c
     inventory/systems.c
     inventory/upgrades.c
-    inventory/weaponuse.c
     log/gamelog.c
     test/testdriver.c
     util/lcg.c

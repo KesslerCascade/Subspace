@@ -158,7 +158,7 @@ static void invScanLogValue(InvItem* item)
                    InventoryTypeNames[item->typ],
                    item->name,
                    Blueprint_cost(bp),
-                   item->typ == INVT_Weapon);
+                   item->typ != INVT_Augment);
 }
 
 void invScanProcessItem(InvItem* item)

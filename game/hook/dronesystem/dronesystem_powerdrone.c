@@ -2,6 +2,7 @@
 #include "feature/runtracker.h"
 #include "ftl/dronesystem.h"
 #include "hook/hook.h"
+#include "inventory/invuse.h"
 #include "inventory/resources.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
@@ -25,7 +26,7 @@ int subspace_DroneSystem_PowerDrone_pre(DroneSystem* self)
     return 1;
 }
 
-int subspace_DroneSystem_PowerDrone_post(int ret, DroneSystem* self)
+int subspace_DroneSystem_PowerDrone_post(int ret, DroneSystem* self, Drone* drone)
 {
     // only care about player ship
     if (ShipSystem_iShipId(self) != 0)
@@ -33,6 +34,11 @@ int subspace_DroneSystem_PowerDrone_post(int ret, DroneSystem* self)
 
     if (RunTracker_feature.enabled) {
         resourceScan();
+
+        // It returns a bool, so only the lowest byte counts. Loading a game powers the drones that were
+        // on, and they were used before.
+        if ((uint8)ret && !gc.loadingGame)
+            invUseDrone(drone);
     }
 
     eventSourceFinish(Resource, &deploysrc);

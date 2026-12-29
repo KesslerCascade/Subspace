@@ -108,7 +108,7 @@ LogEntSpec Log_Resource = {
 };
 
 // The full price of an item from an event, sent after its InvAdd. It sells for half of that. Useslogged is
-// set for a weapon, and missing in older logs, which don't have InvUse.
+// set for a weapon or drone, and missing in older logs, which don't have InvUse.
 LogEntSpec Log_InvValue = {
     .id         = "InvValue",
     .numParams  = 4,
@@ -117,8 +117,9 @@ LogEntSpec Log_InvValue = {
     .paramNames = { "type",    "name",    "value", "useslogged" }
 };
 
-// A weapon was fired for the first time, or for the first time since a saved game was loaded. If there are
-// several of that name in the same place, number says which one it is, starting at 1 for the one that came first.
+// A weapon was fired or a drone deployed for the first time, or for the first time since a saved game was
+// loaded. If there are several of that name in the same place, number says which one it is, starting at 1 for
+// the one that came first.
 LogEntSpec Log_InvUse = {
     .id         = "InvUse",
     .numParams  = 4,
