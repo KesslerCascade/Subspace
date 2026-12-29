@@ -42,8 +42,6 @@
 #define EDGE 4               // right of the columns, or on both sides without graphs
 
 #define TITLE_HEIGHT 26
-#define LEGEND_ROW 18
-#define LEGEND_SAMPLE 10
 #define SCRAP_HEIGHT 154     // at least
 #define HULL_HEIGHT 114
 #define GRAPH_TOP 10
@@ -187,11 +185,7 @@ static void addSeries(SummaryImage* self, sa_BarSeries* list, strref name, BarSt
 static void trimSeries(sa_BarSeries* list)
 {
     for (int32 i = saSize(*list) - 1; i >= 0; i--) {
-        bool used = false;
-        foreach (sarray, idx, int32, value, list->a[i]->values) {
-            used = used || value > 0;
-        }
-        if (!used)
+        if (!barUsed(list->a[i]))
             saRemove(list, i);
     }
 }
@@ -502,39 +496,13 @@ static void drawStats(SummaryImage* self, CxUiDraw* d, int32 y)
     }
 }
 
-static int32 legendWidth(SummaryImage* self, BarSeries* s)
-{
-    return LEGEND_SAMPLE + 4 + cxuiFontAdvance(self->small, s->name) + 11;
-}
-
-static void drawLegendRow(SummaryImage* self, CxUiDraw* d, int32 y, sa_BarSeries list, int32 from,
-                          int32 to, int32 w)
-{
-    int32 x = self->width - PAD + 11 - w;
-    for (int32 i = from; i < to; i++) {
-        BarSeries* s = list.a[i];
-        cxuiDrawFill(d,
-                     x,
-                     y + (LEGEND_ROW - LEGEND_SAMPLE) / 2,
-                     LEGEND_SAMPLE,
-                     LEGEND_SAMPLE,
-                     s->style.color);
-        cxuiDrawTextBox(d,
-                        self->small,
-                        (CxUiRect){ x + LEGEND_SAMPLE + 4, y, self->width, LEGEND_ROW },
-                        s->name,
-                        CXUI_TEXT_Left | CXUI_TEXT_Middle,
-                        colorLabel);
-        x += legendWidth(self, s);
-    }
-}
-
 // The title and beside it the legend, in as many rows as that needs. Just one series needs none.
 static int32 drawGraphTitle(SummaryImage* self, CxUiDraw* d, int32 y, strref title,
                             sa_BarSeries list)
 {
-    int32 room = self->width - PAD * 2 - cxuiFontAdvance(self->heading, title) - 20;
-    int32 rows = 0, from = 0, w = 0, n = saSize(list) > 1 ? saSize(list) : 0;
+    int32 left   = PAD + cxuiFontAdvance(self->heading, title) + 20;
+    CxUiRect box = { left, y + 5, self->width - PAD - left, 0 };
+    int32 more   = 0;
 
     if (d)
         cxuiDrawTextBox(d,
@@ -544,18 +512,9 @@ static int32 drawGraphTitle(SummaryImage* self, CxUiDraw* d, int32 y, strref tit
                         CXUI_TEXT_Left | CXUI_TEXT_Middle,
                         colorText);
 
-    for (int32 i = 0; i <= n; i++) {
-        int32 add = i < n ? legendWidth(self, list.a[i]) : 0;
-        if (i == n || (i > from && w + add > room)) {
-            if (d && n > 0)
-                drawLegendRow(self, d, y + 5 + rows * LEGEND_ROW, list, from, i, w);
-            rows++;
-            from = i;
-            w    = 0;
-        }
-        w += add;
-    }
-    return TITLE_HEIGHT + (rows - 1) * LEGEND_ROW;
+    if (saSize(list) > 1)
+        more = barLegend(d, self->small, list, box, 1.0f, colorLabel) - BAR_LEGEND_ROW;
+    return TITLE_HEIGHT + more;
 }
 
 // Black or white, whichever is easier to read on a color

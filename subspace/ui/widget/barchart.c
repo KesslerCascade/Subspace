@@ -52,33 +52,6 @@ static CxUiRect barRect(BarChart* self, int32 series, int32 cat)
     return (CxUiRect){ left + (right - left - w) / 2, y1, w, y2 - y1 };
 }
 
-static int32 drawLegend(BarChart* self, CxUiDraw* d, CxUiFont* font, CxUiSize sz)
-{
-    float32 scale = cxuiDrawScale(d);
-    int32 line = max((int32)scale, 1), pad = (int32)(7 * scale), sample = (int32)(18 * scale);
-    int32 gap = (int32)(2 * scale), margin = (int32)(20 * scale), textw = 0;
-    CxUiFontMetrics fm;
-    cxuiFontMetrics(font, &fm);
-
-    foreach (sarray, idx, BarSeries*, s, self->series) {
-        textw = max(textw, cxuiFontAdvance(font, s->name));
-    }
-
-    CxUiRect box = { 0, (int32)(14 * scale), pad * 2 + sample + gap + textw,
-                     pad * 2 + fm.height * saSize(self->series) };
-    box.x        = sz.w - margin - box.w;
-    cxuiDrawFrame(d, box.x, box.y, box.w, box.h, line, self->fg);
-
-    int32 y = box.y + pad;
-    foreach (sarray, idx, BarSeries*, s, self->series) {
-        cxuiDrawFill(d, box.x + pad, y + fm.height / 2, sample, line, s->style.color);
-        cxuiDrawText(d, font, box.x + pad + sample + gap, y, s->name, s->style.color);
-        y += fm.height;
-    }
-
-    return box.w;
-}
-
 static void drawAxes(BarChart* self, CxUiDraw* d, CxUiFont* font, int32 step)
 {
     CxUiRect p    = self->plot;
@@ -162,13 +135,21 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
     self->top = barTop(self->series, ncat);
 
     CxUiRect p = { 0, (int32)(12 * scale), 0, 0 };
+    if (self->legend) {
+        int32 margin = (int32)(20 * scale);
+        CxUiRect box = { margin, (int32)(5 * scale), sz.w - margin * 2, sz.h };
+        int32 h      = barLegend(NULL, font, self->series, box, scale, self->fg);
+        // the graph comes first in a low panel
+        if (h > 0 && h <= sz.h / 3) {
+            barLegend(d, font, self->series, box, scale, self->fg);
+            p.y += h + (int32)(2 * scale);
+        }
+    }
     p.h        = sz.h - p.y - fm.height - (int32)(17 * scale);
     int32 step = barTickStep(self->top, max(p.h, 1), (int32)(fm.height * 1.6f));
     strFromInt32(&temp, self->top / step * step, 10);
     p.x = cxuiFontAdvance(font, temp) + (int32)(33 * scale);
     p.w = sz.w - p.x - (int32)(20 * scale);
-    if (self->legend)
-        p.w -= drawLegend(self, d, font, sz);
     self->plot = p;
 
     if (p.w > 0 && p.h > 0) {
