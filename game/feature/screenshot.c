@@ -20,7 +20,9 @@
 #include "util/lcg.h"
 #include "osdep.h"
 #include "ospatchlist.h"
+#include "quantumslipstream.h"
 #include "screenshot.h"
+#include "screenshotsound.h"
 
 static bool currentScreenshotAuto;
 static Mutex soundlock;
@@ -226,6 +228,14 @@ void renderScreenshot(CApp* app, bool automatic)
     gs.renderingScreenshot = false;
 }
 
+static void playSound(const char* name)
+{
+    basic_string temp;
+    basic_string_set(&temp, name);
+    SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
+    basic_string_destroy(&temp);
+}
+
 void screenshotCheckSound(void)
 {
     ScreenshotSettings* settings = Screenshot_feature.settings;
@@ -241,16 +251,13 @@ void screenshotCheckSound(void)
     mutexRelease(&soundlock);
 
     if (playsound && settings->sound) {
-        // use a unique mix of 2 select sounds
-
-        basic_string temp;
-        basic_string_set(&temp, "hoverBeep");
-        SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
-        basic_string_destroy(&temp);
-
-        basic_string_set(&temp, "powerUpFail");
-        SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
-        basic_string_destroy(&temp);
+        if (quantumSlipstreamHasScreenshotSound()) {
+            playSound(SCREENSHOT_SOUND_NAME);
+        } else {
+            // FTL doesn't have ours without an overlay, so use a unique mix of 2 select sounds
+            playSound("hoverBeep");
+            playSound("powerUpFail");
+        }
     }
 }
 

@@ -8,6 +8,7 @@ class ModBuild {
     string dir;
     sarray[string] mods;                // files in dir, in the order they are applied
     string credits;                     // music for the credits, or empty
+    bool sounds;                        // whether to add Subspace's own sounds
 
     // The reasons are texts to look up with langGet, which leaves those that aren't as they are.
     // A build may be done before the language is loaded.
@@ -21,7 +22,7 @@ class ModBuild {
     hashtable[string,string] warnings;
 
     init();
-    factory create(Subspace *ss, strref ftldat, strref dir, sa_string mods, strref credits);
+    factory create(Subspace *ss, strref ftldat, strref dir, sa_string mods, strref credits, bool sounds);
 
     // Uses an overlay made earlier, if everything in it worked
     bool reuse();

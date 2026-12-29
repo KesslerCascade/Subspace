@@ -22,6 +22,7 @@ $licenses = [ordered]@{
     "nanosvg"  = "lib/nanosvg/LICENSE.txt"
     "sqlite"   = "lib/sqlite/LICENSE.md"
     "zlib"     = "lib/zlib/LICENSE"
+    "screenshot-sound" = "docs/licenses/screenshot-sound.txt"
 }
 foreach ($name in $licenses.Keys) {
     Copy-Item "$root/$($licenses[$name])" "$Out/licenses/$name.txt"

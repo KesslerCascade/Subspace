@@ -11,3 +11,6 @@ bool quantumSlipstreamIsOverlay(int64 off, int64 len);
 
 // Whether the player's credits music is in the overlay
 bool quantumSlipstreamHasCredits();
+
+// Whether Subspace's own sound for screenshots is in the overlay
+bool quantumSlipstreamHasScreenshotSound();

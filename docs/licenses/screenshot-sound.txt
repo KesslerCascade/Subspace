@@ -1,0 +1,6 @@
+Screenshot sound effect (data/screenshot.ogg)
+
+Sound effect by sTeVeMotion via Pixabay.
+
+Used under the Pixabay Content License:
+https://pixabay.com/service/license-summary/

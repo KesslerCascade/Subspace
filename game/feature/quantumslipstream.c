@@ -6,6 +6,7 @@
 #include "log/gamelog.h"
 #include "osdep.h"
 #include "patch/patchlist.h"
+#include "screenshotsound.h"
 
 // The main process puts the files that mods change or add in a package of their own, the overlay.
 // FTL has only one package and stops at the first whose prefix fits, so it can't just be given
@@ -18,6 +19,7 @@ static PackageFileInfoFunc datFileInfo;
 static PackageListStartFunc datListStart;
 static PackageListNextFunc datListNext;
 static bool hasCredits;
+static bool hasScreenshotSound;
 static bool listingDat;   // the files of the overlay have all been listed
 
 // Where files were found in the overlay. Music is played from ftl.dat at an offset and has to be
@@ -96,8 +98,9 @@ void quantumSlipstreamRegister(PackageModuleInfo* module)
 
     mutexInit(&rangeslock);
     saInit(&ranges, opaque(OverlayRange), 8);
-    overlay    = pkg;
-    hasCredits = inOverlay(CREDITS_MUSIC_PATH);
+    overlay            = pkg;
+    hasCredits         = inOverlay(CREDITS_MUSIC_PATH);
+    hasScreenshotSound = inOverlay(SCREENSHOT_SOUND_PATH);
 
     datFileInfo  = PackageModuleInfo_file_info(module);
     datListStart = PackageModuleInfo_list_files_start(module);
@@ -128,6 +131,11 @@ bool quantumSlipstreamIsOverlay(int64 off, int64 len)
 bool quantumSlipstreamHasCredits()
 {
     return hasCredits;
+}
+
+bool quantumSlipstreamHasScreenshotSound()
+{
+    return hasScreenshotSound;
 }
 
 // ---- Patching ----------------

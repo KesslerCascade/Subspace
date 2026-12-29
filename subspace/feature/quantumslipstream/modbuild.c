@@ -13,6 +13,7 @@
 #include <cx/format.h>
 #include <mod/overlay.h>
 #include "creditsmusic.h"
+#include "screenshotsound.h"
 
 #define CACHEDIR  _S"/cache"
 #define PREFIX    _S"mods-"
@@ -20,7 +21,8 @@
 #define PARTIAL   _S"-partial.dat"   // the reasons why have to be found again the next time
 #define FLUSHED   _S".ok"            // an empty file: the complete one was written to the disk
 #define SOUNDS    _S"data/sounds.xml"
-#define MAX_MUSIC 0x10000000
+#define SHOTSOUND _S"subspace:/screenshot.ogg"
+#define MAX_SOUND 0x10000000
 
 // Part of the key: has to change when the same mods would give a different overlay
 #define BUILD_VERSION _S"1"
@@ -67,6 +69,9 @@ static void makeKey(ModBuild* self)
     hashString(&digest, _S"credits");
     if (!strEmpty(self->credits))
         hashFile(&digest, self->ss->rootfs, self->credits);
+    hashString(&digest, _S"sounds");
+    if (self->sounds)
+        hashFile(&digest, self->ss->fs, SHOTSOUND);
     digestFinish(&digest, hash);
     strDestroy(&path);
 
@@ -80,7 +85,7 @@ static void makeKey(ModBuild* self)
     strDestroy(&path);
 }
 
-_objfactory_guaranteed ModBuild* ModBuild_create(Subspace* ss, _In_opt_ strref ftldat, _In_opt_ strref dir, sa_string mods, _In_opt_ strref credits)
+_objfactory_guaranteed ModBuild* ModBuild_create(Subspace* ss, _In_opt_ strref ftldat, _In_opt_ strref dir, sa_string mods, _In_opt_ strref credits, bool sounds)
 {
     ModBuild* self;
     self = objInstCreate(ModBuild);
@@ -89,6 +94,7 @@ _objfactory_guaranteed ModBuild* ModBuild_create(Subspace* ss, _In_opt_ strref f
     strDup(&self->ftldat, ftldat);
     strDup(&self->dir, dir);
     strDup(&self->credits, credits);
+    self->sounds = sounds;
 
     objInstInit(self);
     foreach (sarray, idx, string, mod, mods) {
@@ -103,10 +109,16 @@ static void overlayName(ModBuild* self, string* out, strref ext)
     strNConcat(out, CACHEDIR, _S"/", PREFIX, self->key, ext);
 }
 
+// Whether there is anything that the user chose. Subspace's own sounds aren't worth an error.
+static bool hasChoices(ModBuild* self)
+{
+    return saSize(self->mods) > 0 || !strEmpty(self->credits);
+}
+
 bool ModBuild_reuse(_In_ ModBuild* self)
 {
     string name = 0, flushed = 0;
-    if (saSize(self->mods) == 0 && strEmpty(self->credits)) {
+    if (!hasChoices(self) && !self->sounds) {
         self->ok = true;
     } else {
         overlayName(self, &name, COMPLETE);
@@ -139,7 +151,7 @@ static bool readFile(VFS* vfs, strref path, Buffer* out)
     FSStat stat;
     size_t didread = 0;
     VFSFile* file  = NULL;
-    if (vfsStat(vfs, path, &stat) != FS_File || stat.size > MAX_MUSIC ||
+    if (vfsStat(vfs, path, &stat) != FS_File || stat.size > MAX_SOUND ||
         !(file = vfsOpen(vfs, path, FS_Read)))
         return false;
 
@@ -170,6 +182,26 @@ static bool addCredits(ModBuild* self, Overlay* overlay)
                         "<mod-append:track><name>credits</name><explore>" CREDITS_MUSIC_FILE "</explore>"
                         "</mod-append:track></mod:findLike>",
                         &self->creditserr);
+}
+
+static bool addSounds(ModBuild* self, Overlay* overlay, string* err)
+{
+    Buffer data = NULL;
+    if (!readFile(self->ss->fs, SHOTSOUND, &data)) {
+        bufDestroy(&data);
+        strDup(err, _S"it can't be read");
+        return false;
+    }
+
+    // the game process looks for the file, so it goes last
+    bool ret = overlayAddPatch(overlay,
+                               SOUNDS,
+                               _S"<" SCREENSHOT_SOUND_NAME " volume=\"10\">" SCREENSHOT_SOUND_FILE
+                                 "</" SCREENSHOT_SOUND_NAME ">",
+                               err) &&
+        overlayAddFile(overlay, _S"" SCREENSHOT_SOUND_PATH, &data, err);
+    bufDestroy(&data);
+    return ret;
 }
 
 static void addMod(ModBuild* self, Overlay* overlay, strref mod)
@@ -236,7 +268,9 @@ void ModBuild_run(_In_ ModBuild* self)
     VFSFile* dat = vfsOpen(self->ss->rootfs, self->ftldat, FS_Read);
     PkgFile* pkg = dat ? pkgfileOpen(dat) : NULL;
     if (!pkg) {
-        strDup(&self->err, _S"quantumslipstream_noftldat");
+        self->ok = !hasChoices(self);
+        if (!self->ok)
+            strDup(&self->err, _S"quantumslipstream_noftldat");
         return;
     }
 
@@ -247,7 +281,12 @@ void ModBuild_run(_In_ ModBuild* self)
     if (!strEmpty(self->credits) && !addCredits(self, overlay))
         logFmt(Warn, _S"Credits music: ${string}", stvar(string, self->creditserr));
 
-    self->ok = htSize(overlay->files) == 0 || writeOverlay(self, overlay);
+    string err = 0;
+    if (self->sounds && !addSounds(self, overlay, &err))
+        logFmt(Warn, _S"Screenshot sound: ${string}", stvar(string, err));
+    strDestroy(&err);
+
+    self->ok = htSize(overlay->files) == 0 || writeOverlay(self, overlay) || !hasChoices(self);
     if (!self->ok)
         strDup(&self->err, _S"quantumslipstream_nowrite");
 

@@ -96,13 +96,14 @@ static ModBuild* newBuild(QuantumSlipstream* self)
     pathParent(&ftldat, ftldat);
     pathJoin(&ftldat, ftldat, FTLDAT_FILENAME);
 
-    if (featureIsEnabled(self)) {
+    bool enabled = featureIsEnabled(self);
+    if (enabled) {
         quantumslipstreamModDir(self, &dir);
         quantumslipstreamEnabledMods(self, &mods);
         quantumslipstreamCreditsFile(self, &credits);
     }
 
-    ModBuild* ret = modbuildCreate(self->ss, ftldat, dir, mods, credits);
+    ModBuild* ret = modbuildCreate(self->ss, ftldat, dir, mods, credits, enabled);
     saDestroy(&mods);
     strDestroy(&ftldat);
     strDestroy(&dir);
