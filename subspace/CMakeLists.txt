@@ -71,6 +71,7 @@ set(SUBSPACE_AUTOGEN
     run/sectorinfo.cxh
     run/summarytracker.cxh
     ui/subspaceui.cxh
+    update/updater.cxh
     ui/image/image.cxh
     ui/image/imageload.cxh
     ui/image/imageresample.cxh
@@ -99,6 +100,7 @@ set(SUBSPACE_AUTOGEN
     ui/win/mainwin.cxh
     ui/win/runhistory.cxh
     ui/win/settingswin.cxh
+    ui/win/updatebar.cxh
     )
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
@@ -227,14 +229,20 @@ add_executable(subspace
     ui/win/exportdialog.c
     ui/win/seeddialog.c
     ui/win/settingswin.c
+    ui/win/updatebar.c
+    update/updatefetch.c
+    update/updateinfo.c
+    update/updater.c
     util/pathfilter.c
     util/pathsubst.c
+    win32/certtrust.c
     win32/gamefinder.c
     win32/keychar.c
     win32/process.c
     win32/subspace.manifest
     win32/subspace.rc
     win32/uimenu.c
+    win32/updaterun.c
     win32/win32.c
     filesys.c
     log.c
@@ -248,7 +256,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx cxui sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod cxml)
+target_link_libraries(subspace cx cxui cxhttp cxtls sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod cxml)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)

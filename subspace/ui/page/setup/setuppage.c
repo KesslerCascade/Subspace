@@ -9,10 +9,12 @@
 #include "ui/page/setup/setuppage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include <cx/format.h>
 #include "feature/featureregistry.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
 #include "ui/win/settingswin.h"
+#include "update/updater.h"
 
 // What the save override setting is for a folder of its own for each user
 #define OVERRIDE_USER _S"[User]"
@@ -185,6 +187,20 @@ static CxUiResult onBrowseSaveOverride(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onUpdateCheck(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    updaterAllow(self->ss->updater, cxuiCheckValue(self->updatecheck));
+    return CXUI_Handled;
+}
+
+static CxUiResult onUpdateNow(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    updaterCheck(self->ss->updater);
+    return CXUI_Handled;
+}
+
 void SetupPage_onValidateStart(_In_ SetupPage* self, _In_opt_ strref event, stvlist* params)
 {
     if (!self->h)
@@ -302,6 +318,23 @@ bool SetupPage_make(_In_ SetupPage* self)
                onBrowseSaveOverride,
                self);
 
+    if (updaterAvailable(ss->updater)) {
+        pageSpace(box, 1, 5);
+        pageSeparator(box);
+        pageTitle(box, langGet(ss, _S"settings_updates"));
+        self->updatecheck = pageCheck(box,
+                                      langGet(ss, _S"settings_updates_check"),
+                                      langGet(ss, _S"settings_updates_check_tip"),
+                                      onUpdateCheck,
+                                      self);
+        CxUiBox* updaterow = pageRow(box, 8);
+        self->updatenow    = pageButton(updaterow,
+                                     langGet(ss, _S"settings_updates_now"),
+                                     onUpdateNow,
+                                     self);
+        self->updatestatus = pageLabel(updaterow, _S"");
+    }
+
     pageSpace(box, 1, 12);
     pageSeparator(box);
     pageText(box, langGet(ss, _S"settings_features_explainer"), 0);
@@ -333,6 +366,30 @@ void SetupPage_updateCompatState(_In_ SetupPage* self)
     strDestroy(&temp);
 }
 
+void SetupPage_updateUpdates(_In_ SetupPage* self)
+{
+    static const strref results[] = {
+        [UPCHECK_Checking] = _S"settings_updates_checking",
+        [UPCHECK_Latest]   = _S"settings_updates_latest",
+        [UPCHECK_Newer]    = _S"update_available",
+        [UPCHECK_Failed]   = _S"settings_updates_failed",
+    };
+    string text = 0;
+    UpdateStatus st;
+
+    if (!self->updatecheck)
+        return;
+
+    updaterGetStatus(self->ss->updater, &st);
+    cxuiCheckSetValue(self->updatecheck, ssdVal(bool, self->ss->settings, _S"updates/check", false));
+    cxuiWidgetSetEnabled(self->updatenow, st.checked != UPCHECK_Checking);
+    if (results[st.checked])
+        strFormat(&text, langGet(self->ss, results[st.checked]), stvar(string, st.version));
+    cxuiLabelSetText(self->updatestatus, text);
+    strDestroy(&text);
+    updateStatusDestroy(&st);
+}
+
 extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool SetupPage_update(_In_ SetupPage* self)
@@ -345,6 +402,7 @@ bool SetupPage_update(_In_ SetupPage* self)
     }
 
     setuppageUpdateCompatState(self);
+    setuppageUpdateUpdates(self);
 
     string dir    = 0;
     bool override = ssdStringOut(self->ss->settings, _S"ftl/saveoverride", &dir);

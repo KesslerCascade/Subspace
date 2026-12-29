@@ -118,6 +118,20 @@ bool GameMgr_play(_In_ GameMgr* self, GameInst** out)
     return ret;
 }
 
+bool GameMgr_isPlaying(_In_ GameMgr* self)
+{
+    bool ret = false;
+    withReadLock (&self->gmgrlock) {
+        foreach (hashtable, hti, self->insts) {
+            GameInst* inst = (GameInst*)htiVal(object, hti);
+            // it's in the list for as long as its process runs
+            if (inst->mode == LAUNCH_PLAY)
+                ret = true;
+        }
+    }
+    return ret;
+}
+
 static bool launchValidate(GameMgr* self, strref exepath, bool probe, GameInst** out)
 {
     GameInst* ninst = ginstCreate(self, exepath, LAUNCH_VALIDATE);

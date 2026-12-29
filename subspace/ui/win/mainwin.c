@@ -24,6 +24,7 @@
 #include "ui/summaryimage/share.h"
 #include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
+#include "ui/win/updatebar.h"
 #include "quitconfirm.h"
 
 #define REGISTERPANEL(mprefix)         \
@@ -264,12 +265,18 @@ bool MainWin_make(_In_ MainWin* self)
     cxuiContainerAppend(self->zbox, self->welcomepanel->h);
     cxuiContainerAppend(self->zbox, self->dock->box);
 
+    self->updatebar = updatebarCreate(self);
+    CxUiBox* main   = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
+    cxuiWidgetSetExpand(main, CXUI_EXPAND_Both);
+    cxuiContainerAppend(main, self->updatebar->h);
+    cxuiContainerAppend(main, self->zbox);
+
     CxUiBox* content = cxuiBoxCreate(NULL);
     cxuiWidgetSetExpand(content, CXUI_EXPAND_Both);
     cxuiContainerAppend(content, sidebar);
     cxuiContainerAppend(content, line);
     cxuiContainerAppend(content, space);
-    cxuiContainerAppend(content, self->zbox);
+    cxuiContainerAppend(content, main);
 
     self->size.w = ssdVal(int32, sets, _S"ui/size/width", MAINWIN_DEFAULT_WIDTH);
     self->size.h = ssdVal(int32, sets, _S"ui/size/height", MAINWIN_DEFAULT_HEIGHT);
@@ -290,6 +297,7 @@ bool MainWin_make(_In_ MainWin* self)
     objRelease(&sidebar);
     objRelease(&line);
     objRelease(&space);
+    objRelease(&main);
     objRelease(&content);
     return true;
 }
@@ -315,6 +323,7 @@ void MainWin_update(_In_ MainWin* self)
     WelcomePanel* welcome = objDynCast(WelcomePanel, self->welcomepanel);
     panelUpdate(welcome);
     cxuiZBoxSetActive(self->zbox, welcomepanelActive(welcome) ? 0 : 1);
+    updatebarUpdate(self->updatebar);
 
     GameInst* inst = NULL;
     // update play button state
@@ -384,6 +393,7 @@ bool MainWin_updatePanel(_In_ MainWin* self, _In_opt_ strref name)
 
 void MainWin_finish(_In_ MainWin* self)
 {
+    checkLayout(self);
     if (self->timer)
         cxuiTimerStop(self->timer);
     if (self->sharetimer)
@@ -406,6 +416,7 @@ void MainWin_destroy(_In_ MainWin* self)
     objRelease(&self->runtrackerbtn);
     objRelease(&self->sharebtn);
     objRelease(&self->sharetimer);
+    objRelease(&self->updatebar);
     objRelease(&self->zbox);
     objRelease(&self->dock);
     objRelease(&self->timer);

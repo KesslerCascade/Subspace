@@ -1,17 +1,18 @@
 set(SKIP_INSTALL_ALL 1)
 
-set(CX_HTTP OFF CACHE INTERNAL "Build HTTP client library" FORCE)
 set(CX_QUIC OFF CACHE INTERNAL "Build QUIC transport library" FORCE)
 
 if (BUILD_GAME)
     add_subdirectory(disasm)
 
     set(CX_TLS OFF CACHE INTERNAL "Build mbedTLS cryptography library" FORCE)
+    set(CX_HTTP OFF CACHE INTERNAL "Build HTTP client library" FORCE)
     add_subdirectory(cx)
 else()
     set(as_subproject ZLIB)
 
-    set(CX_TLS OFF CACHE INTERNAL "Build mbedTLS cryptography library" FORCE)
+    set(CX_TLS ON CACHE INTERNAL "Build mbedTLS cryptography library" FORCE)
+    set(CX_HTTP ON CACHE INTERNAL "Build HTTP client library" FORCE)
     set(CX_UI ON CACHE INTERNAL "Build cxui, the user interface library" FORCE)
     add_subdirectory(cx)
 

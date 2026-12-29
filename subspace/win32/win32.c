@@ -96,3 +96,12 @@ bool openFolder(strref fpath)
 
     return ret;
 }
+
+bool openURL(strref url)
+{
+    // anything else would be run
+    if (!strBeginsWith(url, _S"https://") && !strBeginsWith(url, _S"http://"))
+        return false;
+
+    return (intptr)ShellExecuteW(NULL, L"open", strToUTF16S(url), NULL, NULL, SW_SHOW) > 32;
+}

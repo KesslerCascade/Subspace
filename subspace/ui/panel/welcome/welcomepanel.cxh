@@ -6,7 +6,7 @@ class CxUiTimer;
 class CxUiZBox;
 
 // What the main window shows until FTL has been found and the user is done with it: which copy of
-// FTL to play, then which features to turn on. The first part comes back when something is wrong with the
+// FTL to play, which features to turn on, then whether to look for updates. The first part comes back when something is wrong with the
 // copy that was chosen.
 class WelcomePanel extends Panel {
     sarray[object[GameCard]] games;
@@ -22,6 +22,7 @@ class WelcomePanel extends Panel {
     CxUiLabel *status;
     CxUiButton *next;
     CxUiButton *dismiss;
+    CxUiButton *finish;
 
     int32 step;
     int32 problem;              // GameProblem that it was shown for

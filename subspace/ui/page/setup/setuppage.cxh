@@ -15,10 +15,14 @@ class SetupPage extends SettingsPage {
     CxUiCheck *saveoverrideusercheck;
     CxUiTextField *saveoverridetext;
     CxUiBox *saveoverridebox;
+    CxUiCheck *updatecheck;     // NULL if this program can't look for updates
+    CxUiButton *updatenow;
+    CxUiLabel *updatestatus;
 
     string compat;              // unknown, full, partial or incompat
 
     void updateCompatState();
+    void updateUpdates();
     void onValidateStart(strref event, stvlist* params);
     void onValidateFinish(strref event, stvlist* params);
 

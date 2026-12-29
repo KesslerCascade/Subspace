@@ -44,6 +44,7 @@ typedef struct RunInfo RunInfo;
 typedef struct Database Database;
 typedef struct LogRelay LogRelay;
 typedef struct LiveLog LiveLog;
+typedef struct Updater Updater;
 
 typedef struct Subspace {
     string basedir;
@@ -69,11 +70,14 @@ typedef struct Subspace {
     FeatureRegistry* freg;
     LanguageDB* lang;
     Database* db;
+    Updater* updater;
     string langid;
 
     // global settings
     uint32_t listenaddr;
     int port;
+    string updateurl;   // where to look for updates and the key they are signed with, for tests
+    string updatekey;
     bool devmode;
     bool exit;   // application is exiting
     bool reloadui;
@@ -106,3 +110,4 @@ void fatalError(strref msg, bool osdeperr);
 bool fileInUse(strref path);   // by a program that keeps others from writing to it
 int64 toLocalTime(int64 time);
 bool openFolder(strref fpath);
+bool openURL(strref url);   // in the web browser

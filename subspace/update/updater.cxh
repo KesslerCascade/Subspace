@@ -1,0 +1,76 @@
+#include <cx/taskqueue.cxh>
+#include "subspace.h"
+#include "update/updateinfo.h"
+
+enum UpdateState {
+    UPDATE_None,          // nothing newer that is known
+    UPDATE_Available,
+    UPDATE_Downloading,
+    UPDATE_Waiting,       // for FTL to be closed
+    UPDATE_Installing,    // Subspace is about to exit
+    UPDATE_Failed         // it couldn't be downloaded or started
+};
+
+// How the last check went
+enum UpdateCheckResult {
+    UPCHECK_Never,
+    UPCHECK_Checking,
+    UPCHECK_Latest,
+    UPCHECK_Newer,
+    UPCHECK_Failed
+};
+
+class Updater;
+// What the UI shows of it
+typedef struct UpdateStatus {
+    int32 state;        // UpdateState
+    int32 checked;      // UpdateCheckResult
+    int32 percent;      // of the download
+    bool ask;           // whether the user has yet to say if it may check
+    bool canInstall;    // there is a program that can update this copy
+    string version;
+    string page;
+} UpdateStatus;
+void updateStatusDestroy(UpdateStatus* status);
+
+// Looks for a new version once a day, if the user lets it, and installs it when told to.
+// What is waited for happens on a thread of its own.
+class Updater {
+    Subspace *ss;
+    object[TaskQueue] queue;
+
+    string url;                 // other places for a test
+    string key;
+    string current;             // the version of this program
+
+    RWLock lock;                // for all of these
+    UpdateInfo info;
+    int32 state;
+    int32 checked;
+    int32 percent;
+
+    atomic[bool] cancel;        // the download, or everything at the end of the program
+    atomic[bool] stopping;
+    int64 retry;                // main thread only: don't check before this
+    bool cleanup;               // main thread only: there may be files of an update that is done
+
+    // Whether this program can look for updates at all
+    bool available();
+    // Does what is due. Called on the main thread every few seconds.
+    void tick();
+    // Checks now, even if the user doesn't want it done by itself
+    void check();
+    // Answers whether it may check by itself
+    void allow(bool yes);
+    // Downloads the new version and installs it as soon as no game is running
+    void install();
+    void cancelInstall();
+    // Doesn't mention this version anymore
+    void skip();
+    void stop();
+    void getStatus([out] UpdateStatus *out);
+
+    factory create(Subspace *ss);
+    init();
+    destroy();
+}

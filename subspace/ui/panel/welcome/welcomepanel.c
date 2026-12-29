@@ -19,10 +19,11 @@
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
 #include "ui/win/mainwin.h"
+#include "update/updater.h"
 
 #define SETTING_ACTIVE _S"ui/firstrun"
 
-enum { STEP_Game, STEP_Features };
+enum { STEP_Game, STEP_Features, STEP_Updates };
 
 _objfactory_guaranteed WelcomePanel* WelcomePanel_create(SubspaceUI* ui)
 {
@@ -293,9 +294,44 @@ static CxUiResult onDismiss(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static bool askUpdates(WelcomePanel* self)
+{
+    UpdateStatus st;
+    updaterGetStatus(self->ss->updater, &st);
+    bool ret = st.ask;
+    updateStatusDestroy(&st);
+    return ret;
+}
+
 static CxUiResult onFinish(stvlist* cvars, CxUiActivateEvent* ev)
 {
     WelcomePanel* self = stvlNextPtr(cvars);
+    if (askUpdates(self))
+        welcomepanelShowStep(self, STEP_Updates);
+    else
+        welcomepanelFinish(self);
+    return CXUI_Handled;
+}
+
+static CxUiResult onUpdatesBack(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    WelcomePanel* self = stvlNextPtr(cvars);
+    welcomepanelShowStep(self, STEP_Features);
+    return CXUI_Handled;
+}
+
+static CxUiResult onUpdatesNo(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    WelcomePanel* self = stvlNextPtr(cvars);
+    updaterAllow(self->ss->updater, false);
+    welcomepanelFinish(self);
+    return CXUI_Handled;
+}
+
+static CxUiResult onUpdatesYes(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    WelcomePanel* self = stvlNextPtr(cvars);
+    updaterAllow(self->ss->updater, true);
     welcomepanelFinish(self);
     return CXUI_Handled;
 }
@@ -338,6 +374,10 @@ void WelcomePanel_showStep(_In_ WelcomePanel* self, int32 step)
     cxuiZBoxSetActive(self->steps, step);
     if (step == STEP_Game && !self->searched)
         startSearch(self);
+    if (step == STEP_Features)
+        cxuiButtonSetTitle(self->finish,
+                           langGet(self->ss,
+                                   askUpdates(self) ? _S"welcome_next" : _S"welcome_finish"));
 }
 
 void WelcomePanel_finish(_In_ WelcomePanel* self)
@@ -424,7 +464,23 @@ static void makeFeatureStep(WelcomePanel* self)
     CxUiBox* buttons = pageRow(box, 6);
     pageWinButton(buttons, langGet(ss, _S"welcome_back"), onBack, self);
     pageFill(buttons);
-    pageWinButton(buttons, langGet(ss, _S"welcome_finish"), onFinish, self);
+    self->finish = pageWinButton(buttons, langGet(ss, _S"welcome_finish"), onFinish, self);
+}
+
+static void makeUpdateStep(WelcomePanel* self)
+{
+    Subspace* ss = self->ss;
+    CxUiBox* box = stepColumn(self);
+
+    heading(box, langGet(ss, _S"welcome_updates"), 12, true);
+    heading(box, langGet(ss, _S"welcome_updates_text"), 10, false);
+    pageFill(box);
+
+    CxUiBox* buttons = pageRow(box, 6);
+    pageWinButton(buttons, langGet(ss, _S"welcome_back"), onUpdatesBack, self);
+    pageFill(buttons);
+    pageWinButton(buttons, langGet(ss, _S"welcome_updates_no"), onUpdatesNo, self);
+    pageWinButton(buttons, langGet(ss, _S"welcome_updates_yes"), onUpdatesYes, self);
 }
 
 extern bool Panel_make(_In_ Panel* self);   // parent
@@ -443,6 +499,7 @@ bool WelcomePanel_make(_In_ WelcomePanel* self)
 
     makeGameStep(self);
     makeFeatureStep(self);
+    makeUpdateStep(self);
 
     self->timer = cxuiTimerCreate(timeS(2), 0, onTimer, stvar(ptr, self));
     ssuiListen(self->ui, self, WelcomePanel_onFound, _S"Games_Found");

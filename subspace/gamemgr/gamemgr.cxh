@@ -25,6 +25,8 @@ typedef enum GameProblem {
     GameInst *acquireByCookie(uint32 cookie);
 
     bool play(GameInst **out);
+    // Whether FTL is running, other than to be checked
+    bool isPlaying();
     bool validate(strref ftlexe, GameInst **out);
     // Validates a copy of FTL and leaves the one in the settings alone
     bool probe(strref ftlexe, GameInst **out);

@@ -12,6 +12,7 @@
 #include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
+#include "update/updater.h"
 
 #include <cx/debug.h>
 #include <cx/format.h>
@@ -50,6 +51,14 @@ static void parseArgs(Subspace* ss, VFS* vfs)
             int nport = 0;
             if (strToInt32(&nport, cmdArgs.a[i], 10, true))
                 ss->port = nport;
+        }
+        if (strEqi(cmdArgs.a[i], _S"-updateurl") && i < nargs - 1) {
+            i++;
+            strDup(&ss->updateurl, cmdArgs.a[i]);
+        }
+        if (strEqi(cmdArgs.a[i], _S"-updatekey") && i < nargs - 1) {
+            i++;
+            strDup(&ss->updatekey, cmdArgs.a[i]);
         }
     }
 }
@@ -344,7 +353,10 @@ static void subspaceStartup(void)
         fatalError(_S"Failed to start control server.", false);
     }
 
-    // 14 -------- Game data
+    // 14 -------- Updates
+    subspace.updater = updaterCreate(&subspace);
+
+    // 15 -------- Game data
     string ftldir = 0;
     ssdStringOut(subspace.settings, _S"ftl/exe", &ftldir);
     if (!strEmpty(ftldir)) {
@@ -364,14 +376,17 @@ static void subspaceStartup(void)
 
 static void subspaceShutdown()
 {
-    // 15 -------- Running state
+    // 16 -------- Running state
     withWriteLock (&subspace.lock) {
         objRelease(&subspace.game);
         objRelease(&subspace.run);
     }
 
-    // 14 -------- Game data
+    // 15 -------- Game data
     objRelease(&subspace.data);
+
+    // 14 -------- Updates
+    updaterStop(subspace.updater);
 
     // 13 -------- Control Server shutdown
     cserverStop(subspace.svr);
@@ -417,6 +432,7 @@ static void subspaceShutdown()
     eventDestroy(&subspace.notify);
 
     // Release some objects that were kept avialable during shutdown
+    objRelease(&subspace.updater);
     objRelease(&subspace.svr);
     objRelease(&subspace.livelog);
     objRelease(&subspace.workq);
@@ -459,6 +475,7 @@ int entryPoint()
         ssuiStart(subspace.ui);
         do {
             eventWaitTimeout(&subspace.notify, timeS(10));
+            updaterTick(subspace.updater);
         } while (!(subspace.exit || subspace.reloadui));
         ssuiStop(subspace.ui);
     } while (subspace.reloadui);

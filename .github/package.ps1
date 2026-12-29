@@ -18,6 +18,7 @@ $licenses = [ordered]@{
     "libexif"  = "lib/libexif/COPYING"
     "libjpeg"  = "lib/libjpeg/README"
     "libpng"   = "lib/libpng/LICENSE"
+    "mbedtls"  = "lib/cx/3rdparty/mbedtls/LICENSE"
     "mimalloc" = "lib/cx/3rdparty/mimalloc/LICENSE"
     "nanosvg"  = "lib/nanosvg/LICENSE.txt"
     "sqlite"   = "lib/sqlite/LICENSE.md"

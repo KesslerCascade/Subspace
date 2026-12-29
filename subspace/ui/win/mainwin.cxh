@@ -13,6 +13,7 @@ class CxUiWindow;
 class CxUiZBox;
 class SubspaceUI;
 class RunHistoryWin;
+class UpdateBar;
 class MainWin {
     Subspace *ss;
     SubspaceUI *ui;
@@ -24,6 +25,7 @@ class MainWin {
     object[ImageButton] runtrackerbtn;
     object[ImageButton] sharebtn;
     object[CxUiTimer] sharetimer;   // while the button says that the picture was copied
+    object[UpdateBar] updatebar;
     object[CxUiZBox] zbox;      // the welcome panel or the dock
     object[Dock] dock;
     object[CxUiTimer] timer;
