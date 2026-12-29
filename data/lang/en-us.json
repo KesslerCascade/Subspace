@@ -176,6 +176,7 @@
     "runinfo_started": "  Run Started:",
     "runinfo_ended": "  Run Ended:",
     "runinfo_scrap": "  Scrap Collected:",
+    "runinfo_items": "  Item Value:",
     "runinfo_beacons": "  Beacons Explored:",
     "runinfo_ships": "  Ships Defeated:",
     "runinfo_crew": "  Crew Hired:",

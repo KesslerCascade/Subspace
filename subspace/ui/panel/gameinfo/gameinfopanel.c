@@ -14,6 +14,8 @@
 #include "feature/seededruns/seededruns.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
+#include "run/runinfo.h"
+#include "run/scraptracker.h"
 #include "ui/panel/gameinfo/statlayoutinfo.h"
 #include "ui/subspaceui.h"
 #include "ui/util/runtext.h"
@@ -331,6 +333,10 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
 
     makeInfo(self);
 
+    // the value of an item can change when nothing else about the run does
+    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
+
     self->zbox = cxuiZBoxCreate(NULL);
     cxuiWidgetSetExpand(self->zbox, CXUI_EXPAND_Both);
     cxuiContainerAppend(self->zbox, self->notrunning->canvas);
@@ -368,11 +374,39 @@ static void formatBoth(string* out, int32 ours, int32 ftl)
         strFromInt32(out, ours, 10);
 }
 
+// What the items found in a run are worth, the sum of their bars in the scrap graph
+static int32 runItemValue(RunInfo* run)
+{
+    ScrapTotals total     = { 0 };
+    ScrapTracker* tracker = runinfoGetScrap(run);
+    if (tracker)
+        scraptrackerGetTotal(tracker, &total);
+    objRelease(&tracker);
+    return total.dropvalue;
+}
+
+void GameInfoPanel_onScrapUpdate(_In_ GameInfoPanel* self, _In_opt_ strref event, stvlist* params)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    bool replay = false;
+    stvlNext(params, int64, &savepoint);
+    stvlNext(params, int64, &sectorpoint);
+    stvlNext(params, bool, &replay);
+    if (replay)
+        return;   // Scrap_Refresh comes at the end
+
+    RunInfo* run = subspaceRun(self->ss);
+    if (run)
+        GameInfoPanel_updateRun(self, run);
+    objRelease(&run);
+}
+
 void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
 {
     gotoSubPanel(self, self->info);
 
-    if (run->modified == self->runupdate)
+    int32 itemvalue = runItemValue(run);
+    if (run->modified == self->runupdate && itemvalue == self->itemvalue)
         return;   // no changes
 
     GameData* data = subspaceData(self->ss);
@@ -380,6 +414,7 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
         return;
 
     self->runupdate = run->modified;
+    self->itemvalue = itemvalue;
 
     withReadLock (&run->lock) {
         string temp = 0, temp2 = 0;
@@ -401,6 +436,10 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
         // our own numbers, and those of FTL if they differ
         formatBoth(&temp, runinfoScrapTotal(run), run->scrapCollected);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_scrap"), temp, false);
+        saPushC(&self->items, object, &li);
+
+        strFromInt32(&temp, itemvalue, 10);
+        li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_items"), temp, false);
         saPushC(&self->items, object, &li);
 
         formatBoth(&temp, runinfoBeaconTotal(run), run->beaconsExplored);

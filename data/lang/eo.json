@@ -192,6 +192,7 @@
     "seededruns_reset": "Restarigi",
     "seededruns_next": "Semo por novaj kuroj:",
     "seededruns_change": "Ŝanĝi...",
+    "runinfo_items": "  Valoro de Objektoj:",
     "runinfo_ae": "AE",
     "runinfo_no_ae": "sen AE",
     "runhistory_col_seed": "Semo",

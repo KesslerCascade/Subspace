@@ -35,10 +35,12 @@ class GameInfoPanel extends Panel {
     CxUiColor resultcolor;
     sarray[object[StatLayoutInfo]] items;
     int64 runupdate;
+    int32 itemvalue;        // as shown
 
     factory create(SubspaceUI *ui);
     override make;
     override update;
     unbound void updateRun(RunInfo *run);
+    unbound void onScrapUpdate(strref event, stvlist *params);
     init();
 }
