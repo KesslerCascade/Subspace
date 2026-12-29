@@ -1,6 +1,8 @@
 ; The installer, for Inno Setup 6.7. Package64 and Package32 are the directories that .github/package.ps1 made:
 ;
 ;   iscc /DPackage64=C:\path\package64 /DPackage32=C:\path\package32 /OC:\output installer\subspace.iss
+;
+; Subspace updates itself with /SILENT /UPDATE=1 /DIR=its own directory
 
 #if !defined(Package64) || !defined(Package32)
   #error Package64 and Package32 have to be defined
@@ -26,6 +28,7 @@ VersionInfoVersion={#Version}
 SetupIconFile=..\subspace\win32\subspace.ico
 UninstallDisplayIcon={app}\subspace.exe
 UninstallDisplayName=Subspace
+Uninstallable=IsInstallation
 WizardStyle=modern dynamic
 OutputBaseFilename=Subspace-Setup
 Compression=lzma2/max
@@ -70,11 +73,12 @@ Source: "{#Package32}\subspace.exe"; DestDir: "{app}"; Flags: ignoreversion; Che
 Source: "{#Package64}\*"; Excludes: "\subspace.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
-Name: "{autoprograms}\Subspace"; Filename: "{app}\subspace.exe"
-Name: "{autodesktop}\Subspace"; Filename: "{app}\subspace.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Subspace"; Filename: "{app}\subspace.exe"; Check: IsInstallation
+Name: "{autodesktop}\Subspace"; Filename: "{app}\subspace.exe"; Tasks: desktopicon; Check: IsInstallation
 
 [Run]
 Filename: "{app}\subspace.exe"; Description: "{cm:LaunchProgram,Subspace}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\subspace.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\cache"
@@ -98,6 +102,20 @@ begin
     Result := BinaryType <> 0;    // SCS_32BIT_BINARY
 end;
 
+// ---- Updates ----
+
+// Started by Subspace, which is about to exit and wants to be started again
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
+// A copy that was only unpacked stays without shortcuts and an entry in the list of programs
+function IsInstallation: Boolean;
+begin
+  Result := not IsUpdate or FileExists(ExpandConstant('{app}\unins000.exe'));
+end;
+
 // ---- Files in use ----
 
 function InUse(Path: String): Boolean;
@@ -117,8 +135,17 @@ end;
 
 // Returns False if it's still running and the user gave up
 function WaitForExit(Dir: String): Boolean;
+var
+  Left: Integer;
 begin
   Result := True;
+  if IsUpdate then begin
+    Left := 100;
+    while (Left > 0) and InUse(Dir + '\subspace.exe') do begin
+      Sleep(200);
+      Left := Left - 1;
+    end;
+  end;
   while Result and (InUse(Dir + '\subspace.exe') or InUse(Dir + '\subspacegame.exe')) do
     Result := SuppressibleMsgBox(CustomMessage('Running'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
