@@ -256,4 +256,5 @@ if(WIN32)
     target_compile_definitions(subspace PRIVATE SUBSYSTEM_WINDOWS _UNICODE UNICODE)
     target_compile_options(subspace PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
+    target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
 endif()

@@ -279,4 +279,6 @@ if (WIN32)
     target_compile_definitions(subspacegame PRIVATE SUBSYSTEM_WINDOWS _UNICODE UNICODE)
     target_compile_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
+    # as FTL's own executable has, for 4 GB of address space instead of 2
+    target_link_options(subspacegame PRIVATE /LARGEADDRESSAWARE)
 endif()
