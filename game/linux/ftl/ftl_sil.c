@@ -7,6 +7,21 @@ Symbol SYM(texture_lock_readonly) = {
 };
 FuncInfo FUNCINFO(texture_lock_readonly) = { .rettype = RET_PTR, .args = { ARG_INT } };
 
+INITWRAP(sys_texture_lock);
+Symbol SYM(sys_texture_lock) = {
+    SYMNAME("sys_texture_lock"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "sys_texture_lock" }, { 0 } }
+};
+FuncInfo FUNCINFO(sys_texture_lock) = {
+    .rettype = RET_PTR,
+    .args    = { ARG_PTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT }
+};
+
+Symbol SYM(SysTexture_empty_offset) = {
+    SYMNAME("SysTexture->empty"),
+    .find = { { .type = SYMBOL_FIND_MEMBER, .cls = "SysTexture", .name = "empty" }, { 0 } }
+};
+
 INITWRAP(texture_width);
 Symbol SYM(texture_width) = {
     SYMNAME("texture_width"),

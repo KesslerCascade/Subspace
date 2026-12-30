@@ -21,9 +21,7 @@
 #include "patch/patchlist.h"
 #include "util/lcg.h"
 #include "osdep.h"
-#ifdef WIN32
 #include "ospatchlist.h"
-#endif
 #include "quantumslipstream.h"
 #include "screenshot.h"
 #include "screenshotsound.h"
@@ -379,9 +377,7 @@ Patch* Screenshot_patches[] = {
     &patch_CommandGui_RenderPause,
     &patch_AchievementTracker_OnLoop,
     &patch_GameOver_OnLoop,
-#ifdef WIN32
     &patch_SILTextureLock,
-#endif
     0
 };
 

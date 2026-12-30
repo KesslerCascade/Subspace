@@ -174,6 +174,7 @@ else()
         linux/hook/symbol.c
         linux/loader/loader.c
         linux/patch/patch_osdep.c
+        linux/patch/patch_sil.c
         linux/osdep.c
         linux/start.c)
 endif()
