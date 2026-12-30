@@ -1,20 +1,17 @@
-#include <iup.h>
+#include <cxui.h>
 #include "subspace.h"
 #include "lang/lang.h"
 
-extern const char *panelbg;
-
+class CxUiWidget;
 class SubspaceUI;
 class Panel implements Sortable {
     Subspace *ss;
     SubspaceUI *ui;
 
-    Ihandle *h;
-    Ihandle *parent;
+    object[CxUiWidget] h;
     strref name;
     string title;
     init();
-    bool make();
+    bool make();        // makes h
     bool update();
-    void remap();
 }

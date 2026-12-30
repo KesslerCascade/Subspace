@@ -9,9 +9,9 @@
 #include "fs/vfsfs/vfsfs.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "cx/fs/fswatch_private.h"
 #include "cx/fs/path.h"
 #include "cx/fs/vfs.h"
-#include "cx/fs/vfsfs/vfsfsfile.h"
 #include "cx/platform/base.h"
 
 _objfactory_check VFSFS* VFSFS_create(_In_opt_ strref rootpath)
@@ -41,18 +41,14 @@ flags_t VFSFS_flags(_In_ VFSFS* self)
 #endif
 }
 
-_Ret_opt_valid_ ObjInst* VFSFS_open(_In_ VFSFS* self, _In_opt_ strref path, flags_t flags)
+_Ret_opt_valid_ File* VFSFS_open(_In_ VFSFS* self, _In_opt_ strref path, flags_t flags)
 {
     string fspath = 0;
     pathJoin(&fspath, self->root, path);
 
     FSFile* file = fsOpen(fspath, flags);
     strDestroy(&fspath);
-    if (!file)
-        return NULL;
-
-    VFSFSFile* fileprov = vfsfsfileCreate(file);
-    return objInstBase(fileprov);
+    return file;
 }
 
 FSPathStat VFSFS_stat(_In_ VFSFS* self, _In_opt_ strref path, _When_(return != FS_Nonexistent, _Out_opt_) FSStat* stat)
@@ -160,6 +156,20 @@ void VFSFS_destroy(_In_ VFSFS* self)
     // Autogen begins -----
     strDestroy(&self->root);
     // Autogen ends -------
+}
+
+FSWatch* VFSFS_createWatch(_In_ VFSFS* self, closure cls)
+{
+    string root = 0;
+    strDup(&root, self->root);
+    pathNormalize(&root);
+
+    FSWatchRooted* w = fswatchrootedCreate(root, FSWATCH_CASEI, cls);
+    w->inner         = fsWatchCreate(_fsWatchRootedInnerCls(w));
+    w->native        = true;
+
+    strDestroy(&root);
+    return FSWatch(w);
 }
 
 // Autogen begins -----

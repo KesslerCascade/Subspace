@@ -7,7 +7,19 @@ static void GameLogMsg_dtor(stype st, stgeneric* gen, flags_t flags)
     strDestroy(&msg->msg);
 }
 
-STypeOps GameLogMsg_ops = { .dtor = GameLogMsg_dtor };
+static stDefine(GameLogMsg) {
+    .id    = stTypeId(opaque),
+    .size  = sizeof(GameLogMsg),
+    .flags = stFlag(PassPtr),
+    .ops   = { .dtor = GameLogMsg_dtor },
+};
+
+#define SType_GameLogMsg                         GameLogMsg*
+#define STStorageType_GameLogMsg                 GameLogMsg
+#define STypeArg_GameLogMsg(type, val)           stgeneric(opaque, &(val))
+#define STypeArgPtr_GameLogMsg(type, val)        &stgeneric(opaque, val)
+#define STypeCheckedArg_GameLogMsg(type, val)    stType(type), stArg(type, val)
+#define STypeCheckedPtrArg_GameLogMsg(type, val) stType(type), stArgPtr(type, val)
 
 void cmdLogMsg(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtable fields)
 {
@@ -31,13 +43,13 @@ void cmdLogMsg(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtable
         htelem elem = htFind(client->logbatch, uint32, batchid, none, NULL);
         if (!elem) {
             sa_GameLogMsg nbatch;
-            saInit(&nbatch, custom(opaque(GameLogMsg), GameLogMsg_ops), 4);
+            saInit(&nbatch, GameLogMsg, 4);
             elem = htInsertC(&client->logbatch, uint32, batchid, sarray, &nbatch);
         }
 
         sa_GameLogMsg* batch = (sa_GameLogMsg*)hteValPtr(client->logbatch, sarray, elem);
         GameLogMsg nmsg      = { .timestamp = timestamp, .level = level, .msg = logmsg };
-        saPushC(batch, opaque, &nmsg);
+        saPushC(batch, GameLogMsg, &nmsg);
     } else {
         strDestroy(&logmsg);
     }

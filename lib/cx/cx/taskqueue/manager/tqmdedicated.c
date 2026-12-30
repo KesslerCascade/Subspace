@@ -11,6 +11,8 @@
 // ==================== Auto-generated section ends ======================
 #include "cx/taskqueue/taskqueue_private.h"
 
+STR_CONST(kManagerSuffix, " Manager");
+
 _objfactory_guaranteed TQDedicatedManager* TQDedicatedManager_create()
 {
     TQDedicatedManager* self;
@@ -49,7 +51,8 @@ static int tqManagerThread(Thread* thr)
     return 0;
 }
 
-extern bool TQThreadPoolManager_start(_In_ TQThreadPoolManager* self, _In_ TaskQueue* tq);   // parent
+extern bool TQThreadPoolManager_start(_In_ TQThreadPoolManager* self,
+                                      _In_ TaskQueue* tq);   // parent
 #define parent_start(tq) TQThreadPoolManager_start((TQThreadPoolManager*)(self), tq)
 bool TQDedicatedManager_start(_In_ TQDedicatedManager* self, _In_ TaskQueue* tq)
 {
@@ -57,7 +60,7 @@ bool TQDedicatedManager_start(_In_ TQDedicatedManager* self, _In_ TaskQueue* tq)
         return false;
 
     string thrname = 0;
-    strNConcat(&thrname, tq->name, _S" Manager");
+    strNConcat(&thrname, tq->name, kManagerSuffix);
     self->mgrthread = thrCreate(tqManagerThread, thrname, stvar(object, self), stvar(object, tq));
     strDestroy(&thrname);
 

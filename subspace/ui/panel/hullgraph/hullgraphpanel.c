@@ -10,12 +10,12 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
-#include <iup_plot.h>
 #include "control/controlserver.h"
 #include "run/hulltracker.h"
 #include "run/runinfo.h"
+#include "ui/panel/hullgraph/hullseries.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iupsetobj.h"
+#include "ui/widget/colors.h"
 
 _objfactory_guaranteed HullGraphPanel* HullGraphPanel_create(SubspaceUI* ui)
 {
@@ -39,20 +39,9 @@ _objinit_guaranteed bool HullGraphPanel_init(_In_ HullGraphPanel* self)
     // Autogen ends -------
 }
 
-void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
+static void updateSector(HullGraphPanel* self, RunInfo* run, int64 sectorpoint)
 {
-    int64 savepoint = 0, sectorpoint = 0;
-    bool replay = false;
-
-    stvlNext(params, int64, &savepoint);
-    stvlNext(params, int64, &sectorpoint);
-    stvlNext(params, bool, &replay);
-
     string temp = 0;
-
-    RunInfo* run = subspaceRun(self->ss);
-    if (!run)
-        return;
 
     spointFormat(&temp, sectorpoint);
 
@@ -74,80 +63,88 @@ void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref even
         HullTotals total = { 0 };
         hulltrackerGetSector(tracker, sectorpoint, &total);
 
-        // get the index of the plot sample for the sector's bar
         int32 idx = saFind(self->sectoridx, int64, sectorpoint);
-        if (idx >= 0) {
-            IupPlotSetSampleStr(self->plot, self->repairds, idx, strC(temp), total.repair);
-            IupPlotSetSampleStr(self->plot, self->ds[0], idx, "", total.projectile);
-            IupPlotSetSampleStr(self->plot, self->ds[1], idx, "", total.missile);
-            IupPlotSetSampleStr(self->plot, self->ds[2], idx, "", total.beam);
-            IupPlotSetSampleStr(self->plot, self->ds[3], idx, "", total.asteroid);
-            IupPlotSetSampleStr(self->plot, self->ds[4], idx, "", total.solarflare);
-            IupPlotSetSampleStr(self->plot, self->ds[5], idx, "", total.asb);
-            IupPlotSetSampleStr(self->plot, self->ds[6], idx, "", total.systemdestroyed);
-            IupPlotSetSampleStr(self->plot, self->ds[7], idx, "", total.event);
-            IupPlotSetSampleStr(self->plot, self->ds[8], idx, "", total.other);
-        } else {
+        if (idx < 0) {
             // new sector we haven't seen before, probably crystal
             idx = saPush(&self->sectoridx, int64, sectorpoint);
-            IupPlotInsertStr(self->plot, self->repairds, idx, strC(temp), total.repair);
-            IupPlotInsertStr(self->plot, self->ds[0], idx, "", total.projectile);
-            IupPlotInsertStr(self->plot, self->ds[1], idx, "", total.missile);
-            IupPlotInsertStr(self->plot, self->ds[2], idx, "", total.beam);
-            IupPlotInsertStr(self->plot, self->ds[3], idx, "", total.asteroid);
-            IupPlotInsertStr(self->plot, self->ds[4], idx, "", total.solarflare);
-            IupPlotInsertStr(self->plot, self->ds[5], idx, "", total.asb);
-            IupPlotInsertStr(self->plot, self->ds[6], idx, "", total.systemdestroyed);
-            IupPlotInsertStr(self->plot, self->ds[7], idx, "", total.event);
-            IupPlotInsertStr(self->plot, self->ds[8], idx, "", total.other);
+            barchartInsertCategory(self->chart, idx, NULL);
+        }
+        barchartSetCategory(self->chart, idx, temp);
+        for (int i = 0; i < HGS_Count; i++) {
+            barchartSetValue(self->chart, i, idx, hullSeriesValue(&total, i));
         }
         objRelease(&tracker);
     }
 
-    if (!replay)
-        IupSetAttribute(self->plot, "REDRAW", NULL);
-
 out:
     strDestroy(&temp);
     objRelease(&sec);
+}
+
+// Fills a new chart with what the loaded run has so far
+static void loadRun(HullGraphPanel* self)
+{
+    RunInfo* run = subspaceRun(self->ss);
+    if (!run)
+        return;
+
+    sa_int64 sectors;
+    saInit(&sectors, int64, 8);
+    runinfoListSectors(run, &sectors);
+
+    hullgraphpanelClear(self);
+    foreach (sarray, idx, int64, sectorpoint, sectors) {
+        updateSector(self, run, sectorpoint);
+    }
+
+    saDestroy(&sectors);
+    objRelease(&run);
+}
+
+void HullGraphPanel_onHullUpdate(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    bool replay = false;
+
+    stvlNext(params, int64, &savepoint);
+    stvlNext(params, int64, &sectorpoint);
+    stvlNext(params, bool, &replay);
+
+    RunInfo* run = subspaceRun(self->ss);
+    if (!run)
+        return;
+
+    updateSector(self, run, sectorpoint);
+    if (!replay)
+        barchartRedraw(self->chart);
+
     objRelease(&run);
 }
 
 void HullGraphPanel_onHullReset(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
 {
     hullgraphpanelClear(self);
+    barchartRedraw(self->chart);
 }
 
 void HullGraphPanel_onHullRefresh(_In_ HullGraphPanel* self, _In_opt_ strref event, stvlist* params)
 {
-    IupSetAttribute(self->plot, "REDRAW", NULL);
+    barchartRedraw(self->chart);
 }
 
 extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool HullGraphPanel_make(_In_ HullGraphPanel* self)
 {
-    self->plot = IupPlot();
-
-    IupSetAttribute(self->plot, "FGCOLOR", "255 255 255");
-    IupSetAttribute(self->plot, "AXS_YAUTOMIN", "NO");
-    IupSetAttribute(self->plot, "AXS_XTICKAUTO", "NO");
-    IupSetAttribute(self->plot, "AXS_XTICKMINORDIVISION", "1");
-    IupSetAttribute(self->plot, "AXS_YTIPFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "TIPFORMAT", "%0s: %.0s%s");
-
-    IupSetAttribute(self->plot, "LEGEND", "YES");
-    IupSetAttribute(self->plot, "LEGENDPOS", "RIGHTMARGIN");
-
-    self->h = IupBackgroundBox(self->plot);
-    IupSetAttribute(self->h, "BGCOLOR", panelbg);
-    iupSetObj(self->h, self, ObjNone, self->ui);
+    self->chart = barchartCreate(colorPanel, colorText, 1);
+    self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the hull tracker
     ssuiListen(self->ui, self, HullGraphPanel_onHullUpdate, _S"Hull_Update");
     ssuiListen(self->ui, self, HullGraphPanel_onHullReset, _S"Hull_Reset");
     ssuiListen(self->ui, self, HullGraphPanel_onHullRefresh, _S"Hull_Refresh");
 
+    loadRun(self);
     return parent_make();
 }
 
@@ -156,139 +153,17 @@ void HullGraphPanel_clear(_In_ HullGraphPanel* self)
     string temp = 0;
 
     saClear(&self->sectoridx);
-    IupSetAttribute(self->plot, "CLEAR", "1");
-
-    // repair is the first dataset since it's in the background
-    IupPlotBegin(self->plot, 1);
+    barchartClear(self->chart);
     for (int i = 1; i <= 8; i++) {
         saPush(&self->sectoridx, int64, SPOINT(i, 0));
         strFromInt32(&temp, i, 10);
-        IupPlotAddStr(self->plot, strC(temp), 0);
+        barchartInsertCategory(self->chart, i - 1, temp);
     }
-    self->repairds = IupPlotEnd(self->plot);
-
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_repair"));
-    IupSetAttribute(self->plot, "DS_COLOR", "40 200 40");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "10");   // slightly wider
-    // NOT stacked, no label
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
+    for (int i = 0; i < HGS_Count; i++) {
+        barchartAddSeries(self->chart,
+                          langGet(self->ss, (strref)hullSeries[i].name),
+                          hullSeries[i].style);
     }
-    self->ds[0] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_projectile"));
-    IupSetAttribute(self->plot, "DS_COLOR", "200 40 40");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[1] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_missile"));
-    IupSetAttribute(self->plot, "DS_COLOR", "160 160 160");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[2] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_beam"));
-    IupSetAttribute(self->plot, "DS_COLOR", "100 100 240");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[3] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_asteroid"));
-    IupSetAttribute(self->plot, "DS_COLOR", "40 200 200");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[4] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_solarflare"));
-    IupSetAttribute(self->plot, "DS_COLOR", "200 120 120");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[5] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_asb"));
-    IupSetAttribute(self->plot, "DS_COLOR", "200 40 200");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[6] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_systemdestroyed"));
-    IupSetAttribute(self->plot, "DS_COLOR", "240 120 40");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[7] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_event"));
-    IupSetAttribute(self->plot, "DS_COLOR", "200 200 0");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
-
-    IupPlotBegin(self->plot, 1);
-    for (int i = 1; i <= 8; i++) {
-        IupPlotAddStr(self->plot, "", 0);
-    }
-    self->ds[8] = IupPlotEnd(self->plot);
-    IupSetStrAttribute(self->plot, "DS_NAME", langGetC(self->ss, "damagesource_other"));
-    IupSetAttribute(self->plot, "DS_COLOR", "255 170 255");
-    IupSetAttribute(self->plot, "DS_MODE", "BAR");
-    IupSetAttribute(self->plot, "DS_BARLABEL", "YES");
-    IupSetAttribute(self->plot, "DS_BARLABELFORMAT", "%.0f");
-    IupSetAttribute(self->plot, "DS_BARSPACING", "40");
-    IupSetAttribute(self->plot, "DS_BARSTACKED", "YES");
 
     strDestroy(&temp);
 }
@@ -296,6 +171,7 @@ void HullGraphPanel_clear(_In_ HullGraphPanel* self)
 void HullGraphPanel_destroy(_In_ HullGraphPanel* self)
 {
     // Autogen begins -----
+    objRelease(&self->chart);
     saDestroy(&self->sectoridx);
     // Autogen ends -------
 }

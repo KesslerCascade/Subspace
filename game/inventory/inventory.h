@@ -9,10 +9,18 @@ typedef struct InvItem {
     InventoryType typ;
     InventoryLocation loc;
 
+    Blueprint* bprint;   // only set while scanning, and not for installed augments
     bool ignore;       // for scanning purposes
 } InvItem;
 saDeclare(InvItem);
-extern STypeOps InvItem_ops;
+
+stDeclare(InvItem);
+#define SType_InvItem                         InvItem*
+#define STStorageType_InvItem                 InvItem
+#define STypeArg_InvItem(type, val)           stgeneric(opaque, &(val))
+#define STypeArgPtr_InvItem(type, val)        &stgeneric(opaque, val)
+#define STypeCheckedArg_InvItem(type, val)    stType(type), stArg(type, val)
+#define STypeCheckedPtrArg_InvItem(type, val) stType(type), stArgPtr(type, val)
 
 int invCount(InventoryType typ, strref name, InventoryLocation where);
 bool invMove(InventoryType typ, strref name, InventoryLocation from, InventoryLocation to);

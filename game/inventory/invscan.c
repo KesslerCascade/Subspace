@@ -1,3 +1,4 @@
+#include "control/runlog.h"
 #include "ftl/stdlib.h"
 
 #include "ftl/blueprintmanager.h"
@@ -12,6 +13,7 @@
 #include "ftl/weaponsystem.h"
 #include "ftl/worldmanager.h"
 #include "inventory.h"
+#include "subspacegame.h"
 
 // size to 13 by default -- up to 4 weapons, 3 drones, 4 cargo, 1 overflow, 1 augment overflow
 static sa_InvItem sitems;
@@ -20,17 +22,17 @@ static bool sitems_init = false;
 static void invScanReset(void)
 {
     if (!sitems_init) {
-        saInit(&sitems, custom(opaque(InvItem), InvItem_ops), 13);
+        saInit(&sitems, InvItem, 13);
         sitems_init = true;
     }
     saClear(&sitems);
 }
 
-static void invScanAdd(InventoryType typ, const char* name, InventoryLocation loc)
+static void invScanAdd(InventoryType typ, const char* name, InventoryLocation loc, void* bprint)
 {
-    InvItem nitem = { .typ = typ, .loc = loc };
-    strDup(&nitem.name, name);
-    saPushC(&sitems, opaque, &nitem);
+    InvItem nitem = { .typ = typ, .loc = loc, .bprint = (Blueprint*)bprint };
+    strDup(&nitem.name, (strref)name);
+    saPushC(&sitems, InvItem, &nitem);
 }
 
 static void invScanPopulateWeapons(ShipManager* sm)
@@ -46,7 +48,7 @@ static void invScanPopulateWeapons(ShipManager* sm)
         WeaponBlueprint* bp = *pf ? ProjectileFactory_blueprint(*pf) : NULL;
         basic_string* wname = bp ? Blueprint_name(bp) : NULL;
         if (wname)
-            invScanAdd(INVT_Weapon, wname->buf, INVL_Weapons);
+            invScanAdd(INVT_Weapon, wname->buf, INVL_Weapons, bp);
     }
 }
 
@@ -60,7 +62,7 @@ static void invScanPopulateDrones(ShipManager* sm) {
         DroneBlueprint* bp  = *d ? Drone_blueprint(*d) : NULL;
         basic_string* dname = bp ? Blueprint_name(bp) : NULL;
         if (dname)
-            invScanAdd(INVT_Drone, dname->buf, INVL_Drones);
+            invScanAdd(INVT_Drone, dname->buf, INVL_Drones, bp);
     }
 }
 
@@ -72,7 +74,7 @@ static void invScanPopulateAugmentRecurse(AugListItem* item)
     if (item->key.len > 0) {
         // break out multiple of the same augmentation into seprate items
         for (int i = 0; i < item->value; i++) {
-            invScanAdd(INVT_Augment, item->key.buf, INVL_Augments);
+            invScanAdd(INVT_Augment, item->key.buf, INVL_Augments, NULL);
         }
     }
 
@@ -97,16 +99,16 @@ static void invScanPopulateEquipBox(EquipmentBox* eb, InventoryLocation loc)
             WeaponBlueprint* bp = ProjectileFactory_blueprint(item->pWeapon);
             basic_string* wname = bp ? Blueprint_name(bp) : NULL;
             if (wname)
-                invScanAdd(INVT_Weapon, wname->buf, loc);
+                invScanAdd(INVT_Weapon, wname->buf, loc, bp);
         } else if (item->pDrone) {
             DroneBlueprint* bp  = Drone_blueprint(item->pDrone);
             basic_string* dname = bp ? Blueprint_name(bp) : NULL;
             if (dname)
-                invScanAdd(INVT_Drone, dname->buf, loc);
+                invScanAdd(INVT_Drone, dname->buf, loc, bp);
         } else if (item->augment) {
             basic_string* aname = Blueprint_name(item->augment);
             if (aname)
-                invScanAdd(INVT_Augment, aname->buf, loc);
+                invScanAdd(INVT_Augment, aname->buf, loc, item->augment);
         }
     }
 }
@@ -137,6 +139,28 @@ static void invScanPopulateOverflow(CommandGui* gui)
     invScanPopulateEquipBox((EquipmentBox*)overaugBox, INVL_Overflow);
 }
 
+// Logs what an item gained from an event is worth
+static void invScanLogValue(InvItem* item)
+{
+    if (gc.loadingGame || !strEq(gc.curInvSource, _S"Event"))
+        return;
+
+    Blueprint* bp = item->bprint;
+    if (!bp && item->typ == INVT_Augment) {
+        basic_string name;
+        basic_string_set(&name, strC(item->name));
+        bp = (Blueprint*)BlueprintManager_GetAugmentBlueprint(Blueprints, &name);
+        basic_string_destroy(&name);
+    }
+
+    if (bp)
+        runLogSend(&Log_InvValue,
+                   InventoryTypeNames[item->typ],
+                   item->name,
+                   Blueprint_cost(bp),
+                   item->typ != INVT_Augment);
+}
+
 void invScanProcessItem(InvItem* item)
 {
     // check if it's where it was last
@@ -152,6 +176,7 @@ void invScanProcessItem(InvItem* item)
         } else {
             // not found, must be new
             invAdd(item->typ, item->name, item->loc);
+            invScanLogValue(item);
             loc = invFindAndIgnore(item->typ, item->name, item->loc);   // mark it as ignored
         }
     }
@@ -159,6 +184,9 @@ void invScanProcessItem(InvItem* item)
 
 void invScan(void)
 {
+    if (gc.replacingShip)
+        return;
+
     invScanReset();
 
     // Phase 1: populate scan list from actual ship inventory

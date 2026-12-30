@@ -21,13 +21,17 @@ void registerAllFeatures(FeatureRegistry *reg)
 {
     Subspace* ss = reg->ss;
 
+    registerFeature(reg, combatlogCreate(ss));
     registerFeature(reg, frameadvCreate(ss));
     registerFeature(reg, infoblockCreate(ss));
+    registerFeature(reg, quantumslipstreamCreate(ss));   // called Mods
     registerFeature(reg, numerichullCreate(ss));
     registerFeature(reg, practicemodeCreate(ss));
     registerFeature(reg, runtrackerCreate(ss));
     registerFeature(reg, savemanagerCreate(ss));
     registerFeature(reg, screenshotCreate(ss));
+    registerFeature(reg, seededrunsCreate(ss));
     registerFeature(reg, timewarpCreate(ss));
     registerFeature(reg, tweaksCreate(ss));
+    registerFeature(reg, weapontrainingCreate(ss));
 }

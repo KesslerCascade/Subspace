@@ -1,5 +1,6 @@
 #include "control/controlclient.h"
 #include "control/runlog.h"
+#include "feature/seededruns.h"
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
@@ -8,11 +9,18 @@
 
 // ---- Hooks ----------------
 
+int subspace_StarMap_GenerateMap_pre(StarMap* self, bool bTutorial, bool useOldSeed)
+{
+    seededRunBeginSector(self);
+    return 1;
+}
+
 Location*
 subspace_StarMap_GenerateMap_post(Location* ret, StarMap* self, bool bTutorial, bool useOldSeed)
 {
     Sector* cur = self ? StarMap_currentSector(self) : NULL;
     gs.gameTime = 0;
+    seededRunEndSector(self);
 
     if (cur) {
         ControlMsg* msg = controlMsgCreate(_S"Sector");
@@ -36,7 +44,10 @@ subspace_StarMap_GenerateMap_post(Location* ret, StarMap* self, bool bTutorial, 
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
-    return hookFunction(base, StarMap_GenerateMap, NULL, subspace_StarMap_GenerateMap_post);
+    return hookFunction(base,
+                        StarMap_GenerateMap,
+                        subspace_StarMap_GenerateMap_pre,
+                        subspace_StarMap_GenerateMap_post);
 }
 
 Patch patch_StarMap_GenerateMap = {

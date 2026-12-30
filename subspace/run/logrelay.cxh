@@ -9,7 +9,7 @@ interface LogSubscriber {
 }
 
 class SubscriberInfo implements Sortable implements Hashable {
-    weak:ObjInst subscriber;
+    weak[ObjInst] subscriber;
     bool ui;
     factory create(ObjInst* subscriber, bool ui);
 }
@@ -18,11 +18,11 @@ class RunInfo;
 class LogRelay
 {
     Subspace *ss;
-    object:TRFifo replayqueue;
+    object[TRFifo] queue;
     RWLock lock;
 
-    hashtable:string:sarray logsubs;
-    hashtable:object:none subscribers;
+    hashtable[string,sarray] logsubs;
+    hashtable[object,none] subscribers;
 
     bool subscribe(ObjInst* subscriber, strref id);
     bool subscribeUI(ObjInst* subscriber, strref id);
@@ -35,8 +35,8 @@ class LogRelay
 
 class LogDispatch extends ComplexTask
 {
-    object:ObjInst subscriber;
-    object:LogEnt ent;
+    object[ObjInst] subscriber;
+    object[LogEnt] ent;
     bool replay;
     bool reset;
     bool complete;

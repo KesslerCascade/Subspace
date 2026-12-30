@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "control/controlserver.h"
+#include "feature/combatlog/combatlog.h"
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtrackerpage.h"
 #include "feature/savemanager/savemanager.h"
@@ -44,24 +45,26 @@ void RunTracker_applyDefaultSettings(_In_ RunTracker* self)
     return;
 }
 
+// Turns off and locks a feature that needs the run tracker while that is off
+static void updateDependent(_In_opt_ SubspaceFeature* feat, bool enabled)
+{
+    if (!feat)
+        return;
+
+    if (!enabled)
+        featureEnable(feat, false);
+    withWriteLock (&feat->lock) {
+        feat->locked = !enabled;
+    }
+}
+
 extern void SubspaceFeature_enable(_In_ SubspaceFeature* self, bool enabled);   // parent
 #define parent_enable(enabled) SubspaceFeature_enable((SubspaceFeature*)(self), enabled)
 void RunTracker_enable(_In_ RunTracker* self, bool enabled)
 {
     if (!featureIsLocked(self)) {
-        SaveManager* smfeat = fregGet(SaveManager, self->ss->freg);
-        if (smfeat) {
-            if (enabled) {
-                withWriteLock (&smfeat->lock) {
-                    smfeat->locked = false;
-                }
-            } else {
-                featureEnable(smfeat, false);
-                withWriteLock (&smfeat->lock) {
-                    smfeat->locked = true;
-                }
-            }
-        }
+        updateDependent(SubspaceFeature(fregGet(SaveManager, self->ss->freg)), enabled);
+        updateDependent(SubspaceFeature(fregGet(CombatLog, self->ss->freg)), enabled);
 
         parent_enable(enabled);
     }

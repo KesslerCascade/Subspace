@@ -1,6 +1,8 @@
 // ==================== Auto-generated section begins ====================
 // clang-format off
 // Do not modify the contents of this section; any changes will be lost!
+#include <cx/struct/struct.h>
+#include <cx/string.h>
 Method_ClassIf Method_ClassIf_tmpl = {
     ._size = sizeof(Method_ClassIf),
 };
@@ -15,6 +17,18 @@ Member_ClassIf Member_ClassIf_tmpl = {
 
 Class_ClassIf Class_ClassIf_tmpl = {
     ._size = sizeof(Class_ClassIf),
+};
+
+StructDef_ClassIf StructDef_ClassIf_tmpl = {
+    ._size = sizeof(StructDef_ClassIf),
+};
+
+StructSetDef_ClassIf StructSetDef_ClassIf_tmpl = {
+    ._size = sizeof(StructSetDef_ClassIf),
+};
+
+ClassSetDef_ClassIf ClassSetDef_ClassIf_tmpl = {
+    ._size = sizeof(ClassSetDef_ClassIf),
 };
 
 static ObjIface* _ifimpl_Param[] = {
@@ -54,6 +68,16 @@ ObjClassInfo Method_clsinfo = {
     .ifimpl = _ifimpl_Method,
 };
 
+static ObjIface* _ifimpl_PropDef[] = {
+    NULL
+};
+
+ObjClassInfo PropDef_clsinfo = {
+    .instsize = sizeof(PropDef),
+    .destroy = (void(*)(void*))PropDef_destroy,
+    .ifimpl = _ifimpl_PropDef,
+};
+
 static Sortable _impl_Interface_Sortable = {
     ._size = sizeof(Sortable),
     ._implements = (ObjIface*)&Sortable_tmpl,
@@ -78,6 +102,16 @@ ObjClassInfo Interface_clsinfo = {
     .init = (bool(*)(void*))Interface_init,
     .destroy = (void(*)(void*))Interface_destroy,
     .ifimpl = _ifimpl_Interface,
+};
+
+static ObjIface* _ifimpl_TypeNode[] = {
+    NULL
+};
+
+ObjClassInfo TypeNode_clsinfo = {
+    .instsize = sizeof(TypeNode),
+    .destroy = (void(*)(void*))TypeNode_destroy,
+    .ifimpl = _ifimpl_TypeNode,
 };
 
 static Sortable _impl_Member_Sortable = {
@@ -131,14 +165,80 @@ ObjClassInfo Class_clsinfo = {
     .ifimpl = _ifimpl_Class,
 };
 
-static ObjIface* _ifimpl_ComplexArrayType[] = {
+static Sortable _impl_StructDef_Sortable = {
+    ._size = sizeof(Sortable),
+    ._implements = (ObjIface*)&Sortable_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))StructDef_cmp,
+};
+
+static StructDef_ClassIf _impl_StructDef_StructDef_ClassIf = {
+    ._size = sizeof(StructDef_ClassIf),
+    ._implements = (ObjIface*)&StructDef_ClassIf_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))StructDef_cmp,
+};
+
+static ObjIface* _ifimpl_StructDef[] = {
+    (ObjIface*)&_impl_StructDef_Sortable,
+    (ObjIface*)&_impl_StructDef_StructDef_ClassIf,
     NULL
 };
 
-ObjClassInfo ComplexArrayType_clsinfo = {
-    .instsize = sizeof(ComplexArrayType),
-    .destroy = (void(*)(void*))ComplexArrayType_destroy,
-    .ifimpl = _ifimpl_ComplexArrayType,
+ObjClassInfo StructDef_clsinfo = {
+    .instsize = sizeof(StructDef),
+    .classif = (ObjIface*)&StructDef_ClassIf_tmpl,
+    .init = (bool(*)(void*))StructDef_init,
+    .destroy = (void(*)(void*))StructDef_destroy,
+    .ifimpl = _ifimpl_StructDef,
+};
+
+static Sortable _impl_StructSetDef_Sortable = {
+    ._size = sizeof(Sortable),
+    ._implements = (ObjIface*)&Sortable_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))StructSetDef_cmp,
+};
+
+static StructSetDef_ClassIf _impl_StructSetDef_StructSetDef_ClassIf = {
+    ._size = sizeof(StructSetDef_ClassIf),
+    ._implements = (ObjIface*)&StructSetDef_ClassIf_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))StructSetDef_cmp,
+};
+
+static ObjIface* _ifimpl_StructSetDef[] = {
+    (ObjIface*)&_impl_StructSetDef_Sortable,
+    (ObjIface*)&_impl_StructSetDef_StructSetDef_ClassIf,
+    NULL
+};
+
+ObjClassInfo StructSetDef_clsinfo = {
+    .instsize = sizeof(StructSetDef),
+    .classif = (ObjIface*)&StructSetDef_ClassIf_tmpl,
+    .destroy = (void(*)(void*))StructSetDef_destroy,
+    .ifimpl = _ifimpl_StructSetDef,
+};
+
+static Sortable _impl_ClassSetDef_Sortable = {
+    ._size = sizeof(Sortable),
+    ._implements = (ObjIface*)&Sortable_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))ClassSetDef_cmp,
+};
+
+static ClassSetDef_ClassIf _impl_ClassSetDef_ClassSetDef_ClassIf = {
+    ._size = sizeof(ClassSetDef_ClassIf),
+    ._implements = (ObjIface*)&ClassSetDef_ClassIf_tmpl,
+    .cmp = (intptr (*)(void*, void*, uint32))ClassSetDef_cmp,
+};
+
+static ObjIface* _ifimpl_ClassSetDef[] = {
+    (ObjIface*)&_impl_ClassSetDef_Sortable,
+    (ObjIface*)&_impl_ClassSetDef_ClassSetDef_ClassIf,
+    NULL
+};
+
+ObjClassInfo ClassSetDef_clsinfo = {
+    .instsize = sizeof(ClassSetDef),
+    .classif = (ObjIface*)&ClassSetDef_ClassIf_tmpl,
+    .destroy = (void(*)(void*))ClassSetDef_destroy,
+    .ifimpl = _ifimpl_ClassSetDef,
 };
 
 // ==================== Auto-generated section ends ======================

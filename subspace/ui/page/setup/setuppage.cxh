@@ -2,20 +2,27 @@
 #include "gamemgr/gameinst.cxh"
 
 class SetupPage extends SettingsPage {
-    sarray:string langids;
-    [sorted] sarray:string langnames;
+    sarray[string] langids;
+    [sorted] sarray[string] langnames;
 
-    Ihandle *langselect;
-    Ihandle *ftlloctext;
-    Ihandle *ftlcompatimg;
-    Ihandle *ftlcompatlabel;
-    Ihandle *ftlver;
-    Ihandle *saveoverridecheck;
-    Ihandle *saveoverrideusercheck;
-    Ihandle *saveoverridetext;
-    Ihandle *saveoverridehbox;
+    // these belong to h
+    CxUiDropdown *langselect;
+    CxUiTextField *ftlloctext;
+    CxUiCanvas *ftlcompatimg;
+    CxUiLabel *ftlcompatlabel;
+    CxUiLabel *ftlver;
+    CxUiCheck *saveoverridecheck;
+    CxUiRadioGroup *saveoverridekind;
+    CxUiTextField *saveoverridetext;
+    CxUiButton *saveoverridebrowse;
+    CxUiCheck *updatecheck;     // NULL if this program can't look for updates
+    CxUiButton *updatenow;
+    CxUiLabel *updatestatus;
+
+    string compat;              // unknown, full, partial or incompat
 
     void updateCompatState();
+    void updateUpdates();
     void onValidateStart(strref event, stvlist* params);
     void onValidateFinish(strref event, stvlist* params);
 

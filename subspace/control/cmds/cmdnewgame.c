@@ -9,7 +9,15 @@ void cmdNewGame(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtabl
     int seed        = cfieldValD(int32, fields, _S"seed", 0);
     int difficulty  = cfieldValD(int32, fields, _S"difficulty", 0);
 
+    bool ae       = false;
     RunInfo* nrun = runinfoCreate(inst->ss);
+    if (cfieldVal(bool, fields, _S"ae", &ae))
+        nrun->ae = ae;
+    nrun->stableid = cfieldValD(int64, fields, _S"stableid", 0);
+    withReadLock (&inst->lock) {
+        ginstGetVersion(inst, &nrun->ftlVersion);
+    }
+
     ginstSetRun(inst, nrun);
     runinfoNewGame(nrun, seed, shiptype, shipname, difficulty);
     objRelease(&nrun);

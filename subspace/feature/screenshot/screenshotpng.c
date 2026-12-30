@@ -8,7 +8,7 @@ static void png_write_cb(png_structp png, png_bytep data, size_t sz)
     VFSFile* f = (VFSFile*)png_get_io_ptr(png);
 
     size_t didwrite = 0;
-    vfsWrite(f, data, sz, &didwrite);
+    fileWrite(f, data, sz, &didwrite);
 }
 
 static void png_flush_cb(png_structp png)

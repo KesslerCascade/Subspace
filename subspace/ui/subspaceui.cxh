@@ -1,25 +1,29 @@
 #include <cx/taskqueue.cxh>
 #include "subspace.h"
+#include <cxui.h>
 #include "lang/lang.h"
 
 typedef void (*uiNotifyCallback)(void *self, strref event, stvlist *params);
 
 #define ssuiNotify(self, event, ...) SubspaceUI__notify(self, event, count_macro_args(__VA_ARGS__), (stvar[]){ __VA_ARGS__ })
 
+class CxUiImage;
 class MainWin;
 class SettingsWin;
 class RunHistoryWin;
 [methodprefix ssui] class SubspaceUI {
     Subspace *ss;
-    object:TaskQueue uiq;
+    object[TaskQueue] uiq;
     bool started;
 
-    object:MainWin mainw;
-    object:SettingsWin settingsw;
-    object:RunHistoryWin runhistw;
+    object[MainWin] mainw;
+    object[SettingsWin] settingsw;
+    object[RunHistoryWin] runhistw;
+
+    hashtable[string,object] images;    // by name and DPI; UI thread only
 
     RWLock listenerlock;
-    hashtable:string:sarray listeners;
+    hashtable[string,sarray] listeners;
 
     factory create(Subspace *subspace);
     bool initialize();
@@ -32,14 +36,18 @@ class RunHistoryWin;
     void updateMain(strref panel);
     void updateSettings(strref page);
 
+    [opt] CxUiImage* image(strref name, float32 scale);
+    // One of FTL's own pictures, scaled, but no larger than will fit; see gameImageLoad
+    [opt] CxUiImage* gameImage(strref type, strref name, float32 scale, int32 maxw, int32 maxh);
+
     bool listen(ObjInst* listener, uiNotifyCallback func, strref event);
     unbound void _notify(strref event, int n, stvar params[]);
 }
 
 class UINotifyDispatch extends ComplexTask
 {
-    object:SubspaceUI ui;
+    object[SubspaceUI] ui;
     string event;
-    [noinit] sarray:stvar params;
+    [noinit] sarray[stvar] params;
     factory create(SubspaceUI* ui, strref event, int n, stvar params[]);
 }

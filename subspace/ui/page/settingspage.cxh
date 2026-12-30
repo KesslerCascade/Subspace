@@ -1,25 +1,24 @@
-#include <iup.h>
+#include <cxui.h>
 #include "subspace.h"
 #include "feature/feature.cxh"
 #include "lang/lang.h"
-#include "ui/util/iupsetobj.h"
-#include "ui/util/settip.h"
+#include "ui/page/pageform.h"
 
 class SubspaceUI;
+class CxUiWidget;
 class SettingsPage {
     Subspace *ss;
     SubspaceUI *ui;
 
-    weak:SubspaceFeature owner;
+    weak[SubspaceFeature] owner;
 
-    Ihandle *h;
-    Ihandle *parent;
+    object[CxUiWidget] h;       // everything on the page, from make()
     strref name;
-    string imgname;
+    string imgname;             // the icon in the list, a file in data/ without .svg
     string title;
 
     init();
-    bool make(Ihandle *list);
+    bool make();
     bool show();
     bool update();
 }

@@ -1,6 +1,50 @@
+#include "ui/page/features/featurespage.cxh"
 #include "ui/panel/panel.cxh"
+#include "ui/panel/welcome/gamecard.cxh"
 
+class CxUiTimer;
+class CxUiZBox;
+
+// What the main window shows until FTL has been found and the user is done with it: which copy of
+// FTL to play, which features to turn on, then whether to look for updates. The first part comes back when something is wrong with the
+// copy that was chosen.
 class WelcomePanel extends Panel {
+    sarray[object[GameCard]] games;
+    sarray[object[FeatureCard]] features;
+    object[CxUiTimer] timer;    // looks for FTL being started
+
+    // these belong to h
+    CxUiZBox *steps;
+    CxUiScrollBox *gamelist;
+    CxUiLabel *headline;
+    CxUiLabel *subtitle;
+    CxUiLabel *prompt;
+    CxUiLabel *status;
+    CxUiButton *next;
+    CxUiButton *dismiss;
+    CxUiButton *finish;
+
+    int32 step;
+    int32 problem;              // GameProblem that it was shown for
+    bool searched;              // the search was started
+    bool searching;
+    bool picked;                // by the user, so don't choose another
+    string running;             // the last copy that was seen running
+
     factory create(SubspaceUI *ui);
+    init();
     override make;
+    override update;
+
+    // Whether it should be shown
+    bool active();
+    void showStep(int32 step);
+    // Adds a copy of FTL, unless it's there already, and checks it
+    GameCard *addGame(strref exe, strref store);
+    void pick(GameCard *card);
+    void finish();
+
+    void onFound(strref event, stvlist *params);
+    void onProbe(strref event, stvlist *params);
+    void onValidate(strref event, stvlist *params);
 }

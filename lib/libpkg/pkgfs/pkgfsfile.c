@@ -26,7 +26,7 @@ _objfactory_check PkgFSFile* PkgFSFile_create(PkgFS* prov, PkgDirEnt* ent)
     return self;
 }
 
-bool PkgFSFile_close(_In_ PkgFSFile* self)
+bool PkgFSFile_closeHandle(_In_ PkgFSFile* self)
 {
     objRelease(&self->prov);
     objRelease(&self->ent);
@@ -47,21 +47,23 @@ static bool PkgFSFile_readCompressed(_In_ PkgFSFile* self,
 bool PkgFSFile_read(_In_ PkgFSFile* self, _Out_writes_bytes_to_(sz, *bytesread) void* buf,
                     size_t sz, _Out_ _Deref_out_range_(0, sz) size_t* bytesread)
 {
+    *bytesread = 0;
+    if (!self->ent)
+        return false;   // closed
+
     uint32 canread = (uint32)min(sz, self->ent->size - self->pos);
     size_t didread = 0;
     bool ret       = false;
 
     // special case for EOF
-    if (self->pos == self->ent->size) {
-        *bytesread = 0;
+    if (self->pos == self->ent->size)
         return true;
-    }
 
     if (!self->ent->compressed) {
         // just read from the backing file directly
         withMutex (&self->prov->pkg->filelock) {
-            if (vfsSeek(self->prov->pkg->pkgfile, self->ent->off + self->pos, FS_Set) &&
-                vfsRead(self->prov->pkg->pkgfile, buf, canread, &didread))
+            if (fileSeek(self->prov->pkg->pkgfile, self->ent->off + self->pos, FS_Set) >= 0 &&
+                fileRead(self->prov->pkg->pkgfile, buf, canread, &didread))
                 ret = true;
         }
     } else {
@@ -73,7 +75,7 @@ bool PkgFSFile_read(_In_ PkgFSFile* self, _Out_writes_bytes_to_(sz, *bytesread) 
     return true;
 }
 
-bool PkgFSFile_write(_In_ PkgFSFile* self, _In_reads_bytes_(sz) void* buf, size_t sz,
+bool PkgFSFile_write(_In_ PkgFSFile* self, _In_reads_bytes_(sz) const void* buf, size_t sz,
                      _Out_opt_ _Deref_out_range_(0, sz) size_t* byteswritten)
 {
     if (byteswritten)
@@ -89,6 +91,9 @@ int64 PkgFSFile_tell(_In_ PkgFSFile* self)
 
 int64 PkgFSFile_seek(_In_ PkgFSFile* self, int64 off, FSSeekType seektype)
 {
+    if (!self->ent)
+        return -1;   // closed
+
     switch (seektype) {
     case FS_Set:
         self->pos = (uint32)clamp(off, 0, self->ent->size);

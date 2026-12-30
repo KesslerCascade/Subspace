@@ -1,12 +1,15 @@
 /.vs
 /.vscode/*.json
 /build
+/cache
 /db
 /log
+/mods
 /runs
 /screenshots
 /subspace.json
 /subspace.dat
 /subspace/.vs
+/subspace-update.pem
 /game/.vs
 *.swp

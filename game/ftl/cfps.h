@@ -21,6 +21,9 @@ DECLFUNC(CFPS_OnLoop);
 typedef float (*FUNCTYPE(CFPS_GetSpeedFactor))(CFPS* self);
 DECLFUNC(CFPS_GetSpeedFactor);
 
+#define CFPS_SPEED_PER_MS     0.016f   // the speed factor is 16 per second of real time
+#define CFPS_MAX_SPEED_FACTOR 0.5f     // FTL never makes a longer step than this
+
 DECLSYM(CFPS_SpeedFactor_offset);
 DECLSYM(CFPS_fps_offset);
 

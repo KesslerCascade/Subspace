@@ -78,6 +78,20 @@ DisasmTrace ShipStatus_RenderEvadeOxygen_trace = {
     .out  = { &SYM(CSurface_GL_SetColor) }
 };
 
+DisasmTrace ShipStatus_RenderEvadeOxygen_evade_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(ShipStatus_RenderEvadeOxygen),
+    .ops  = { { DT_OP(SKIP), .imin = 8, .imax = 16 },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_MATCH },
+                .args   = { { REG_ECX }, { REG_ECX } },
+                .argsym = { 0, &SYM(ShipStatus_ship_offset) } },   // this->ship
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL ShipManager::GetNetDodgeFactor
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_GetNetDodgeFactor) }
+};
+
 DisasmTrace ShipStatus_LinkShip_trace_v1 = {
     .c    = DTRACE_ADDR,
     .csym = &SYM(ShipStatus_LinkShip),

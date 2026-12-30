@@ -29,15 +29,19 @@ void registerFeature(SubspaceFeature* feature)
 void registerAllFeatures()
 {
     registerFeature(&Base_feature);
+    registerFeature(&CombatLog_feature);
     registerFeature(&InfoBlock_feature);
     registerFeature(&TimeWarp_feature);
     registerFeature(&FrameAdv_feature);
     registerFeature(&NumericHull_feature);
     registerFeature(&PracticeMode_feature);
+    registerFeature(&QuantumSlipstream_feature);
     registerFeature(&RunTracker_feature);
     registerFeature(&SaveManager_feature);
     registerFeature(&Screenshot_feature);
+    registerFeature(&SeededRuns_feature);
     registerFeature(&Tweaks_feature);
+    registerFeature(&WeaponTraining_feature);
 }
 
 SubspaceFeature* getFeature(strref name)

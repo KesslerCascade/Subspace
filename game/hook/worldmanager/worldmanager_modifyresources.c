@@ -1,7 +1,13 @@
 #include "feature/runtracker.h"
+#include "ftl/powermanager.h"
+#include "ftl/shipmanager.h"
+#include "ftl/shipsystem.h"
 #include "ftl/worldmanager.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
+#include "inventory/systems.h"
+#include "inventory/upgrades.h"
 
 #include "hook/hook.h"
 #include "patch/patchlist.h"
@@ -17,6 +23,9 @@ int subspace_WorldManager_ModifyResources_pre(WorldManager* self, LocationEvent*
     if (RunTracker_feature.enabled) {
         invScan();
         resourceScan();
+        systemScan();
+        crewScan();
+        upgradeEventStart();
     }
 
     eventSourceSet(Scrap, &eventsrc_scrap, _S"Event");
@@ -32,6 +41,9 @@ LocationEvent* subspace_WorldManager_ModifyResources_post(LocationEvent* ret, Wo
     if (RunTracker_feature.enabled) {
         invScan();
         resourceScan();
+        systemScan();
+        crewScan();
+        upgradeEventFinish();
     }
 
     eventSourceFinish(Scrap, &eventsrc_scrap);
@@ -54,5 +66,11 @@ static bool apply(addr_t base, Patch* p, PatchState* ps)
 Patch patch_WorldManager_ModifyResources = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
-    .requiredSymbols = { &SYM(WorldManager_ModifyResources), 0 }
+    .requiredSymbols = { &SYM(WorldManager_ModifyResources),
+                        &SYM(ShipManager_vSystemList_offset),
+                        &SYM(ShipSystem_iSystemType_offset),
+                        &SYM(ShipSystem_level_offset),
+                        &SYM(PowerManager_GetPowerManager),
+                        &SYM(PowerManager_maxPower_offset),
+                        0 }
 };

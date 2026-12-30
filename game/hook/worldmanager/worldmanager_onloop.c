@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "ftl/cfps.h"
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
@@ -13,11 +14,19 @@ int WorldManager_OnLoop_pre(WorldManager* self)
     return 1;
 }
 
+void WorldManager_OnLoop_post(WorldManager* self)
+{
+    combatScan(self);
+}
+
 // ---- Patch ----------------
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
-    return hookFunction(base, WorldManager_OnLoop, WorldManager_OnLoop_pre, NULL);
+    return hookFunction(base,
+                        WorldManager_OnLoop,
+                        WorldManager_OnLoop_pre,
+                        WorldManager_OnLoop_post);
 }
 
 Patch patch_WorldManager_OnLoop = {

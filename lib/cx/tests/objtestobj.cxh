@@ -41,5 +41,242 @@ class TestCls4b extends TestCls4a {
 }
 
 class TestCls5 extends TestCls1 implements Sortable {
+    sarray[sarray] rows;    // elements that don't say what they hold
+    factory create();
+}
+
+struct TestStr1 {
+    int32 intval;
+    sarray[int32] arrval;
+    string strval;
+}
+
+struct TestStr2 {
+    string yahoo;
+    struct[TestStr1] subst;
+    hashtable[string, int32] tags;
+    sarray[struct[TestStr1]] arrayofstructs;
+    hashtable[string,sarray[sarray[struct[TestStr1]]]] hashofdblarrstr;
+    int32 fixedarr[50];
+}
+
+// Fixed C array members. TestStr2::fixedarr is int32, which has no destructor and so cannot
+// show whether arrsize is honored; these have managed element types, where mishandling
+// arrsize leaks every element past the first.
+struct TestStrFixed {
+    string names[4];
+    struct[TestStr1] substs[3];
+    int32 nums[8];
+}
+
+// Wire names that are not the declared identifiers. [serializeas] is what lets a document keep
+// a spelling the C side cannot use -- a hyphen, a reserved word, a name the struct has since
+// renamed -- so the two only have to agree here.
+struct TestStrRename {
+    [serializeas id] int32 ident;
+    [serializeas display-name] string label;
+    int32 plain;
+}
+
+// Re-declares compound member types that TestStr1/TestStr2/TestStrP also declare. cxautogen
+// scopes the generated descriptor symbols per owning struct, so these are distinct objects;
+// they must still intern to one canonical pointer apiece.
+struct TestStrDup {
+    sarray[int32] arrval;
+    hashtable[string, int32] tags;
+    structp[TestStr1] knownptr;
+}
+
+structset TestStrSet {
+    TestStr1,
+    TestStr2
+}
+
+// A second, disjoint set. Every `structp[AnySet]` runtime descriptor has the same registry key
+// -- id, size, and params, none of which a set participates in -- so they all intern to one
+// pointer whose `ext` is whichever set registered first. Two sets in one process is what makes
+// that visible, and what pins the rule that a slot's set comes from its schema.
+structset TestStrSet2 {
+    TestStrFixed,
+    TestStrRename
+}
+
+struct TestStrP {
+    structp[TestStr1] knownptr;
+    structp[TestStrSet] dynptr;
+    structp[TestStrSet2] dynptr2;
+    sarray[structp[TestStr1]] arrknown;
+    object[TestCls4] testobj;
+    sarray[object[TestCls5]] testobjarr;
+    hashtable[string, object[TestCls1]] testspecobjhash;
+    hashtable[string, object] testgenobjhash;
+}
+
+class StrRefCls  {
+    struct[TestStrP] substr;
+    structp[TestStrP] strp;
+}
+
+// stvar is a fully dynamic slot: no element/value type parameter names what it holds, since
+// that is only known -- and only nameable on the wire -- from the value itself at write time.
+struct TestStrVar {
+    stvar simple;
+    sarray[stvar] vals;
+    hashtable[string, stvar] tagged;
+}
+
+// Serialization fixtures. [serialize] opts a class in to generated reflection; each level of a
+// chain contributes only the members it declares, exactly as init and destroy already do.
+
+[serialize] class SerCls1 {
+    string title;
+    int32 revision;
+    [noserialize] string scratch;
+    factory create();
+}
+
+[serialize] class SerCls2 extends SerCls1 {
+    sarray[int32] nums;
+    struct[TestStr1] sub;
+    factory create();
+}
+
+// Not annotated, and sitting between two levels that are: it contributes no members of its own
+// and carries no wire name, so an instance of it cannot be written at all even though its base
+// serializes perfectly well.
+class SerPlain extends SerCls1 {
+    int32 hidden;
+    factory create();
+}
+
+[serialize] class SerCls3 extends SerPlain {
+    string leaf;
+    factory create();
+}
+
+// Slots that hold other objects: one declared as a base class (so a derived instance needs a
+// type tag), one fully dynamic, and one inside a container.
+[serialize] class SerHolder {
+    object[SerCls1] child;
+    object[ObjInst] anyobj;
+    sarray[object[SerCls1]] kids;
+    factory create();
+}
+
+// Two fully dynamic slots, so the same instance can be reached twice by two paths that both have
+// to be tagged. What SerHolder is for polymorphism, this is for sharing.
+[serialize] class SerAny {
+    object[ObjInst] one;
+    object[ObjInst] two;
+    factory create();
+}
+
+// The class side of [serializeas]. `revision` is inherited from SerCls1 unrenamed, so this also
+// covers a hierarchy where only one level renames anything.
+[serialize] class SerRenamed extends SerCls1 {
+    [serializeas kind] string category;
+    [noserialize] int32 skipped;
+    factory create();
+}
+
+[serialize] class SerCycle {
+    string tag;
+    object[SerCycle] next;
+    factory create();
+}
+
+// Full control over its own representation instead of generated reflection. It still carries a
+// wire name -- being nameable is what makes it readable back -- but no member table.
+class SerCustom implements Serializable {
+    int32 magic;
+    string label;
+    factory create();
+}
+
+// The class counterpart of a structset: a declared vocabulary for slots that hold any of
+// several classes. SerCls3 is deliberately left out so that a class with a perfectly good wire
+// name is still refused by a slot declared over this set.
+classset SerClsSet {
+    SerCls1,
+    SerCustom
+}
+
+// Slots typed by the set rather than by one class. The set resolves the wire name on the way
+// back in with nothing registered on the reader, which is the whole point of declaring one.
+[serialize] class SerSetHolder {
+    object[SerClsSet] item;
+    sarray[object[SerClsSet]] items;
+    factory create();
+}
+// Property fixtures. PropBase covers every allowed type; PropIf's property comes from an
+// interface; PropChild inherits and overrides; PropShape reaches an override from an abstract base.
+
+interface PropIf {
+    [prop label] strref label();
+    [prop label] void setLabel(strref label);
+}
+
+class PropBase implements PropIf {
+    int32 vnum;
+    bool vflag;
+    float32 vf32;
+    float64 vratio;
+    int64 vbig;
+    uint8 vsmall;
+    size_t vsize;
+    string vlabel;
+    int32 vmode;
+    object[PropBase] vpeer;
+    int32 vlimit;
+    int32 vversion;     // bumped by every setter
+    int32 vtag;
+
+    [prop num] int32 num();
+    [prop num] void setNum(int32 v);
+    [prop flag] bool flag();
+    [prop flag] void setFlag(bool v);
+    [prop f32] float32 f32();
+    [prop f32] void setF32(float32 v);
+    [prop ratio] float64 ratio();
+    [prop ratio] void setRatio(float64 v);
+    [prop big] int64 big();
+    [prop big] void setBig(int64 v);
+    [prop small] uint8 small();
+    [prop small] void setSmall(uint8 v);
+    [prop size] size_t size();
+    [prop size] void setSize(size_t v);
+    [prop mode enum] int32 mode();
+    [prop mode enum] void setMode(int32 v);
+    [prop peer] PropBase *peer();
+    [prop peer] void setPeer([in] [opt] PropBase *p);
+    [prop limit] int32 limit();
+    [prop limit] bool setLimit(int32 v);    // refuses anything over 100
+    [prop version ro] int32 version();
+    [prop tag] unbound int32 tag();
+    [prop tag] unbound void setTag(int32 v);
+    factory create();
+}
+
+class PropChild extends PropBase {
+    int32 vextra;
+
+    [prop extra] int32 extra();
+    [prop extra] void setExtra(int32 v);
+    override setNum;    // stores twice the value
+    factory create();
+}
+
+// Implements PropIf without PropBase's other properties; its setLabel adds a prefix.
+class PropOther implements PropIf {
+    string vlabel;
+    factory create();
+}
+
+abstract class PropShape {
+    [prop sides ro] [abstract] int32 sides();
+}
+
+class PropSquare extends PropShape {
+    override sides;
     factory create();
 }

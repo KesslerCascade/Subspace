@@ -1,8 +1,8 @@
 #include "crash_private.h"
 
-#include "cx/thread/mutex.h"
 #include "cx/container/sarray.h"
 #include "cx/debug/blackbox.h"
+#include "cx/thread/mutex.h"
 
 // most of the interesting stuff is in the platform-specific crash module
 
@@ -49,7 +49,7 @@ void dbgCrashRemoveCallback(dbgCrashCallback cb)
 bool _dbgCrashTriggerCallbacks(bool after)
 {
     // caller should be holding mutex
-    foreach(sarray, i, dbgCrashCallback, callback, callbacks) {
+    foreach (sarray, i, dbgCrashCallback, callback, callbacks) {
         if (!callback(after))
             return false;
     }
@@ -60,32 +60,34 @@ bool _dbgCrashTriggerCallbacks(bool after)
 // TODO: Hashtable instead?
 static intptr extraMetaCmp(stype st, stgeneric a, stgeneric b, uint32 flags)
 {
-    CrashExtraMeta *m1 = (CrashExtraMeta*)a.st_opaque;
-    CrashExtraMeta *m2 = (CrashExtraMeta*)b.st_opaque;
+    CrashExtraMeta* m1 = (CrashExtraMeta*)a.st_opaque;
+    CrashExtraMeta* m2 = (CrashExtraMeta*)b.st_opaque;
 
     return cstrCmpi(m1->name, m2->name);
 }
 
-static void extraMetaDtor(stype st, stgeneric *gen, uint32 flags)
+static void extraMetaDtor(stype st, stgeneric* gen, uint32 flags)
 {
-    CrashExtraMeta *m = (CrashExtraMeta*)gen->st_opaque;
+    CrashExtraMeta* m = (CrashExtraMeta*)gen->st_opaque;
     xaFree(m->str);
 }
 
-static STypeOps extraMetaOps = {
-    .cmp = extraMetaCmp,
-    .dtor = extraMetaDtor
+stDefine(CrashExtraMeta) {
+    .id    = stTypeId(opaque),
+    .size  = sizeof(CrashExtraMeta),
+    .flags = stFlag(PassPtr),
+    .ops   = { .cmp = extraMetaCmp, .dtor = extraMetaDtor }
 };
 
-static void _dbgCrashAddMetaStr(_In_z_ const char *name, _In_z_ const char *val, bool version)
+static void _dbgCrashAddMetaStr(_In_z_ const char* name, _In_z_ const char* val, bool version)
 {
     lazyInit(&_dbgCrashInitState, _dbgCrashInit, 0);
 
     CrashExtraMeta nmeta = { 0 };
-    size_t origlen = cstrLen(val);
+    size_t origlen       = cstrLen(val);
     size_t len = origlen, ci = 0;
     _Analysis_assume_(len > 1);
-    char *valcopy = xaAlloc(len + 1);
+    char* valcopy = xaAlloc(len + 1);
 
     // do JSON escaping here so the exception handler doesn't have to deal with it
     for (size_t i = 0; i < origlen; i++) {
@@ -127,54 +129,54 @@ static void _dbgCrashAddMetaStr(_In_z_ const char *name, _In_z_ const char *val,
 
     mutexAcquire(&_dbgCrashMutex);
 
-    nmeta.name = name;
-    nmeta.str = valcopy;
+    nmeta.name    = name;
+    nmeta.str     = valcopy;
     nmeta.version = version;
-    saPush(&_dbgCrashExtraMeta, opaque, nmeta, SA_Unique);
+    saPush(&_dbgCrashExtraMeta, CrashExtraMeta, nmeta, SA_Unique);
     mutexRelease(&_dbgCrashMutex);
 }
 
-static void _dbgCrashAddMetaInt(_In_z_ const char *name, int val, bool version)
+static void _dbgCrashAddMetaInt(_In_z_ const char* name, int val, bool version)
 {
     lazyInit(&_dbgCrashInitState, _dbgCrashInit, 0);
     mutexAcquire(&_dbgCrashMutex);
 
     CrashExtraMeta nmeta = { 0 };
-    nmeta.name = name;
-    nmeta.val = val;
-    nmeta.version = version;
-    saPush(&_dbgCrashExtraMeta, opaque, nmeta, SA_Unique);
+    nmeta.name           = name;
+    nmeta.val            = val;
+    nmeta.version        = version;
+    saPush(&_dbgCrashExtraMeta, CrashExtraMeta, nmeta, SA_Unique);
     mutexRelease(&_dbgCrashMutex);
 }
 
 _Use_decl_annotations_
-void dbgCrashAddMetaStr(const char *name, const char *val)
+void dbgCrashAddMetaStr(const char* name, const char* val)
 {
     _dbgCrashAddMetaStr(name, val, false);
 }
 
 _Use_decl_annotations_
-void dbgCrashAddMetaInt(const char *name, int val)
+void dbgCrashAddMetaInt(const char* name, int val)
 {
     _dbgCrashAddMetaInt(name, val, false);
 }
 
 _Use_decl_annotations_
-void dbgCrashAddVersionStr(const char *name, const char *val)
+void dbgCrashAddVersionStr(const char* name, const char* val)
 {
     _dbgCrashAddMetaStr(name, val, true);
 }
 
 _Use_decl_annotations_
-void dbgCrashAddVersionInt(const char *name, int val)
+void dbgCrashAddVersionInt(const char* name, int val)
 {
     _dbgCrashAddMetaInt(name, val, true);
 }
 
-void _dbgCrashInit(void *data)
+void _dbgCrashInit(void* data)
 {
     mutexInit(&_dbgCrashMutex);
-    saInit(&_dbgCrashExtraMeta, custom(opaque(CrashExtraMeta), extraMetaOps), 1, SA_Sorted);
+    saInit(&_dbgCrashExtraMeta, CrashExtraMeta, 1, SA_Sorted);
     bboxInit();
 
     _dbgCrashPlatformInit();

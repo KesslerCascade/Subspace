@@ -35,7 +35,7 @@ void TQInWorkerManager_notify(_In_ TQInWorkerManager* self, bool wakeup)
     if (self->tq && !atomicLoad(bool, &self->needrun, Relaxed)) {
         atomicStore(bool, &self->needrun, true, Relaxed);
         if (wakeup)
-            eventSignal(&self->tq->workev);
+            taskqueue_signalWork(self->tq, 1);
     }
 }
 
@@ -56,7 +56,7 @@ int64 TQInWorkerManager_tick(_In_ TQInWorkerManager* self)
 
     // if another thread needed the manager in the meantime, tell the caller to run it again
     if (atomicLoad(bool, &self->needrun, Relaxed))
-         return 0;
+        return 0;
 
     return ret;
 }

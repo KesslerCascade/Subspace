@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Code signing policy - Subspace</title>
+    <meta name="description" content="How Subspace is built, who approves a release, and how it will be signed.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <a class="home" href="./"><img src="icon.svg" alt="" width="36" height="36">Subspace</a>
+    <nav>
+        <a href="./#features">Features</a>
+        <a href="./#install">Install</a>
+        <a href="./#uninstall">Uninstall</a>
+        <a href="https://github.com/KesslerCascade/Subspace">GitHub</a>
+    </nav>
+</header>
+<main class="wide text">
+<h1>Code signing policy</h1>
+<p class="lead">Releases of Subspace aren't signed yet, so Windows may warn you about the download.</p>
+<p>I plan to apply to the SignPath Foundation, which signs open source programs. If the application is approved and releases are signed,
+    this will apply to them:</p>
+<p>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
+
+<h2>Who is responsible</h2>
+<ul>
+    <li>Committer and reviewer: <a href="https://github.com/KesslerCascade">KesslerCascade</a></li>
+    <li>Approver: <a href="https://github.com/KesslerCascade">KesslerCascade</a></li>
+</ul>
+<p>Changes by anyone else are reviewed before they become part of Subspace. The approver has to approve each release by hand before it is signed.</p>
+
+<h2>How a release is made</h2>
+<p>GitHub builds every release from the <a href="https://github.com/KesslerCascade/Subspace">public source code</a>, with the steps in <a href="https://github.com/KesslerCascade/Subspace/blob/main/.github/workflows/release.yml">the release workflow</a>. The only official downloads are those on the <a href="https://github.com/KesslerCascade/Subspace/releases">releases page</a>, which this site links to.</p>
+<p>Only files built from Subspace's own source code will be signed: the installer, <code>subspace.exe</code> and <code>subspacegame.exe</code>.</p>
+
+<h2>Privacy</h2>
+<p>This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The <a href="privacy.html">privacy policy</a> has the details.</p>
+
+<h2>Reporting a problem</h2>
+<p>If a download looks wrong, or a virus scanner complains about it, <a href="https://github.com/KesslerCascade/Subspace/issues">open an issue on GitHub</a> with the name of the file and where you got it.</p>
+</main>
+<footer>
+    <ul>
+        <li><a href="code-signing.html">Code signing policy</a></li>
+        <li><a href="privacy.html">Privacy policy</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/issues">Report a problem</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/blob/main/COPYING">License (GPL 3)</a></li>
+    </ul>
+    <p>Subspace is a fan project. It isn't affiliated with or endorsed by Subset Games, the makers of FTL.</p>
+</footer>
+</body>
+</html>

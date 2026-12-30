@@ -2,6 +2,7 @@
 #include "gamedata/gamedata.cxh"
 #include "sectorinfo.cxh"
 #include "logentspec.h"
+#include "run/logspec.h"
 #include <cx/taskqueue.cxh>
 
 // Do NOT change the ordering of these; the values are saved in the database as-is!
@@ -16,7 +17,8 @@ typedef enum {
 // Savepoint is 256 * [beacon number] + extra
 // Where extra is the number of extra sectors or beacons there are.
 // For sectors going to a secret sector increments extra.
-// For beacons, waiting on the same beacon increments extra.
+// For beacons, the number is FTL's own count of them. It goes up with every arrival and wait, except
+// where the rebel fleet or the flagship is. Those increment extra.
 
 #define SPOINT(num, extra) ((((int64)(num)) << 8) | ((extra) & 0xff))
 #define SPOINT_NUM(spoint) (int32)(((spoint) >> 8))
@@ -24,6 +26,7 @@ typedef enum {
 
 class ScrapTracker;
 class HullTracker;
+class SummaryTracker;
 
 class LogEnt;
 class RunInfo {
@@ -32,6 +35,9 @@ class RunInfo {
 
     int64 runid;        // -1 if not tracked
     int32 seed;
+    int64 stableid;     // tells apart stable runs with the same seed; 0 if it isn't stable
+    string ftlVersion;  // that it was last played with; empty if not known
+    int32 ae;           // whether it has Advanced Edition; -1 if not known
     string shipType;
     string shipName;
     int32 difficulty;
@@ -55,29 +61,37 @@ class RunInfo {
 
     bool updatedBeaconShip;
 
+    int32 combatSeq;        // last entry in the combat log; -1 if not loaded yet
+    int32 combatFights;     // number of fights so far
+    bool inFight;
+
     int64 modified;
 
     string runDir;
 
-    [sorted] sarray:object:SectorInfo sectors;
+    [sorted] sarray[object[SectorInfo]] sectors;
+    [sorted] sarray[int64] beacons;     // sector and position of each one explored
 
     bool recording;     // is this run being currently recorded (i.e. not a historical run)
     bool focused;       // is focused by the UI
 
     // Trackers
-    object:HullTracker hull;
-    object:ScrapTracker scrap;
+    object[HullTracker] hull;
+    object[ScrapTracker] scrap;
+    object[SummaryTracker] summary;
 
     factory create(Subspace *ss);
     void newGame(int seed, strref shipType, strref shipName, int difficulty);
     void loadGame(int seed, strref shipType, strref shipName, int difficulty, int beacons);
 
     bool loadHistoric(int64 runid);
-    void replayLog(bool combat, int64 savepoint, int64 sectorpoint);
+    void replayLog(int64 savepoint, int64 sectorpoint);
 
     void enterSector(int num, int seed, strref type, bool secret);
     void updateStats(int ships, int beacons, int scrap, int crew);
     void runLog(int sector, int beacons, int64 time, float64 gametime, strref id, stvar params[LOG_MAX_PARAMS]);
+    // Saves entries of the combat log, all from the same frame
+    void combatLog(int sector, int beacons, int64 time, CombatEnt *ents, int count);
     void beacon(int sector, int beacons, int visit, int x, int y, int64 time, strref event);
     void processLog(LogEnt* ent);
     void processScrap(strref src, int amount, int rawamount);
@@ -91,10 +105,23 @@ class RunInfo {
     
     [extern] bool getRunDir(string* out);
     SectorInfo *getSector(int64 sectorpoint);
+    // Gets the sectorpoint of every sector so far
+    void listSectors(sa_int64* out);
+    // How many beacons of a sector were explored: each one once, and none that the fleet had taken.
+    // FTL's own number leaves those out too, but counts going back and waiting.
+    int32 beaconCount(int64 sectorpoint);
+    // The same for the whole run, or FTL's number if they weren't recorded. Hold the lock.
+    int32 beaconTotal();
+    // Everything collected, with what the scrap recovery arm added, or FTL's number if that isn't
+    // known. Hold the lock.
+    int32 scrapTotal();
     HullTracker *getHull();
     ScrapTracker *getScrap();
+    SummaryTracker *getSummary();
 
     int32 score();
+    // How long it was played, without the time away from it, or -1 if that isn't known
+    int64 playTime();
 
     void finish(RunResult result);
 }
@@ -102,10 +129,9 @@ class RunInfo {
 class LogReplay extends ComplexTask
 {
     Subspace *ss;
-    object:RunInfo run;
-    bool combat;
+    object[RunInfo] run;
     int64 savepoint;
     int64 sectorpoint;
 
-    factory create(Subspace *ss, RunInfo *run, bool combat, int64 savepoint, int64 sectorpoint);
+    factory create(Subspace *ss, RunInfo *run, int64 savepoint, int64 sectorpoint);
 }

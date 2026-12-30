@@ -15,13 +15,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd subspace
           cmake --preset subspace-win32
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd subspace
           cmake --build --preset subspace-win32-dev-release
       - name: Upload artifacts
@@ -38,13 +38,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          call .github\vcvars.cmd 64 || exit /b 1
           cd subspace
           cmake --preset subspace-win64
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          call .github\vcvars.cmd 64 || exit /b 1
           cd subspace
           cmake --build --preset subspace-win64-dev-release
           cd ..
@@ -63,13 +63,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd game
           cmake --preset game-win32
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd game
           cmake --build --preset game-dev-release
       - name: Upload artifacts
@@ -101,20 +101,16 @@ jobs:
     runs-on: windows-latest
     needs: [win32, win64, game-win32, mkdat]
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Download all artifacts
         uses: actions/download-artifact@v4
       - name: Assemble 32-bit package
-        run: |
-          mkdir package32
-          cp win32-exe/subspace.exe package32/
-          cp game-win32-exe/subspacegame.exe package32/
-          cp subspace-dat/subspace.dat package32/
+        run: .github/package.ps1 -Main win32-exe -Game game-win32-exe -Data subspace-dat -Out package32
       - name: Assemble 64-bit package
-        run: |
-          mkdir package64
-          cp win64-exe/subspace.exe package64/
-          cp game-win32-exe/subspacegame.exe package64/
-          cp subspace-dat/subspace.dat package64/
+        run: .github/package.ps1 -Main win64-exe -Game game-win32-exe -Data subspace-dat -Out package64
+      - name: Create installer
+        run: .github/setup.ps1 -Package64 package64 -Package32 package32 -Out setup
       - name: Upload 32-bit package
         uses: actions/upload-artifact@v4
         with:
@@ -125,3 +121,8 @@ jobs:
         with:
           name: subspace-win64
           path: package64/*
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: subspace-setup
+          path: setup/*

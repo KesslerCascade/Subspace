@@ -14,7 +14,9 @@ Symbol SYM(TextLibrary_GetText_2arg) = {
 };
 Symbol SYM(TextLibrary_GetText_3arg) = {
     SYMNAME("TextLibrary::GetText(3)"),
-    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v2_trace }, { 0 } }
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v2_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v3_trace },
+             { 0 } }
 };
 
 FuncInfo* FUNCINFOP(TextLibrary_GetText);

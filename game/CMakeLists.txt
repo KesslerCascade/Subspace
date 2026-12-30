@@ -1,4 +1,4 @@
-cmake_minimum_required (VERSION 3.21)
+cmake_minimum_required (VERSION 3.24)
 
 include (../lib/cx/cmake/organize_targets.cmake)
 
@@ -20,6 +20,12 @@ include_directories(${SHARED_SOURCE_DIR})
 
 add_subdirectory(../lib lib)
 
+# FTL's memory comes from cx's mimalloc too (win32/msvcrt_overrides.c). With the checks for corruption that cx
+# turns on it is no faster than the heap it replaces.
+get_target_property(mimalloc_defines mimalloc-obj COMPILE_DEFINITIONS)
+list(FILTER mimalloc_defines EXCLUDE REGEX "MI_SECURE=")
+set_property(TARGET mimalloc-obj PROPERTY COMPILE_DEFINITIONS ${mimalloc_defines} MI_SECURE=0)
+
 include (../lib/cx/cmake/werror.cmake)
 
 if(WIN32)
@@ -38,12 +44,14 @@ if(WIN32)
         win32/ftl/ftl_cevent.c
         win32/ftl/ftl_cfps.c
         win32/ftl/ftl_creditscreen.c
+        win32/ftl/ftl_crewmember.c
         win32/ftl/ftl_combatcontrol.c
         win32/ftl/ftl_commandgui.c
         win32/ftl/ftl_completeship.c
         win32/ftl/ftl_drone.c
         win32/ftl/ftl_dronesystem.c
         win32/ftl/ftl_equipment.c
+        win32/ftl/ftl_eventgenerator.c
         win32/ftl/ftl_eventsystem.c
         win32/ftl/ftl_filehelper.c
         win32/ftl/ftl_ftlbutton.c
@@ -56,11 +64,13 @@ if(WIN32)
         win32/ftl/ftl_mousecontrol.c
         win32/ftl/ftl_osdep.c
         win32/ftl/ftl_powermanager.c
+        win32/ftl/ftl_projectile.c
         win32/ftl/ftl_projectilefactory.c
         win32/ftl/ftl_resourcecontrol.c
         win32/ftl/ftl_scorekeeper.c
         win32/ftl/ftl_settings.c
         win32/ftl/ftl_ship.c
+        win32/ftl/ftl_shipbuilder.c
         win32/ftl/ftl_shipgraph.c
         win32/ftl/ftl_shipmanager.c
         win32/ftl/ftl_shipobject.c
@@ -68,12 +78,14 @@ if(WIN32)
         win32/ftl/ftl_shipsystem.c
         win32/ftl/ftl_sil.c
         win32/ftl/ftl_soundcontrol.c
+        win32/ftl/ftl_spacemanager.c
         win32/ftl/ftl_starmap.c
         win32/ftl/ftl_startup.c
         win32/ftl/ftl_stdlib.c
         win32/ftl/ftl_storebox.c
         win32/ftl/ftl_textlibrary.c
         win32/ftl/ftl_tutorialmanager.c
+        win32/ftl/ftl_upgrades.c
         win32/ftl/ftl_waypoints.c
         win32/ftl/ftl_weaponsystem.c
         win32/ftl/ftl_worldmanager.c
@@ -86,9 +98,12 @@ if(WIN32)
         win32/loader/rtldoverrides.c
         win32/patch/patch_osdep.c
         win32/patch/patch_sil.c
+        win32/bass_overrides.c
         win32/d3d.c
         win32/int64.c
         win32/kernel32_overrides.c
+        win32/msvcrt_overrides.c
+        win32/nodevices.c
         win32/subspacegame.rc
         win32/osdep.c
         win32/thread.c
@@ -99,7 +114,23 @@ endif()
 
 add_cxautogen(hook/moduleinfo.cxh)
 
+set(SYMBOL_SOURCES ${GAME_OSDEP})
+list(FILTER SYMBOL_SOURCES INCLUDE REGEX "/ftl/.*\\.c$")
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
+    COMMAND ${CMAKE_COMMAND} -P cmake/symbollist.cmake ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c ${SYMBOL_SOURCES}
+    DEPENDS cmake/symbollist.cmake ${SYMBOL_SOURCES}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Generating the symbol list"
+    VERBATIM)
+
 add_executable(subspacegame
+    combat/batch.c
+    combat/crewstate.c
+    combat/damage.c
+    combat/fight.c
+    combat/shots.c
+    combat/state.c
     control/controlclient.c
     control/controlconnect.c
     control/messagequeue.c
@@ -113,16 +144,20 @@ add_executable(subspacegame
     control/cmds/cmdruntrackerupd.c
     control/cmds/cmdsaveandquit.c
     feature/base.c
+    feature/combatlog.c
     feature/feature.c
     feature/frameadv.c
     feature/infoblock.c
     feature/numerichull.c
     feature/practicemode.c
+    feature/quantumslipstream.c
     feature/runtracker.c
     feature/savemanager.c
     feature/screenshot.c
+    feature/seededruns.c
     feature/timewarp.c
     feature/tweaks.c
+    feature/weapontraining.c
     ftl/graphics/colors.c
     ftl/ftl.c
     ftl/struct.c
@@ -132,9 +167,12 @@ add_executable(subspacegame
     hook/moduleinfo.cxh
     hook/string.c
     hook/symbol.c
+    hook/symbolreport.c
+    hook/vtable.c
     hook/achievementtracker/achievementtracker_onloop.c
     hook/achievementtracker/achievementtracker_setachievement.c
     hook/blueprintmanager/blueprintmanager_getshipblueprint.c
+    hook/blueprintmanager/blueprintmanager_getunusedcrewname.c
     hook/capp/capp_onexecute.c
     hook/capp/capp_onkeydown.c
     hook/capp/capp_onloop.c
@@ -144,13 +182,18 @@ add_executable(subspacegame
     hook/csurface/csurface_finishframe.c
     hook/csurface/csurface_gl_blitframebuffer.c
     hook/combatcontrol/combatcontrol_rendertarget.c
+    hook/commandgui/commandgui_createnewstore.c
     hook/commandgui/commandgui_getcommand.c
     hook/commandgui/commandgui_isgameover.c
     hook/commandgui/commandgui_keydown.c
     hook/commandgui/commandgui_onloop.c
     hook/commandgui/commandgui_renderpause.c
     hook/commandgui/commandgui_renderstatic.c
+    hook/crewmember/crewequipbox_removeitem.c
     hook/dronesystem/dronesystem_powerdrone.c
+    hook/equipment/equipment_mouseup.c
+    hook/eventgenerator/eventgenerator_clear.c
+    hook/eventgenerator/eventgenerator_getbaseevent.c
     hook/filehelper/filehelper_deleteallsavefiles.c
     hook/filehelper/filehelper_deletefile.c
     hook/filehelper/filehelper_getsavefile.c
@@ -160,15 +203,26 @@ add_executable(subspacegame
     hook/gameover/gameover_setvictory.c
     hook/hackingsystem/hackingsystem_getspenddrone.c
     hook/mainmenu/mainmenu_open.c
+    hook/misc/misc_random32.c
+    hook/misc/resource_register_package.c
     hook/mousecontrol/mousecontrol_onrender.c
+    hook/projectile/projectile_collisioncheck.c
+    hook/projectile/projectile_initialize.c
+    hook/projectile/spacedrone_getnextprojectile.c
+    hook/projectilefactory/projectilefactory_update.c
     hook/resourcecontrol/resourcecontrol_renderloadingbar.c
     hook/scorekeeper/scorekeeper_various.c
     hook/ship/ship_damagehull.c
     hook/ship/ship_projectilestrike.c
+    hook/shipbuilder/shipbuilder_onrender.c
     hook/shipmanager/shipmanager_addweapon.c
+    hook/shipmanager/shipmanager_checkcrystalaugment.c
     hook/shipmanager/shipmanager_damagearea.c
     hook/shipmanager/shipmanager_damagebeam.c
     hook/shipmanager/shipmanager_damagehull.c
+    hook/shipmanager/shipmanager_damagecrew.c
+    hook/shipmanager/shipmanager_damagesystem.c
+    hook/shipmanager/shipmanager_getdodgefactor.c
     hook/shipmanager/shipmanager_jumpleave.c
     hook/shipmanager/shipmanager_modifydronecount.c
     hook/shipmanager/shipmanager_modifyscrapcount.c
@@ -177,11 +231,19 @@ add_executable(subspacegame
     hook/shipstatus/shipstatus_onrender.c
     hook/shipsystem/shipsystem_getexploded.c
     hook/soundcontrol/soundcontrol_startplaylist.c
+    hook/starmap/starmap_addquest.c
+    hook/starmap/starmap_advanceworldlevel.c
     hook/starmap/starmap_generatemap.c
+    hook/starmap/starmap_generatesectormap.c
+    hook/starmap/starmap_turnintofleetlocation.c
     hook/starmap/starmap_updatedangerzone.c
-    hook/storebox/itemstorebox_purchase.c
+    hook/storebox/storebox_purchase.c
+    hook/storebox/store_createstoreboxes.c
+    hook/storebox/store_oninit.c
     hook/textlibrary/textlibrary_gettext.c
     hook/weaponsystem/weaponsystem_onloop.c
+    hook/upgrades/upgrades_confirm.c
+    hook/worldmanager/worldmanager_checkfornewlocation.c
     hook/worldmanager/worldmanager_createlocation.c
     hook/worldmanager/worldmanager_createnewgame.c
     hook/worldmanager/worldmanager_createship.c
@@ -193,11 +255,17 @@ add_executable(subspacegame
     hook/worldmanager/worldmanager_updatelocation.c
     input/keybinds.c
     input/keyboard.c
+    inventory/crew.c
     inventory/inventory.c
     inventory/invscan.c
+    inventory/invuse.c
     inventory/resources.c
+    inventory/systems.c
+    inventory/upgrades.c
     log/gamelog.c
+    test/testdriver.c
     util/lcg.c
+    util/savedata.c
     patch/patch.c
     subspacegame.c
     version.c
@@ -205,9 +273,11 @@ add_executable(subspacegame
     ${SHARED_SOURCE_DIR}/controlfields.c
     ${SHARED_SOURCE_DIR}/logentspec.c
     ${SHARED_SOURCE_DIR}/net.c
+    ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
     ${GAME_OSDEP})
 target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
+target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>
+                           $<$<CONFIG:Debug>:SUBSPACE_TEST>)
 target_link_libraries(subspacegame disasm cx)
 if (WIN32)
     target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/win32)
@@ -216,4 +286,6 @@ if (WIN32)
     target_compile_definitions(subspacegame PRIVATE SUBSYSTEM_WINDOWS _UNICODE UNICODE)
     target_compile_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
+    # as FTL's own executable has, for 4 GB of address space instead of 2
+    target_link_options(subspacegame PRIVATE /LARGEADDRESSAWARE)
 endif()

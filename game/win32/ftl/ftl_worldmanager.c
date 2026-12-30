@@ -12,6 +12,7 @@
 #include "ftl/shipgraph.h"
 #include "ftl/shipmanager.h"
 #include "ftl/shipobject.h"
+#include "ftl/spacemanager.h"
 #include "ftl/starmap.h"
 #include "ftl/tutorialmanager.h"
 #include "ftl/worldmanager.h"
@@ -128,6 +129,46 @@ FuncInfo FUNCINFO(WorldManager_CreateShip) = {
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_INT, 0, true } },
     .rettype = RET_PTR
+};
+
+// Without a blueprint, CreateShip generates a ship, and passes a copy of the ShipEvent. This
+// follows the copy constructor, which goes through the members in order: present, then name.
+DisasmTrace WorldManager_CreateShip_event_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_CreateShip),
+    .ops  = { { DT_OP(SKIP), .imin = 35, .imax = 60, .flow = DT_FLOW_JMP_BOTH },
+             { I_TEST },                              // if (ship.auto_blueprint.length() > 0)
+              { DT_OP(SKIP), .imin = 1, .imax = 1 },   // both branches start with the call
+              { DT_OP(CALL) },   // CALL ShipEvent::ShipEvent(const ShipEvent&)
+              { I_PUSH },
+             { DT_OP(SKIP), .imin = 6, .imax = 14 },
+             { I_ADD,
+                .argf   = { ARG_REG },
+                .args   = { { REG_ECX } },
+                .argcap = { 0, DT_CAPTURE1 },
+                .argout = { 0, DT_OUT_SYM1 } },   // &this->name
+              { DT_OP(SKIP), .imin = 1, .imax = 4 },
+             { I_MOVZX,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .disp = 0 } } },   // other.present
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_REG },
+                .args = { { REG_ECX } } },   // this->present = other.present
+              { DT_OP(SKIP), .imin = 1, .imax = 5 },
+             { I_MOV,
+                .argf   = { 0, ARG_ADDR },
+                .argcap = { 0, DT_MATCH1 } },   // other.name, at the same offset
+              { DT_OP(SKIP), .imin = 2, .imax = 6 },
+             { I_CALL },                       // construct this->name
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipEvent_name_offset) }
+};
+
+Symbol SYM(ShipEvent_name_offset) = {
+    SYMNAME("ShipEvent->name"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateShip_event_trace },
+             { 0 } }
 };
 
 Symbol SYM(WorldManager_bossShip_offset) = {
@@ -662,4 +703,79 @@ FuncInfo FUNCINFO(WorldManager_UpdateLocation) = {
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
     .rettype = RET_VOID
+};
+
+DisasmTrace WorldManager_CreateStore_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_UpdateLocation),
+    .ops  = { { DT_OP(SKIP), .imin = 9, .imax = 16 },
+             { I_CMP,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },
+             { I_JNZ },
+             { DT_OP(SKIP), .imin = 4, .imax = 14 },
+             { I_CALL },   // CALL CheckStatusEffects
+              { DT_OP(SKIP), .imin = 2, .imax = 4 },
+             { I_MOV, .argf = { ARG_REG }, .args = { { REG_ESP } } },   // event
+              { DT_OP(CALL) },
+             { I_PUSH, .outip = DT_OUT_SYM1 },          // WorldManager::CreateStore
+              { DT_OP(SKIP), .imin = 9, .imax = 15 },
+             { I_MOV, .argcap = { 0, DT_CAPTURE1 } },   // if (!event->pStore
+              { I_TEST },
+             { DT_OP(SKIP), .imin = 1, .imax = 3, .flow = DT_FLOW_JMP_BOTH },
+             { I_CMP,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },   // && event->store)
+              { DT_OP(SKIP), .imin = 4, .imax = 8, .flow = DT_FLOW_JMP_BOTH },
+             { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL CommandGui::CreateNewStore
+              { I_MOV,
+                .argf   = { ARG_ADDR, ARG_REG },
+                .args   = { { 0 }, { REG_EAX } },
+                .argcap = { DT_MATCH1 } },            // event->pStore = the new store
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(WorldManager_CreateStore),         // DT_OUT_SYM1
+              &SYM(CommandGui_CreateNewStore) }
+};
+
+Symbol SYM(WorldManager_CreateStore) = {
+    SYMNAME("WorldManager::CreateStore"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateStore_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name = "_ZN12WorldManager11CreateStoreEP13LocationEvent" },
+             { 0 } }
+};
+
+// The part of SaveGame that saves the enemy ship and what is going on in space
+DisasmTrace WorldManager_SaveGame_ship_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(WorldManager_SaveGame),
+    .ops  = { { DT_OP(SKIP), .imin = 100, .imax = 180 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL ShipManager::ExportShip
+              { DT_OP(SKIP), .imin = 2, .imax = 5 },
+             { I_ADD, .argf = { ARG_REG }, .args = { { REG_ECX } } },   // &enemy->shipAI
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_CALL },   // CALL ShipAI::Save
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_LEA,
+                .argf   = { ARG_REG },
+                .args   = { { REG_ECX } },
+                .argout = { 0, DT_OUT_SYM2 } },   // &this->space
+              { DT_OP(SKIP), .imin = 1, .imax = 3 },
+             { I_CALL, .argout = { DT_OUT_SYM3 } },   // CALL SpaceManager::SaveSpace
+              { DT_OP(SKIP), .imin = 3, .imax = 5 },
+             { I_CALL,
+                .argcap = { DT_CAPTURE1 },
+                .argout = { DT_OUT_SYM4 } },   // CALL ShipManager::ExportBattleState, player's ship
+              { DT_OP(SKIP), .imin = 4, .imax = 6 },
+             { I_CALL, .argf = { ARG_MATCH }, .argcap = { DT_MATCH1 } },   // and the enemy's
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ShipManager_ExportShip),                                // DT_OUT_SYM1
+              &SYM(WorldManager_space_offset),                             // DT_OUT_SYM2
+              &SYM(SpaceManager_SaveSpace),                                // DT_OUT_SYM3
+              &SYM(ShipManager_ExportBattleState) }
+};
+
+Symbol SYM(WorldManager_space_offset) = {
+    SYMNAME("WorldManager->space"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_SaveGame_ship_trace }, { 0 } }
 };

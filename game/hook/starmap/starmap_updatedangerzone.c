@@ -1,4 +1,5 @@
 #include "feature/feature.h"
+#include "feature/seededruns.h"
 #include "ftl/starmap.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
@@ -16,14 +17,23 @@ int subspace_StarMap_UpdateDangerZone_pre(StarMap *self)
         }
     }
 
+    seededRunBeginFleetMove(self);
     return 1;
+}
+
+void subspace_StarMap_UpdateDangerZone_post(StarMap* self)
+{
+    seededRunEndFleetMove(self);
 }
 
 // ---- Patch ----------------
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
-    return hookFunction(base, StarMap_UpdateDangerZone, subspace_StarMap_UpdateDangerZone_pre, NULL);
+    return hookFunction(base,
+                        StarMap_UpdateDangerZone,
+                        subspace_StarMap_UpdateDangerZone_pre,
+                        subspace_StarMap_UpdateDangerZone_post);
 }
 
 Patch patch_StarMap_UpdateDangerZone = {

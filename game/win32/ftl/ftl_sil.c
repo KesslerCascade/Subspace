@@ -438,3 +438,131 @@ FuncInfo FUNCINFO(sys_graphics_read_pixels) = {
                   { 4, ARG_PTR, 0, true } },
     .rettype   = RET_INT
 };
+
+DisasmTrace ResourceControl_OnInit_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "ftl.dat",
+    .ops  = { { DT_OP(SKIP), .imin = 1, .imax = 3 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL pkg_create_instance
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_MATCH, ARG_REG },
+                .args = { { .base = REG_ESP, .idx = REG_UNDEF }, { REG_EAX } } },   // the package
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL resource_register_package
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV, .argf = { ARG_REG, ARG_ADDR }, .args = { { REG_ESP }, { .addr = 0x2000 } } },
+             { DT_OP(SKIP), .imin = 0, .imax = 3 },
+             { I_MOV, .argf = { ARG_REG, ARG_ADDR }, .args = { { REG_ESP }, { .addr = 0x2000 } } },
+             // parameters of resource_set_background_decompression
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(pkg_create_instance),               // DT_OUT_SYM1
+              &SYM(resource_register_package) }
+};
+
+INITWRAP(pkg_create_instance);
+Symbol SYM(pkg_create_instance) = {
+    SYMNAME("pkg_create_instance"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ResourceControl_OnInit_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "pkg_create_instance" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(pkg_create_instance) = {
+    .nargs     = 2,
+    .purecdecl = true,
+    .args      = { { 4, ARG_PTR, 0, true }, { 4, ARG_PTR, 0, true } },
+    .rettype   = RET_PTR
+};
+
+INITWRAP(resource_register_package);
+Symbol SYM(resource_register_package) = {
+    SYMNAME("resource_register_package"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ResourceControl_OnInit_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "resource_register_package" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(resource_register_package) = { .nargs     = 1,
+                                                 .purecdecl = true,
+                                                 .args      = { { 4, ARG_PTR, 0, true } },
+                                                 .rettype   = RET_INT };
+
+// This makes sure that the package has the members it can't do without, in order, then calls init.
+// 1.6.3 has one more member in front of file_info.
+DisasmTrace resource_register_package_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(resource_register_package),
+    .ops  = { { DT_OP(SKIP), .imin = 4, .imax = 10 },
+             { I_MOV,
+                .argf   = { 0, ARG_MATCH },
+                .args   = { { 0 }, { .base = REG_EBP, .idx = REG_UNDEF, .disp = 8 } },
+                .argcap = { DT_CAPTURE1 } },                                  // module
+              { DT_OP(SKIP), .imin = 2, .imax = 3 },
+             { I_MOV, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },   // module->prefix
+              { DT_OP(SKIP), .imin = 2, .imax = 3 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { DT_CAPTURE2, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM1 } },                               // module->init
+              { DT_OP(SKIP), .imin = 2, .imax = 3 },
+             { I_MOV, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },   // module->cleanup
+              { DT_OP(SKIP), .imin = 2, .imax = 3 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { 0, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM2 } },                               // module->file_info
+              { DT_OP(SKIP), .imin = 2, .imax = 3 },
+             { I_MOV, .argf = { 0, ARG_REG }, .argcap = { 0, DT_MATCH1 } },   // module->decompress
+              { DT_OP(SKIP), .imin = 2, .imax = 5 },
+             { I_CALL },                                                      // CALL strlen
+              { DT_OP(SKIP), .imin = 10, .imax = 35 },
+             { I_CALL, .argf = { ARG_REG }, .argcap = { DT_MATCH2 } },        // CALL module->init
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(PackageModuleInfo_init_offset),                             // DT_OUT_SYM1
+              &SYM(PackageModuleInfo_file_info_offset) }
+};
+
+// This goes through the files of a package until one is in the directory, then starts over.
+DisasmTrace resource_list_files_start_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "host:",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(SKIP), .imin = 50, .imax = 110 },
+             { I_MOV,
+                .argf   = { ARG_MATCH },
+                .args   = { { .base = REG_ESP, .idx = REG_UNDEF } },
+                .argcap = { 0, DT_CAPTURE1 } },            // module
+              { I_CALL,
+                .argcap = { DT_CAPTURE2 },
+                .argout = { DT_OUT_SYM1 } },               // CALL module->list_files_start
+              { DT_OP(SKIP), .imin = 8, .imax = 20 },
+             { I_MOV,
+                .argf   = { ARG_MATCH, ARG_REG },
+                .args   = { { .base = REG_ESP, .idx = REG_UNDEF } },
+                .argcap = { 0, DT_MATCH1 } },              // module
+              { I_CALL,
+                .argf   = { ARG_REG },
+                .argcap = { DT_MATCH1 },
+                .argout = { DT_OUT_SYM2 } },               // CALL module->list_files_next
+              { DT_OP(SKIP), .imin = 8, .imax = 20 },
+             { I_CALL, .argf = { ARG_MATCH }, .argcap = { DT_MATCH2 } },   // list_files_start again
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(PackageModuleInfo_list_files_start_offset),              // DT_OUT_SYM1
+              &SYM(PackageModuleInfo_list_files_next_offset) }
+};
+
+Symbol SYM(PackageModuleInfo_init_offset) = {
+    SYMNAME("PackageModuleInfo->init"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &resource_register_package_trace }, { 0 } }
+};
+Symbol SYM(PackageModuleInfo_file_info_offset) = {
+    SYMNAME("PackageModuleInfo->file_info"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &resource_register_package_trace }, { 0 } }
+};
+Symbol SYM(PackageModuleInfo_list_files_start_offset) = {
+    SYMNAME("PackageModuleInfo->list_files_start"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &resource_list_files_start_trace }, { 0 } }
+};
+Symbol SYM(PackageModuleInfo_list_files_next_offset) = {
+    SYMNAME("PackageModuleInfo->list_files_next"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &resource_list_files_start_trace }, { 0 } }
+};

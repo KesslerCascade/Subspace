@@ -2,6 +2,8 @@
 
 #include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/seededruns.h"
+#include "feature/weapontraining.h"
 #include "ftl/capp.h"
 #include "ftl/commandgui.h"
 #include "ftl/graphics/csurface.h"
@@ -11,6 +13,8 @@
 #include "ftl/shipgraph.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
+#include "log/gamelog.h"
+#include "osdep.h"
 #include "patch/patchlist.h"
 
 void practiceSetSave(strref fn)
@@ -25,6 +29,12 @@ void practiceLoad()
 {
     if (!PracticeMode_feature.enabled || strEmpty(gs.practiceSave))
         return;
+
+    // LoadGame doesn't say if it fails, and the game crashes without a ship after the cleanup below
+    if (!osCanReadExclusive(strC(gs.practiceSave))) {
+        logFmt(Warn, _S"Can't open practice save: ${string}", stvar(strref, gs.practiceSave));
+        return;
+    }
 
     WorldManager* world = CApp_world(theApp);
     CommandGui* gui     = CApp_gui(theApp);
@@ -45,7 +55,15 @@ void practiceLoad()
 
         basic_string fname;
         basic_string_set_str(&fname, gs.practiceSave);
+        // this call doesn't go through our hook, which would do the same
+        weaponTrainingReset();
+        gc.loadingGame   = true;
+        gc.replacingShip = true;
+        seededRunBeginLoad(gs.practiceSave);
         WorldManager_LoadGame(world, &fname);
+        seededRunEndLoad();
+        gc.replacingShip = false;
+        gc.loadingGame   = false;
         basic_string_destroy(&fname);
 
         // without this the game stays at the menu after loading

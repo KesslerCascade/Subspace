@@ -17,8 +17,8 @@ class PkgFile {
     VFSFile *pkgfile;
     init();
 
-    [caseinsensitive] hashtable:string:object files;
-    [caseinsensitive] hashtable:string:sarray dircache;
+    [caseinsensitive] hashtable[string,object] files;
+    [caseinsensitive] hashtable[string,sarray] dircache;
 
     bool load();
     void close();

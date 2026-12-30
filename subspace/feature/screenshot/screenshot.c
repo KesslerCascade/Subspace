@@ -11,13 +11,14 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include <cx/utils.h>
-#include <iupkey.h>
+#include "kbmgr/keymap.h"
 #include "control/controlserver.h"
 #include "feature/screenshot/screenshotpage.h"
 #include "kbmgr/kbmgr.h"
 #include "run/runinfo.h"
 #include "util/pathfilter.h"
 #include "util/pathsubst.h"
+#include "ui/subspaceui.h"
 
 #define MAX_FILE_ALTERNATES 999
 
@@ -27,18 +28,18 @@ static hashtable ssfilevars;
 static void ssfilevars_init(void* dummy)
 {
     htInit(&ssfilevars, string, string, 20);
-    htInsert(&ssfilevars, string, _S"year", string, _S"${0uint(4):year;0000}");
-    htInsert(&ssfilevars, string, _S"month", string, _S"${0uint(2):month;00}");
-    htInsert(&ssfilevars, string, _S"day", string, _S"${0uint(2):day;00}");
-    htInsert(&ssfilevars, string, _S"hour", string, _S"${0uint(2):hour;00}");
-    htInsert(&ssfilevars, string, _S"minute", string, _S"${0uint(2):minute;00}");
-    htInsert(&ssfilevars, string, _S"second", string, _S"${0uint(2):second;00}");
-    htInsert(&ssfilevars, string, _S"shipname", string, _S"${string:shipname;The Nameless One}");
-    htInsert(&ssfilevars, string, _S"shiptype", string, _S"${string:shiptype;Unknown A}");
-    htInsert(&ssfilevars, string, _S"beacon", string, _S"${string:beacon;0}");
-    htInsert(&ssfilevars, string, _S"sector", string, _S"${string:sector;0}");
-    htInsert(&ssfilevars, string, _S"difficulty", string, _S"${string:difficulty;0}");
-    htInsert(&ssfilevars, string, _S"seed", string, _S"${uint:seed;0}");
+    htInsert(&ssfilevars, string, _S"year", string, _S"${0uint[year](4);0000}");
+    htInsert(&ssfilevars, string, _S"month", string, _S"${0uint[month](2);00}");
+    htInsert(&ssfilevars, string, _S"day", string, _S"${0uint[day](2);00}");
+    htInsert(&ssfilevars, string, _S"hour", string, _S"${0uint[hour](2);00}");
+    htInsert(&ssfilevars, string, _S"minute", string, _S"${0uint[minute](2);00}");
+    htInsert(&ssfilevars, string, _S"second", string, _S"${0uint[second](2);00}");
+    htInsert(&ssfilevars, string, _S"shipname", string, _S"${string[shipname];The Nameless One}");
+    htInsert(&ssfilevars, string, _S"shiptype", string, _S"${string[shiptype];Unknown A}");
+    htInsert(&ssfilevars, string, _S"beacon", string, _S"${string[beacon];0}");
+    htInsert(&ssfilevars, string, _S"sector", string, _S"${string[sector];0}");
+    htInsert(&ssfilevars, string, _S"difficulty", string, _S"${string[difficulty];0}");
+    htInsert(&ssfilevars, string, _S"seed", string, _S"${string[seed];0}");
 }
 
 _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
@@ -49,7 +50,7 @@ _objfactory_guaranteed Screenshot* Screenshot_create(Subspace* ss)
     self->ss = ss;
     strDup(&self->name, _S"Screenshot");
 
-    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", K_F12);
+    kbmgrReg(ss->kbmgr, self, _S"screenshot_take", FTLKEY_F12);
 
     objInstInit(self);
     return self;
@@ -152,7 +153,7 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     VFS* outvfs   = NULL;
     string outdir = 0, outfn = 0, outpath = 0, temp = 0, fmt = 0;
     bool usemeta = ssdVal(bool, self->settings, _S"metadata", true);
-    uint8* data;
+    uint8* data    = NULL;
     bool jpeg      = false;
     VFSFile* inf   = NULL;
     VFSFile* outf  = NULL;
@@ -165,15 +166,15 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
         jpeg = true;
 
     int32 loc = ssdVal(int32, self->settings, automatic ? _S"auto/loc" : _S"manual/loc", SSLOC_Global);
+    if (loc == SSLOC_Rundir && !run)
+        loc = SSLOC_Global;   // in the menus or practice mode
+
     switch (loc) {
     case SSLOC_Custom:
         outvfs = self->ss->rootfs;
         ssdStringOut(self->settings, automatic ? _S"auto/custom" : _S"manual/custom", &outdir);
         break;
     case SSLOC_Rundir:
-        if (!run)
-            goto out;
-
         outvfs = self->ss->fs;
         runinfoGetRunDir(run, &outdir);
         pathJoin(&outdir, RUNDIR_FILENAME, outdir);
@@ -223,7 +224,11 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     htInsert(&ivars, string, _S"minute", uint32, tp.minute);
     htInsert(&ivars, string, _S"second", uint32, tp.second);
 
-    htInsert(&ivars, string, _S"seed", uint32, cfieldValD(uint32, fields, _S"seed", 0));
+    seedFormat(&temp,
+               cfieldValD(uint32, fields, _S"seed", 0),
+               cfieldValD(bool, fields, _S"stable", false));
+    htInsert(&svars, string, _S"seed", string, temp);
+    htInsert(&fields, string, _S"meta_seed", stvar, stvar(strref, temp));
 
     int difficulty = cfieldValD(int32, fields, _S"difficulty", 0);
     string diffstr = _S"difficulty_unknown";
@@ -302,7 +307,7 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
     size_t imgsz = w * h * 3;
     size_t didread;
     data = xaAlloc(imgsz);
-    if (!vfsRead(inf, data, imgsz, &didread) || didread != imgsz)
+    if (!fileRead(inf, data, imgsz, &didread) || didread != imgsz)
         goto out;
 
     outf = ssCreateFile(self, outvfs, &outpath);
@@ -326,8 +331,8 @@ void Screenshot_process(_In_ Screenshot* self, _In_opt_ strref fn, RunInfo* run,
 out:
     xaFree(exifbuf);
     xaFree(data);
-    vfsClose(inf);
-    vfsClose(outf);
+    fileClose(&inf);
+    fileClose(&outf);
     vfsDelete(self->ss->rootfs, fn);
     strDestroy(&outdir);
     strDestroy(&outfn);

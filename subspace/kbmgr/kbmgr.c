@@ -32,20 +32,17 @@ _objinit_guaranteed bool KBMgr_init(_In_ KBMgr* self)
     // Autogen ends -------
 }
 
-static int32 loadKeyBind(Subspace* ss, strref name)
+static int32 loadKeyBind(Subspace* ss, strref name, int32 default_key)
 {
-    keymapInit();
+    int32 ret = default_key;
 
-    int32 ret = -1;
-
-    string kpath = 0;
+    string kpath = 0, kname = 0;
     strConcat(&kpath, _S"keybinds/", name);
-    string kname = 0;
     if (ssdStringOut(ss->settings, kpath, &kname)) {
-        if (strEmpty(kname))
-            ret = 0;
-        else
-            htFind(keymap_strtoiup, string, kname, int32, &ret);
+        // empty if it's unbound
+        int32 saved = keymapParse(kname);
+        if (saved != 0 || strEmpty(kname))
+            ret = saved;
     }
     strDestroy(&kname);
     strDestroy(&kpath);
@@ -53,20 +50,13 @@ static int32 loadKeyBind(Subspace* ss, strref name)
     return ret;
 }
 
-static void saveKeyBind(Subspace* ss, strref name, int32 iupkey)
+static void saveKeyBind(Subspace* ss, strref name, int32 key)
 {
-    keymapInit();
-
-    int32 ret = 0;
-
-    string kpath = 0;
+    string kpath = 0, kname = 0;
     strConcat(&kpath, _S"keybinds/", name);
-    string kname = 0;
-    if (iupkey == 0) {
-        ssdSet(ss->settings, kpath, true, stvar(string, _S""));
-    } else if (htFind(keymap_iuptostr, int32, iupkey, string, &kname)) {
-        ssdSet(ss->settings, kpath, true, stvar(string, kname));
-    }
+    if (!keymapName(&kname, key))
+        strDup(&kname, _S"");
+    ssdSet(ss->settings, kpath, true, stvar(string, kname));
     strDestroy(&kname);
     strDestroy(&kpath);
 }
@@ -75,12 +65,7 @@ void KBMgr_reg(_In_ KBMgr* self, SubspaceFeature* owner, _In_opt_ strref name, i
 {
     KeyBind* kb = keybindCreate(owner, name);
 
-    // try to load saved setting
-    kb->iupkey = loadKeyBind(self->ss, name);
-    if (kb->iupkey == -1)
-        kb->iupkey = default_key;
-
-    htFind(keymap_iuptoftl, int32, kb->iupkey, int32, &kb->ftlkey);
+    kb->key = loadKeyBind(self->ss, name, default_key);
 
     withWriteLock (&self->kbmgrlock) {
         htInsertC(&self->binds, string, kb->name, object, &kb);
@@ -92,19 +77,9 @@ bool KBMgr_bind(_In_ KBMgr* self, _In_opt_ strref name, int key)
     bool ret = false;
     KeyBind* bind;
 
-    // ensure that this is a valid key we know how to map to FTL
-    if (key != 0 &&
-        (!htHasKey(keymap_iuptoftl, int32, key) || !htHasKey(keymap_iuptodisplay, int32, key) ||
-         !htHasKey(keymap_iuptostr, int32, key)))
-        return false;
-
     rwlockAcquireWrite(&self->kbmgrlock);
     if (htFind(self->binds, strref, name, object, &bind)) {
-        bind->iupkey = key;
-        if (key == 0)
-            bind->ftlkey = 0;
-        else
-            htFind(keymap_iuptoftl, int32, bind->iupkey, int32, &bind->ftlkey);
+        bind->key = key;
         rwlockReleaseWrite(&self->kbmgrlock);
         ret = true;
 
@@ -139,7 +114,7 @@ int KBMgr_get(_In_ KBMgr* self, _In_opt_ strref name)
     withReadLock (&self->kbmgrlock) {
         KeyBind* bind;
         if (htFind(self->binds, strref, name, object, &bind, HT_Borrow)) {
-            ret = bind->iupkey;
+            ret = bind->key;
         }
     }
 

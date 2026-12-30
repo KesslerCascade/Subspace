@@ -9,20 +9,17 @@
 #include "ui/subspaceui.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "gamedata/gamedata.h"
 
+#include "ui/image/gameimage.h"
+#include "ui/image/imageload.h"
 #include "ui/util/uiupdatedispatch.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/runhistory.h"
 #include "ui/win/settingswin.h"
 
-#include <cd.h>
-#include <iup.h>
-#include <iup_plot.h>
-#include <iupcontrols.h>
-
-#ifdef WIN32
-#include <windows.h>
-#endif
+#include <cx/format.h>
+#include <cxui.h>
 
 typedef struct ListenerInfo {
     Weak(ObjInst)* obj;
@@ -55,42 +52,20 @@ void ListenerInfo_copy(stype st, stgeneric* dest, stgeneric src, flags_t flags)
     d->cb  = s->cb;
 }
 
-STypeOps ListenerInfo_ops = { .dtor = ListenerInfo_dtor,
-                              .cmp  = ListenerInfo_cmp,
-                              .copy = ListenerInfo_copy };
+static stDefine(ListenerInfo) {
+    .id    = stTypeId(opaque),
+    .size  = sizeof(ListenerInfo),
+    .flags = stFlag(PassPtr),
+    .ops   = { .dtor = ListenerInfo_dtor, .cmp = ListenerInfo_cmp, .copy = ListenerInfo_copy },
+};
+
+#define SType_ListenerInfo                         ListenerInfo*
+#define STStorageType_ListenerInfo                 ListenerInfo
+#define STypeArg_ListenerInfo(type, val)           stgeneric(opaque, &(val))
+#define STypeArgPtr_ListenerInfo(type, val)        &stgeneric(opaque, val)
+#define STypeCheckedArg_ListenerInfo(type, val)    stType(type), stArg(type, val)
+#define STypeCheckedPtrArg_ListenerInfo(type, val) stType(type), stArgPtr(type, val)
 saDeclare(ListenerInfo);
-
-static bool uicb(TaskQueue* tq)
-{
-    IupLoopStep();
-
-#ifdef WIN32
-    MSG msg;
-    if (PeekMessage(&msg, 0, 0, 0, PM_NOREMOVE))
-        return false;   // more messages to process
-#endif
-
-    return true;
-}
-
-static bool uiThreadInit(TaskQueue* tq, void* data)
-{
-    SubspaceUI* ui = (SubspaceUI*)data;
-
-    IupOpen(NULL, NULL);
-    IupSetGlobal("LOCKLOOP", "YES");
-    IupSetGlobal("UTF8MODE", "YES");
-    IupSetGlobal("UTF8MODE_FILE", "YES");
-    IupSetGlobal("UIOBJ", (char*)ui);
-
-    if (ui->ss->devmode)
-        IupSetGlobal("GLOBALLAYOUTDLGKEY", "Yes");
-
-    IupControlsOpen();
-    IupPlotOpen();
-
-    return true;
-}
 
 _objfactory_guaranteed SubspaceUI* SubspaceUI_create(Subspace* subspace)
 {
@@ -106,6 +81,7 @@ _objfactory_guaranteed SubspaceUI* SubspaceUI_create(Subspace* subspace)
 _objinit_guaranteed bool SubspaceUI_init(_In_ SubspaceUI* self)
 {
     // Autogen begins -----
+    htInit(&self->images, string, object, 16);
     rwlockInit(&self->listenerlock);
     htInit(&self->listeners, string, sarray, 16);
     return true;
@@ -114,59 +90,27 @@ _objinit_guaranteed bool SubspaceUI_init(_In_ SubspaceUI* self)
 
 bool SubspaceUI_initialize(_In_ SubspaceUI* self)
 {
-    // ui queue is a special task queue with only a single worker thread
-    TaskQueueConfig conf;
-    tqPresetSingle(&conf);
-    conf.pool.ui = uicb;
-    self->uiq    = tqCreate(_S"UI", &conf);
-    if (!self->uiq || !tqStart(self->uiq))
+    if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
         return false;
 
-    // Some initialization must be performed in the UI thread itself
-    SubspaceUI*
-        uithreadref = objAcquire(self);   // the UI thread owns a reference to ensure that the UI
-                                          // object isn't destroyed so long as it's running
-    tqCall(self->uiq, uiThreadInit, (void*)uithreadref);
-
-    return true;
-}
-
-static bool uiThreadShutdown(TaskQueue* tq, void* data)
-{
-    SharedEvent* e = (SharedEvent*)data;
-    SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
-    IupClose();
-
-    // ok for UI object to be destroyed now
-    objRelease(&ui);
-
-    eventSignal(&e->ev);
-    sheventRelease(&e);
-
-    return true;
+    self->uiq = cxuiQueue();
+    return self->uiq != NULL;
 }
 
 bool SubspaceUI_shutdown(_In_ SubspaceUI* self)
 {
     if (!self->uiq)
         return false;
+
     ssuiStop(self);
-
-    SharedEvent* callEvent = sheventCreate(0);
-
-    // Tear down UI from inside the UI thread itself
-    tqCall(self->uiq, uiThreadShutdown, (void*)sheventAcquire(callEvent));
-    eventWaitTimeout(&callEvent->ev, timeS(10));
-
-    tqShutdown(self->uiq, true);
-    sheventRelease(&callEvent);
+    cxuiShutdown();
 
     return true;
 }
 
-static bool uiStartFunc(TaskQueue* tq, void* data)
+static bool uiStartFunc(stvlist* cvars, stvlist* args)
 {
-    SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
+    SubspaceUI* ui = stvlNextObj(cvars, SubspaceUI);
     if (!ui)
         return false;
 
@@ -192,21 +136,25 @@ void SubspaceUI_start(_In_ SubspaceUI* self)
     }
     strDestroy(&lang);
 
-    // Need to run the function to create the UI from the UI thread itself
-    tqCall(self->uiq, uiStartFunc, NULL);
+    // The windows have to be made on the UI thread
+    cxuiCallSync(closureCreate(uiStartFunc, stvar(object, self)));
     self->started = true;
 }
 
-static bool uiStopFunc(TaskQueue* tq, void* data)
+static bool uiStopFunc(stvlist* cvars, stvlist* args)
 {
-    SubspaceUI* ui = (SubspaceUI*)IupGetGlobal("UIOBJ");
+    SubspaceUI* ui = stvlNextObj(cvars, SubspaceUI);
     if (!ui)
         return false;
 
+    if (ui->runhistw)
+        runhistorywinFinish(ui->runhistw);
     settingswinFinish(ui->settingsw);
     mainwinFinish(ui->mainw);
+    objRelease(&ui->runhistw);
     objRelease(&ui->settingsw);
     objRelease(&ui->mainw);
+    htClear(&ui->images);
 
     return true;
 }
@@ -216,8 +164,8 @@ void SubspaceUI_stop(_In_ SubspaceUI* self)
     if (!self->started)
         return;
 
-    // Notify the UI thread that it should start shutting things down
-    tqCall(self->uiq, uiStopFunc, self);
+    // Wait for the windows to go, since they use the language database released below
+    cxuiCallSync(closureCreate(uiStopFunc, stvar(object, self)));
     self->started = false;
 
     objRelease(&self->ss->lang);
@@ -231,6 +179,7 @@ void SubspaceUI_destroy(_In_ SubspaceUI* self)
     objRelease(&self->mainw);
     objRelease(&self->settingsw);
     objRelease(&self->runhistw);
+    htDestroy(&self->images);
     rwlockDestroy(&self->listenerlock);
     htDestroy(&self->listeners);
     // Autogen ends -------
@@ -254,6 +203,79 @@ void SubspaceUI_updateSettings(_In_ SubspaceUI* self, _In_opt_ strref page)
     tqRun(self->uiq, &disp);
 }
 
+// Gets an image in the data directory. It is borrowed, and lives until the UI is stopped.
+_Ret_opt_valid_ CxUiImage* SubspaceUI_image(_In_ SubspaceUI* self, _In_opt_ strref name,
+                                            float32 scale)
+{
+    CxUiImage* ret = NULL;
+    int32 dpi      = (int32)(scale * 96 + 0.5f);
+    string key = 0, path = 0;
+    if (strEmpty(name))
+        return NULL;
+
+    strFormat(&key, _S"${string}@${int}", stvar(strref, name), stvar(int32, dpi));
+
+    if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {
+        strNConcat(&path, _S"subspace:/", name, _S".svg");
+        ImageLoad* load = imageloadLoadFile(_S"svg", self->ss->fs, path);
+        if (load) {
+            load->preferred_dpi = dpi;
+            if (imageDriverSvg(load)) {
+                Image* img = load->image;
+                ret = cxuiImageCreateRGBA(img->width, img->height, img->width * 4, img->pixels);
+            }
+            objRelease(&load);
+        }
+        if (ret) {
+            htelem elem = htInsertC(&self->images, string, key, object, &ret);
+            ret         = (CxUiImage*)hteVal(self->images, object, elem);
+        }
+    }
+
+    strDestroy(&key);
+    strDestroy(&path);
+    return ret;
+}
+
+_Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ strref type,
+                                                _In_opt_ strref name, float32 scale, int32 maxw,
+                                                int32 maxh)
+{
+    CxUiImage* ret = NULL;
+    string key     = 0;
+    strFormat(&key,
+              _S"game:${string1}/${string2}@${int1},${int2},${int3}",
+              stvar(strref, type),
+              stvar(strref, name),
+              stvar(int32, (int32)(scale * 96 + 0.5f)),
+              stvar(int32, maxw),
+              stvar(int32, maxh));
+
+    if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {
+        GameData* data = subspaceData(self->ss);
+        if (data && gamedataState(data) == GD_Available) {
+            Image* img = gameImageLoad(data, type, name);
+            if (img) {
+                float32 fit = min(scale,
+                                  min((float32)maxw / img->width, (float32)maxh / img->height));
+                int32 w     = max((int32)(img->width * fit + 0.5f), 1);
+                int32 h     = max((int32)(img->height * fit + 0.5f), 1);
+                if (gameImageResize(img, w, h))
+                    ret = cxuiImageCreateRGBA(w, h, w * 4, img->pixels);
+            }
+            objRelease(&img);
+        }
+        objRelease(&data);
+        if (ret) {
+            htelem elem = htInsertC(&self->images, string, key, object, &ret);
+            ret         = (CxUiImage*)hteVal(self->images, object, elem);
+        }
+    }
+
+    strDestroy(&key);
+    return ret;
+}
+
 bool SubspaceUI_listen(_In_ SubspaceUI* self, ObjInst* listener, uiNotifyCallback func,
                        _In_opt_ strref event)
 {
@@ -261,14 +283,14 @@ bool SubspaceUI_listen(_In_ SubspaceUI* self, ObjInst* listener, uiNotifyCallbac
         htelem elem = htFind(self->listeners, strref, event, none, NULL);
         if (!elem) {
             sa_ListenerInfo newlist;
-            saInit(&newlist, custom(opaque(ListenerInfo), ListenerInfo_ops), 1);
+            saInit(&newlist, ListenerInfo, 1);
             elem = htInsertC(&self->listeners, strref, event, sarray, &newlist);
         }
         sa_ListenerInfo* list = (sa_ListenerInfo*)hteValPtr(self->listeners, sarray, elem);
         ListenerInfo ninfo    = { 0 };
         ninfo.obj             = objGetWeak(ObjInst, listener);
         ninfo.cb              = func;
-        saPushC(list, opaque, &ninfo);
+        saPushC(list, ListenerInfo, &ninfo);
     }
 
     return true;
@@ -310,7 +332,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
     SubspaceUI* ui = self->ui;
 
     sa_ListenerInfo removed;
-    saInit(&removed, custom(opaque(ListenerInfo), ListenerInfo_ops), 1);
+    saInit(&removed, ListenerInfo, 1);
 
     withReadLock (&ui->listenerlock) {
         htelem elem = htFind(ui->listeners, strref, self->event, none, NULL);
@@ -327,7 +349,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
                     lent->cb(sub, self->event, &params);
                     objRelease(&sub);
                 } else {
-                    saPush(&removed, opaque, *lent);
+                    saPush(&removed, ListenerInfo, *lent);
                 }
             }
         }
@@ -342,7 +364,7 @@ uint32 UINotifyDispatch_run(_In_ UINotifyDispatch* self, _In_ TaskQueue* tq, _In
                     sa_ListenerInfo* list = (sa_ListenerInfo*)
                         hteValPtr(ui->listeners, sarray, elem);
 
-                    saFindRemove(list, opaque, removed.a[i]);
+                    saFindRemove(list, ListenerInfo, removed.a[i]);
                 }
             }
         }

@@ -2,6 +2,7 @@
 #include <cx/utils.h>
 #include "control/runlog.h"
 #include "ftl/stdlib.h"
+#include "inventory/invuse.h"
 #include "subspacegame.h"
 
 static void InvItem_dtor(stype st, stgeneric* gen, flags_t flags)
@@ -9,13 +10,19 @@ static void InvItem_dtor(stype st, stgeneric* gen, flags_t flags)
     InvItem* item = (InvItem*)gen->st_opaque;
     strDestroy(&item->name);
 }
+stDefine(InvItem) {
+    .id    = stTypeId(opaque),
+    .size  = sizeof(InvItem),
+    .flags = stFlag(PassPtr),
+    .ops   = { .dtor = InvItem_dtor },
+};
+
 static sa_InvItem items;
-STypeOps InvItem_ops = { .dtor = InvItem_dtor };
 
 static LazyInitState items_init_state;
 static void items_init(void* unused)
 {
-    saInit(&items, custom(opaque(InvItem), InvItem_ops), 13);
+    saInit(&items, InvItem, 13);
 }
 
 int invCount(InventoryType typ, strref name, InventoryLocation where)
@@ -61,7 +68,7 @@ void invAdd(InventoryType typ, strref name, InventoryLocation where)
 
     InvItem nitem = { .typ = typ, .loc = where, .ignore = false };
     strDup(&nitem.name, name);
-    saPushC(&items, opaque, &nitem);
+    saPushC(&items, InvItem, &nitem);
 
     // don't log when it's populated during saved game load
     if (!gc.loadingGame) {
@@ -82,6 +89,7 @@ bool invRemove(InventoryType typ, strref name, InventoryLocation where)
         if (!items.a[i].ignore && typ == items.a[i].typ &&
             (where == INVL_Any || items.a[i].loc == where) && strEq(items.a[i].name, name)) {
             saRemove(&items, i);
+            invUseForget(typ, name);
 
             runLogSend(&Log_InvRemove,
                        gc.curInvSource ? gc.curInvSource : _S"Other",
@@ -107,6 +115,7 @@ void invRemoveAll(void)
                        items.a[i].name,
                        InventoryLocationNames[items.a[i].loc]);
 
+            invUseForget(items.a[i].typ, items.a[i].name);
             saRemove(&items, i);
         }
     }
@@ -141,4 +150,5 @@ void invReset(void)
     lazyInit(&items_init_state, items_init, NULL);
 
     saClear(&items);
+    invUseReset();
 }

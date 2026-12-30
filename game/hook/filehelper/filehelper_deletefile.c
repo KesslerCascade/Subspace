@@ -2,6 +2,7 @@
 #include "hook/hook.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
+#include "util/savedata.h"
 
 // ---- Hooks ----------------
 
@@ -9,6 +10,9 @@ int subspace_FileHelper_deleteFile_pre(basic_string* filename)
 {
     if (gs.ignoreFileDeletion || gs.practiceMode)
         return 0;
+
+    if (filename && strEndsWith((strref)filename->buf, _S".sav"))
+        saveDataDelete((strref)filename->buf);
 
     return 1;
 }

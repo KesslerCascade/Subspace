@@ -10,6 +10,8 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <pkgfs/pkgfs.h>
+#include "gamedata/blueprint.h"
+#include "gamedata/loadblueprints.h"
 #include "gamedata/loadtext.h"
 
 _objfactory_guaranteed GameData* GameData_create()
@@ -28,6 +30,8 @@ _objinit_guaranteed bool GameData_init(_In_ GameData* self)
     // Autogen begins -----
     rwlockInit(&self->lock);
     htInit(&self->text, string, string, 16);
+    htInit(&self->blueprints, string, object, 16);
+    htInit(&self->animframes, string, object, 16);
     return true;
     // Autogen ends -------
 }
@@ -42,7 +46,22 @@ GameDataState GameData_state(_In_ GameData* self)
     return ret;
 }
 
-bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ strref ftldir)
+static bool mountPackage(VFS* vfs, VFS* parentvfs, strref path)
+{
+    bool ret      = false;
+    VFSFile* file = vfsOpen(parentvfs, path, FS_Read);
+    PkgFile* pkg  = file ? pkgfileOpen(file) : NULL;
+    if (pkg) {
+        PkgFS* pkgfs = pkgfsCreate(pkg);
+        ret          = vfsMountProvider(vfs, pkgfs, _S"/");
+        objRelease(&pkgfs);
+    }
+    objRelease(&pkg);
+    return ret;
+}
+
+bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ strref ftldir,
+                   _In_opt_ strref overlay)
 {
     bool ret = false;
     GameDataState gds;
@@ -73,6 +92,8 @@ bool GameData_load(_In_ GameData* self, Subspace* ss, VFS* parentvfs, _In_opt_ s
     pkgfs = pkgfsCreate(pkg);
     if (vfsMountProvider(self->ftldat, pkgfs, _S"/"))
         ret = true;
+    if (!strEmpty(overlay) && mountPackage(self->ftldat, parentvfs, overlay))
+        strDup(&self->overlay, overlay);
 
     GameDataLoader* gdl = gamedataloaderCreate(ss, self);
     tqRun(ss->workq, &gdl);
@@ -85,7 +106,7 @@ out:
         }
 
         if (datfile)
-            vfsClose(datfile);
+            fileClose(&datfile);
     }
     objRelease(&pkgfs);
     objRelease(&pkg);
@@ -125,13 +146,64 @@ strref GameData_getText(_In_ GameData* self, _In_opt_ strref key)
     return GameData_getTextD(self, key, key);
 }
 
+void GameData_blueprintKey(string* out, _In_opt_ strref type, _In_opt_ strref name)
+{
+    // the log has the names of systems capitalized
+    strNConcat(out, type, _S"/", name);
+    strLower(out);
+}
+
+_Ret_opt_valid_ Blueprint* GameData_getBlueprint(_In_ GameData* self, _In_opt_ strref type,
+                                                 _In_opt_ strref name)
+{
+    Blueprint* ret = NULL;
+    string key     = 0;
+
+    GameData_blueprintKey(&key, type, name);
+    withReadLock (&self->lock) {
+        if (self->_state == GD_Available)
+            htFind(self->blueprints, string, key, object, &ret);
+    }
+
+    strDestroy(&key);
+    return ret;
+}
+
+bool GameData_animFrame(_In_ GameData* self, _In_opt_ strref type, _In_opt_ strref name, _Out_ string* path, _Out_ int* x, _Out_ int* y, _Out_ int* w, _Out_ int* h)
+{
+    bool ret         = false;
+    AnimFrame* frame = NULL;
+    string key       = 0;
+    *x = *y = *w = *h = 0;
+
+    GameData_blueprintKey(&key, type, name);
+    withReadLock (&self->lock) {
+        if (self->_state == GD_Available &&
+            htFind(self->animframes, string, key, object, &frame, HT_Borrow)) {
+            AnimSheet* sheet = frame->sheet;
+            strDup(path, sheet->path);
+            *w  = sheet->framewidth;
+            *h  = sheet->frameheight;
+            *x  = frame->column * sheet->framewidth;
+            *y  = sheet->height - (frame->row + 1) * sheet->frameheight;
+            ret = *w > 0 && *h > 0 && *x >= 0 && *y >= 0;
+        }
+    }
+
+    strDestroy(&key);
+    return ret;
+}
+
 void GameData_destroy(_In_ GameData* self)
 {
     // Autogen begins -----
     objRelease(&self->ftldat);
+    strDestroy(&self->overlay);
     rwlockDestroy(&self->lock);
     objRelease(&self->loaded);
     htDestroy(&self->text);
+    htDestroy(&self->blueprints);
+    htDestroy(&self->animframes);
     // Autogen ends -------
 }
 
@@ -148,6 +220,10 @@ _objfactory_guaranteed GameDataLoader* GameDataLoader_create(Subspace* ss, GameD
     ComplexTask* task;
 
     task = ComplexTask(loadtextCreate(ss, data));
+    ctaskRequireTask(self, task, false);
+    tqRun(ss->workq, &task);
+
+    task = ComplexTask(loadblueprintsCreate(ss, data));
     ctaskRequireTask(self, task, false);
     tqRun(ss->workq, &task);
 

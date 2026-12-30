@@ -9,13 +9,8 @@
 #include "ui/page/settingspage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include "ui/util/iupsetobj.h"
-
-bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list)
+bool SettingsPage_make(_In_ SettingsPage* self)
 {
-    if (self->h) {
-        iupSetObj(self->h, self, ObjNone, self->ui);
-    }
     return true;
 }
 
@@ -31,8 +26,10 @@ bool SettingsPage_show(_In_ SettingsPage* self)
 
 void SettingsPage_destroy(_In_ SettingsPage* self)
 {
+    cxuiDestroy(self->h);
     // Autogen begins -----
     objDestroyWeak(&self->owner);
+    objRelease(&self->h);
     strDestroy(&self->imgname);
     strDestroy(&self->title);
     // Autogen ends -------

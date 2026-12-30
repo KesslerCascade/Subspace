@@ -101,25 +101,6 @@ Image* Image_slice(_In_ Image* self, int x, int y, int w, int h)
     return ret;
 }
 
-Ihandle* Image_iupImage(_In_ Image* self)
-{
-    Ihandle* ih = NULL;
-
-    if (self->bpp == 3) {
-        ih = IupImageRGB(self->width, self->height, self->pixels);
-    } else if (self->bpp == 4) {
-        ih = IupImageRGBA(self->width, self->height, self->pixels);
-    }
-    if (self->dpi > 0) {
-        string dpi = 0;
-        strFromInt32(&dpi, self->dpi, 10);
-        IupSetAttribute(ih, "DPI", strC(dpi));
-        strDestroy(&dpi);
-    }
-
-    return ih;
-}
-
 void Image_clear(_In_ Image* self)
 {
     if (self->pixels) {

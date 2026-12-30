@@ -14,9 +14,9 @@ class GameInst;
 [methodprefix cclient] class ControlClient
 {
     Subspace *ss;
-    weak:ControlServer svr;
-    weak:GameInst inst;
-    hashtable:uint32:sarray logbatch;
+    weak[ControlServer] svr;
+    weak[GameInst] inst;
+    hashtable[uint32,sarray] logbatch;
     ControlState state;
     PrQueue outbound;
 

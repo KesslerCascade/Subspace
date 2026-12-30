@@ -15,10 +15,13 @@
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
+#include "run/combatdb.h"
 #include "run/hulltracker.h"
+#include "run/livelog.h"
 #include "run/logent.h"
 #include "run/logrelay.h"
 #include "run/scraptracker.h"
+#include "run/summarytracker.h"
 #include "ui/subspaceui.h"
 
 _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
@@ -28,6 +31,9 @@ _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
 
     self->ss    = ss;
     self->runid = -1;
+    self->ae    = -1;
+
+    self->combatSeq = -1;
 
     objInstInit(self);
     return self;
@@ -38,8 +44,21 @@ _objinit_guaranteed bool RunInfo_init(_In_ RunInfo* self)
     // Autogen begins -----
     rwlockInit(&self->lock);
     saInit(&self->sectors, object, 1, SA_Sorted);
+    saInit(&self->beacons, int64, 1, SA_Sorted);
     return true;
     // Autogen ends -------
+}
+
+// If a beacon counts as explored. FTL doesn't count one that the fleet has taken.
+static bool beaconExplored(int64 savepoint)
+{
+    return SPOINT_EXTRA(savepoint) == 0;
+}
+
+// Tells the beacons of a run apart
+static int64 beaconKey(int64 sectorpoint, int32 x, int32 y)
+{
+    return (sectorpoint << 32) | ((int64)(x & 0xffff) << 16) | (y & 0xffff);
 }
 
 static void RunInfo_newUntracked(RunInfo* self, int seed, strref shipType, strref shipName,
@@ -74,13 +93,16 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
 
     DbStmt*
         stmt = dbPrepare(self->ss->db,
-                         _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start) VALUES "
-                          "(?, ?, ?, ?, ?)");
+                         _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, "
+                          "stableid, ae, ftlver) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     dbstmtBind(stmt, 1, stvar(int32, seed));
     dbstmtBind(stmt, 2, stvar(strref, shipType));
     dbstmtBind(stmt, 3, stvar(strref, shipName));
     dbstmtBind(stmt, 4, stvar(int32, difficulty));
     dbstmtBind(stmt, 5, stvar(int64, now));
+    dbstmtBind(stmt, 6, stvar(int64, self->stableid));
+    dbstmtBind(stmt, 7, stvar(int32, self->ae));
+    dbstmtBind(stmt, 8, stvar(strref, strEmpty(self->ftlVersion) ? _S"" : self->ftlVersion));
     if (dbstmtExec(stmt)) {
         withWriteLock (&self->lock) {
             self->runid = dbLastId(self->ss->db);
@@ -91,8 +113,30 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
                stvar(int64, self->runid),
                stvar(strref, shipName),
                stvar(strref, shipType));
+        combatdbPackOthers(self->ss, self->runid);
     } else {
         logStr(Error, _S"Could not track run due to database error");
+    }
+    objRelease(&stmt);
+}
+
+static void loadBeacons(Database* db, int64 runid, sa_int64* out)
+{
+    saInit(out, int64, 128, SA_Sorted);
+    DbStmt* stmt = dbPrepare(db, _S"SELECT savepoint, sectorpoint, x, y FROM beacons WHERE runid = ?");
+    if (!stmt)
+        return;
+
+    dbstmtBind(stmt, 1, stvar(int64, runid));
+    while (dbstmtExec(stmt) && saSize(stmt->row) == 4) {
+        int64 savepoint = 0, sectorpoint = 0;
+        int32 x = 0, y = 0;
+        stConvert(int64, &savepoint, stvar, stmt->row.a[0]);
+        stConvert(int64, &sectorpoint, stvar, stmt->row.a[1]);
+        stConvert(int32, &x, stvar, stmt->row.a[2]);
+        stConvert(int32, &y, stvar, stmt->row.a[3]);
+        if (beaconExplored(savepoint))
+            saPush(out, int64, beaconKey(sectorpoint, x, y), SA_Unique);
     }
     objRelease(&stmt);
 }
@@ -119,16 +163,33 @@ static void loadSectors(Database* db, int64 runid, sa_SectorInfo* out)
     objRelease(&stmt);
 }
 
+// A run may go on in another version of FTL than it was started in
+static void saveVersion(RunInfo* self)
+{
+    if (strEmpty(self->ftlVersion))
+        return;
+
+    DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET ftlver=? WHERE runid=?");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(strref, self->ftlVersion));
+        dbstmtBind(stmt, 2, stvar(int64, self->runid));
+        dbstmtExec(stmt);
+    }
+    objRelease(&stmt);
+}
+
 static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType, strref shipName,
                                         int difficulty, int beacons)
 {
-    // try to find this run if it exists
+    // Try to find this run if it exists. There may be several after a restart with the same seed,
+    // but FTL has only one saved game, which is the newest one's.
     DbStmt* stmt = dbPrepare(
         self->ss->db,
         _S
         "SELECT runid, start, savepoint, sectorpoint, beacons_explored, ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
         "FROM runs "
-        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? AND result = 0 AND end = 0");
+        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? AND result = 0 AND end = 0 "
+        "AND stableid = ? ORDER BY runid DESC LIMIT 1");
     if (!stmt)
         return;
 
@@ -137,6 +198,7 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
     dbstmtBind(stmt, 3, stvar(strref, shipName));
     dbstmtBind(stmt, 4, stvar(int32, difficulty));
     dbstmtBind(stmt, 5, stvar(int32, beacons));
+    dbstmtBind(stmt, 6, stvar(int64, self->stableid));
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to find run!");
 
@@ -144,6 +206,8 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, stmt->row.a[0].data.st_int64, &loadsectors);
+        sa_int64 loadbeacons = saInitNone;
+        loadBeacons(self->ss->db, stmt->row.a[0].data.st_int64, &loadbeacons);
 
         withWriteLock (&self->lock) {
             self->seed = seed;
@@ -166,9 +230,12 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
+            saDestroy(&self->beacons);
+            self->beacons = loadbeacons;
 
             runinfoSetRecording(self, true);
         }
+        saveVersion(self);
 
         logFmt(Info,
                _S"Loaded run [${int}]: ${string} (${string})",
@@ -190,7 +257,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
         self->ss->db,
         _S
         "SELECT start, end, savepoint, sectorpoint, seed, shiptype, shipname, difficulty, result, beacons_explored, ships_defeated, "
-        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
+        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae, ftlver "
         "FROM runs WHERE runid = ?");
     if (!stmt)
         return false;
@@ -199,10 +266,12 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to load run!");
 
-    if (saSize(stmt->row) == 16) {
+    if (saSize(stmt->row) == 19) {
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, runid, &loadsectors);
+        sa_int64 loadbeacons = saInitNone;
+        loadBeacons(self->ss->db, runid, &loadbeacons);
 
         withWriteLock (&self->lock) {
             self->modified = clockWall();
@@ -224,9 +293,14 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
             stConvert(int32, &self->scrapActual, stvar, stmt->row.a[13]);
             stConvert(int32, &self->damageTaken, stvar, stmt->row.a[14]);
             stConvert(string, &self->runDir, stvar, stmt->row.a[15]);
+            stConvert(int64, &self->stableid, stvar, stmt->row.a[16]);
+            stConvert(int32, &self->ae, stvar, stmt->row.a[17]);
+            stConvert(string, &self->ftlVersion, stvar, stmt->row.a[18]);
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
+            saDestroy(&self->beacons);
+            self->beacons = loadbeacons;
         }
 
         logFmt(Info,
@@ -269,20 +343,22 @@ void RunInfo_loadGame(_In_ RunInfo* self, int seed, _In_opt_ strref shipType,
     // when loading a saved game, the run is automatically focused by the UI
     subspaceSetRun(self->ss, self);
     if (usetracker)
-        runinfoReplayLog(self, false, 0, 0);
+        runinfoReplayLog(self, 0, 0);
 }
 
 void RunInfo_finish(_In_ RunInfo* self, RunResult result)
 {
     RunResult oldresult;
-    int64 now = clockWall();
+    bool recording = false;
+    int64 now      = clockWall();
     withReadLock (&self->lock) {
         oldresult = self->result;
+        recording = self->recording;
     }
     if (oldresult != RUN_Active)
         return;   // can't finish a run that's already been finished!
 
-    if (self->recording) {
+    if (recording) {
         DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET result=?, end=? WHERE runid=?");
         if (stmt) {
             dbstmtBind(stmt, 1, stvar(int32, result));
@@ -299,6 +375,9 @@ void RunInfo_finish(_In_ RunInfo* self, RunResult result)
         runinfoSetRecording(self, false);
         self->modified  = clockWall();
     }
+
+    if (recording)
+        combatdbPack(self->ss, self->runid, -1);
 
     if (self->focused)
         ssuiUpdateMain(self->ss->ui, _S"gameinfo");
@@ -387,6 +466,38 @@ SectorInfo* RunInfo_getSector(_In_ RunInfo* self, int64 sectorpoint)
     return ret;
 }
 
+void RunInfo_listSectors(_In_ RunInfo* self, sa_int64* out)
+{
+    saClear(out);
+    withReadLock (&self->lock) {
+        foreach (sarray, i, SectorInfo*, sec, self->sectors) {
+            saPush(out, int64, sec->sectorpoint);
+        }
+    }
+}
+
+int32 RunInfo_beaconCount(_In_ RunInfo* self, int64 sectorpoint)
+{
+    int32 ret = 0;
+    withReadLock (&self->lock) {
+        foreach (sarray, idx, int64, key, self->beacons) {
+            if (key >> 32 == sectorpoint)
+                ret++;
+        }
+    }
+    return ret;
+}
+
+int32 RunInfo_beaconTotal(_In_ RunInfo* self)
+{
+    return saSize(self->beacons) > 0 ? saSize(self->beacons) : self->beaconsExplored;
+}
+
+int32 RunInfo_scrapTotal(_In_ RunInfo* self)
+{
+    return self->scrapActual > 0 ? self->scrapActual : self->scrapCollected;
+}
+
 HullTracker* RunInfo_getHull(_In_ RunInfo* self)
 {
     HullTracker* ret = NULL;
@@ -402,6 +513,16 @@ ScrapTracker* RunInfo_getScrap(_In_ RunInfo* self)
     ScrapTracker* ret = NULL;
     withReadLock (&self->lock) {
         ret = objAcquire(self->scrap);
+    }
+
+    return ret;
+}
+
+SummaryTracker* RunInfo_getSummary(_In_ RunInfo* self)
+{
+    SummaryTracker* ret = NULL;
+    withReadLock (&self->lock) {
+        ret = objAcquire(self->summary);
     }
 
     return ret;
@@ -488,6 +609,32 @@ int32 RunInfo_score(_In_ RunInfo* self)
                    diffScale);
 }
 
+// The longest time between two entries in the log that counts as playing
+#define PLAY_GAP timeS(600)
+
+int64 RunInfo_playTime(_In_ RunInfo* self)
+{
+    int64 ret = -1, runid;
+    withReadLock (&self->lock) {
+        runid = self->runid;
+    }
+    if (runid == -1)
+        return ret;
+
+    DbStmt* stmt = dbPrepare(self->ss->db,
+                             _S"SELECT ifnull(sum(min(time - last, ?)), -1) FROM "
+                             "(SELECT time, lag(time) OVER (ORDER BY time) AS last FROM log WHERE "
+                             "runid = ?)");
+    if (stmt) {
+        dbstmtBind(stmt, 1, stvar(int64, PLAY_GAP));
+        dbstmtBind(stmt, 2, stvar(int64, runid));
+        if (dbstmtExec(stmt) && saSize(stmt->row) == 1)
+            stConvert(int64, &ret, stvar, stmt->row.a[0]);
+        objRelease(&stmt);
+    }
+    return ret;
+}
+
 void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, float64 gametime,
                     _In_opt_ strref id, stvar params[LOG_MAX_PARAMS])
 {
@@ -512,14 +659,27 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
     if (focused)
         logrelaySend(self->ss->runlog, ent, false);
 
+    // before the end of the run closes the file
+    LiveLogBatch live;
+    if (recording && livelogBegin(self->ss->livelog, &live, self)) {
+        LogRow row = { .spec        = spec,
+                       .time        = time,
+                       .sectorpoint = sectorpoint,
+                       .savepoint   = savepoint,
+                       .gametime    = gametime,
+                       .params      = params };
+        livelogAdd(self->ss->livelog, &live, &row);
+        livelogSend(self->ss->livelog, &live);
+    }
+
     // do any top-level processing for the run info itself
     runinfoProcessLog(self, ent);
 
     string temp = 0;
     // save in database
     if (recording) {
-        string sql = ent->spec->combat ? _S"INSERT INTO combatlog " : _S"INSERT INTO log ";
-        strAppend(&sql, _S"(runid, savepoint, sectorpoint, time, gametime, id");
+        string sql = 0;
+        strDup(&sql, _S"INSERT INTO log (runid, savepoint, sectorpoint, time, gametime, id");
         for (int i = 0; i < spec->numParams; i++) {
             strFormat(&temp, _S", param${int}", stvar(int32, i + 1));
             strAppend(&sql, temp);
@@ -533,7 +693,7 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
         DbStmt* stmt = dbPrepare(self->ss->db, sql);
         strDestroy(&sql);
         if (!stmt)
-            return;
+            goto out;
 
         dbstmtBind(stmt, 1, stvar(int64, self->runid));
         dbstmtBind(stmt, 2, stvar(int64, savepoint));
@@ -548,8 +708,111 @@ void RunInfo_runLog(_In_ RunInfo* self, int sector, int beacons, int64 time, flo
         if (!dbstmtExec(stmt))
             logStr(DevVerbose, _S"Failed to insert log entry");
 
-        objRelease(&ent);
         objRelease(&stmt);
+    }
+
+out:
+    strDestroy(&temp);
+    objRelease(&ent);
+}
+
+#define COMBAT_COLUMNS (8 + LOG_MAX_PARAMS)
+#define COMBAT_ROWS    100   // most to insert at once
+
+void RunInfo_combatLog(_In_ RunInfo* self, int sector, int beacons, int64 time, CombatEnt* ents,
+                       int count)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    int32 seq = 0, fight = 0;
+    bool infight   = false;
+    bool recording = false;
+
+    // nothing else writes to the combat log, and the messages of a game are handled one at a time
+    withWriteLock (&self->lock) {
+        recording = self->recording && self->runid != -1;
+        if (recording) {
+            // continue the numbers of an earlier session when a saved game is loaded
+            if (self->combatSeq < 0)
+                combatdbLast(&self->combatSeq, &self->combatFights, self->ss, self->runid);
+
+            savepoint   = max(SPOINT(beacons, 0), self->savepoint);
+            sectorpoint = max(SPOINT(sector, 0), self->sectorpoint);
+            seq         = self->combatSeq;
+            fight       = self->combatFights;
+            infight     = self->inFight;
+        }
+    }
+    if (!recording)
+        return;
+
+    LiveLogBatch live;
+    bool islive = livelogBegin(self->ss->livelog, &live, self);
+
+    string sql = 0;
+    // a single statement is a transaction of its own
+    for (int start = 0; start < count; start += COMBAT_ROWS) {
+        int rows = min(count - start, COMBAT_ROWS);
+
+        strDup(&sql,
+               _S"INSERT INTO combatlog_current (runid, seq, savepoint, sectorpoint, fight, time, "
+               "gametime, id, param1, param2, param3, param4, param5, param6, param7, param8) VALUES ");
+        for (int i = 0; i < rows; i++) {
+            strAppend(&sql,
+                      i == 0 ? _S"(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" :
+                               _S", (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        }
+
+        DbStmt* stmt = dbPrepare(self->ss->db, sql);
+        if (!stmt)
+            break;
+
+        for (int i = 0; i < rows; i++) {
+            CombatEnt* ent = &ents[start + i];
+            if (ent->spec == &Log_FightStart) {
+                fight++;
+                infight = true;
+            }
+
+            int col = i * COMBAT_COLUMNS + 1;
+            dbstmtBind(stmt, col++, stvar(int64, self->runid));
+            dbstmtBind(stmt, col++, stvar(int32, ++seq));
+            dbstmtBind(stmt, col++, stvar(int64, savepoint));
+            dbstmtBind(stmt, col++, stvar(int64, sectorpoint));
+            dbstmtBind(stmt, col++, stvar(int32, infight ? fight : 0));
+            dbstmtBind(stmt, col++, stvar(int64, time));
+            dbstmtBind(stmt, col++, stvar(float64, ent->gametime));
+            dbstmtBind(stmt, col++, stvar(strref, (strref)ent->spec->id));
+            for (int j = 0; j < ent->spec->numParams; j++) {
+                dbstmtBind(stmt, col++, ent->params[j]);
+            }
+
+            if (islive) {
+                LogRow row = { .spec        = ent->spec,
+                               .time        = time,
+                               .sectorpoint = sectorpoint,
+                               .savepoint   = savepoint,
+                               .gametime    = ent->gametime,
+                               .fight       = infight ? fight : 0,
+                               .params      = ent->params };
+                livelogAdd(self->ss->livelog, &live, &row);
+            }
+
+            if (ent->spec == &Log_FightEnd)
+                infight = false;
+        }
+
+        if (!dbstmtExec(stmt))
+            logStr(DevVerbose, _S"Failed to insert combat log entries");
+        objRelease(&stmt);
+    }
+    strDestroy(&sql);
+    if (islive)
+        livelogSend(self->ss->livelog, &live);
+
+    withWriteLock (&self->lock) {
+        self->combatSeq    = seq;
+        self->combatFights = fight;
+        self->inFight      = infight;
     }
 }
 
@@ -657,10 +920,10 @@ void RunInfo_processShip(_In_ RunInfo* self, _In_opt_ strref name)
     objRelease(&stmt);
 }
 
-void RunInfo_replayLog(_In_ RunInfo* self, bool combat, int64 savepoint, int64 sectorpoint)
+void RunInfo_replayLog(_In_ RunInfo* self, int64 savepoint, int64 sectorpoint)
 {
     // run this as a separate task so that it can wait for data if needed
-    LogReplay* replay = logreplayCreate(self->ss, self, combat, savepoint, sectorpoint);
+    LogReplay* replay = logreplayCreate(self->ss, self, savepoint, sectorpoint);
     tqRun(self->ss->workq, &replay);
 }
 
@@ -679,7 +942,13 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
         self->updatedBeaconShip = false;
         strDup(&self->initialEvent, event);
         strClear(&self->otherShip);
+        if (beaconExplored(savepoint))
+            saPush(&self->beacons, int64, beaconKey(sectorpoint, x, y), SA_Unique);
+        self->modified = clockWall();
     }
+
+    if (self->focused)
+        ssuiUpdateMain(self->ss->ui, _S"gameinfo");
 
     if (recording) {
         DbStmt* stmt = dbPrepare(self->ss->db, _S"UPDATE runs SET savepoint=? WHERE runid=?");
@@ -707,6 +976,8 @@ void RunInfo_beacon(_In_ RunInfo* self, int sector, int beacons, int visit, int 
             dbstmtExec(stmt);
         }
         objRelease(&stmt);
+
+        combatdbPack(self->ss, runid, savepoint);
     }
 }
 
@@ -715,11 +986,13 @@ void RunInfo_setFocused(_In_ RunInfo* self, bool focused)
     withWriteLock (&self->lock) {
         if (self->focused != focused) {
             if (focused) {
-                self->hull  = hulltrackerCreate(self);
-                self->scrap = scraptrackerCreate(self);
+                self->hull    = hulltrackerCreate(self);
+                self->scrap   = scraptrackerCreate(self);
+                self->summary = summarytrackerCreate(self);
             } else {
                 objRelease(&self->hull);
                 objRelease(&self->scrap);
+                objRelease(&self->summary);
             }
             self->focused = focused;
         }
@@ -739,6 +1012,8 @@ bool RunInfo_isFocused(_In_ RunInfo* self)
 void RunInfo_setRecording(_In_ RunInfo* self, bool recording)
 {
     // this is usually called while locked already, relatively harmless if it isn't
+    if (self->recording && !recording)
+        livelogClose(self->ss->livelog, self->runid);
     self->recording = recording;
 
     RunTracker* rt = fregGet(RunTracker, self->ss->freg);
@@ -760,26 +1035,28 @@ void RunInfo_destroy(_In_ RunInfo* self)
 {
     // Autogen begins -----
     rwlockDestroy(&self->lock);
+    strDestroy(&self->ftlVersion);
     strDestroy(&self->shipType);
     strDestroy(&self->shipName);
     strDestroy(&self->initialEvent);
     strDestroy(&self->otherShip);
     strDestroy(&self->runDir);
     saDestroy(&self->sectors);
+    saDestroy(&self->beacons);
     objRelease(&self->hull);
     objRelease(&self->scrap);
+    objRelease(&self->summary);
     // Autogen ends -------
 }
 
 _objfactory_guaranteed LogReplay*
-LogReplay_create(Subspace* ss, RunInfo* run, bool combat, int64 savepoint, int64 sectorpoint)
+LogReplay_create(Subspace* ss, RunInfo* run, int64 savepoint, int64 sectorpoint)
 {
     LogReplay* self;
     self = objInstCreate(LogReplay);
 
     self->ss          = ss;
     self->run         = objAcquire(run);
-    self->combat      = combat;
     self->savepoint   = savepoint;
     self->sectorpoint = sectorpoint;
 
@@ -798,13 +1075,11 @@ LogReplay_create(Subspace* ss, RunInfo* run, bool combat, int64 savepoint, int64
 uint32 LogReplay_run(_In_ LogReplay* self, _In_ TaskQueue* tq, _In_ TQWorker* worker,
                      _Inout_ TaskControl* tcon)
 {
-    string sql = self->combat ? _S
-        "SELECT savepoint, sectorpoint, time, gametime, id, param1, param2, param3, param4 FROM combatlog WHERE runid = ?" :
-                                _S
+    string sql = _S
         "SELECT savepoint, sectorpoint, time, gametime, id, param1, param2, param3, param4 FROM log WHERE runid = ?";
 
     if (self->savepoint > 0)
-        strAppend(&sql, _S" AMD savepoint = ?");
+        strAppend(&sql, _S" AND savepoint = ?");
     if (self->sectorpoint > 0)
         strAppend(&sql, _S" AND sectorpoint = ?");
 

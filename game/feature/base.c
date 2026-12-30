@@ -14,6 +14,8 @@ Patch* Base_patches[] = {
     &patch_CApp_OnExecute,
     &patch_CApp_OnLoop,
     &patch_ResourceControl_RenderLoadingBar,
+    &patch_FileHelper_deleteAllSaveFiles,
+    &patch_FileHelper_getSaveFile,
     &patch_FileHelper_getUserFolder,
     &patch_MainMenu_Open,
     &patch_WorldManager_CreateNewGame,

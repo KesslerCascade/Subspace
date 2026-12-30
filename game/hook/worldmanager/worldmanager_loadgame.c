@@ -1,15 +1,22 @@
+#include "combat/combat.h"
 #include "control/controlclient.h"
+#include "feature/seededruns.h"
 #include "feature/tweaks.h"
+#include "feature/weapontraining.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/capp.h"
 #include "ftl/completeship.h"
 #include "ftl/globals.h"
 #include "ftl/scorekeeper.h"
+#include "ftl/settings.h"
 #include "ftl/shipmanager.h"
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
+#include "inventory/crew.h"
 #include "inventory/inventory.h"
 #include "inventory/resources.h"
+#include "inventory/systems.h"
+#include "inventory/upgrades.h"
 #include "proto.h"
 
 #include "hook/hook.h"
@@ -19,16 +26,22 @@
 
 int subspace_WorldManager_LoadGame_pre(WorldManager* self, basic_string* file)
 {
-    gc.loadingGame = true;
+    gc.loadingGame   = true;
+    gc.replacingShip = true;
 
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = true;
+
+    seededRunBeginLoad(file ? (strref)file->buf : NULL);
 
     return 1;
 }
 
 void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
 {
+    gc.replacingShip = false;
+    seededRunEndLoad();
+
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = false;
 
@@ -47,6 +60,7 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         cfieldSet(msg, _S"name", strref, (strref)shipName->data.buf);
         cfieldSet(msg, _S"seed", int32, seed);
         cfieldSet(msg, _S"difficulty", int32, g_Settings_difficulty);
+        seededRunDescribe(msg);
         cfieldSet(msg, _S"beacons", int32, stats[1].current);
         controlClientQueue(msg);
 
@@ -60,7 +74,15 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         invScan();
         resourceReset();
         resourceScan();
+        systemReset();
+        systemScan();
+        crewReset();
+        crewScan();
+        upgradeReset();
     }
+
+    weaponTrainingReset();
+    combatReset();
 
     gs.sendAllStats = true;
     gc.loadingGame  = false;
@@ -88,6 +110,7 @@ Patch patch_WorldManager_LoadGame = {
                         &SYM(ShipBlueprint_blueprintName_offset),
                         &SYM(ShipBlueprint_name_offset),
                         &SYM(Settings_difficulty),
+                        &SYM(Settings_GetDlcEnabled),
                         &SYM(ScoreKeeper_Keeper),
                         0 }
 };

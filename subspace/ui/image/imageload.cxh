@@ -1,7 +1,6 @@
 #include <cx/taskqueue.cxh>
 #include "image.cxh"
 #include "ui/image/imagedrivers.h"
-#include <iup.h>
 
 class ImageLoad extends MultiphaseTask {
     int driver;
@@ -17,7 +16,7 @@ class ImageLoad extends MultiphaseTask {
     int preferred_height;
     int preferred_dpi;
 
-    object:Image image;
+    object[Image] image;
 
     [canfail] factory loadFile(strref driver, VFS *vfs, strref fname);
     [canfail] factory loadBuffer(strref driver, uint8 *buf, size_t sz);

@@ -10,14 +10,27 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
-#include <iupcontrols.h>
+#include "feature/featureregistry.h"
+#include "feature/seededruns/seededruns.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
+#include "run/runinfo.h"
+#include "run/scraptracker.h"
 #include "ui/panel/gameinfo/statlayoutinfo.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iupsetobj.h"
+#include "ui/util/runtext.h"
+#include "ui/widget/colors.h"
+#include "ui/widget/uitext.h"
+#include "ui/win/mainwin.h"
+#include "ui/win/seeddialog.h"
 
-const char* statslabelbg = "56 56 56";
+#define HEADER_HEIGHT 42
+#define FOOTER_HEIGHT 22
+#define ROW_HEIGHT 23
+
+static const CxUiColor colorHeader     = CXUI_HEX(0x000080);
+static const CxUiColor colorStatsLabel = CXUI_HEX(0x383838);
+static const CxUiColor colorStatsLine  = CXUI_HEX(0x303030);
 
 _objfactory_guaranteed GameInfoPanel* GameInfoPanel_create(SubspaceUI* ui)
 {
@@ -31,411 +44,424 @@ _objfactory_guaranteed GameInfoPanel* GameInfoPanel_create(SubspaceUI* ui)
     return self;
 }
 
-static int playbtn_action(Ihandle* ih)
+static void onChangeSeed(SubspaceUI* ui)
 {
-    Subspace* ss = iupGetSubspace(ih);
-    if (!ss)
-        return IUP_IGNORE;
-
-    gmgrPlay(ss->gmgr, NULL);
-    return IUP_DEFAULT;
+    changeSeed(ui->ss, ui->mainw->win);
 }
 
-static void makeNotRunning(GameInfoPanel* self)
+// Says which seed the next run will have, if the feature is on
+static void updateNextSeed(GameInfoPanel* self)
 {
-    Ihandle* nrlabel1 = IupFlatLabel(langGetC(self->ss, "ftl_notrunning"));
-    IupSetAttribute(nrlabel1, "FONT", "Helvetica, Bold 14");
-    IupSetAttribute(nrlabel1, "FGCOLOR", "255 255 255");
-    IupSetAttribute(nrlabel1, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(nrlabel1, "ALIGNMENT", "ACENTER");
+    Subspace* ss        = self->ss;
+    SeededRuns* feature = fregGet(SeededRuns, ss->freg);
+    string name = 0, text = 0;
 
-    Ihandle* hplabel1 = IupFlatLabel(langGetC(self->ss, "ftl_howtoplay1"));
-    IupSetAttribute(hplabel1, "FONT", "Helvetica, 12");
-    IupSetAttribute(hplabel1, "FGCOLOR", "255 255 255");
-    Ihandle* hplabel2 = IupFlatLabel(langGetC(self->ss, "ftl_howtoplay2"));
-    IupSetAttribute(hplabel2, "FONT", "Helvetica, 12");
-    IupSetAttribute(hplabel2, "FGCOLOR", "255 255 255");
-    Ihandle* hplabel3 = IupFlatLabel(langGetC(self->ss, "ftl_howtoplay3"));
-    IupSetAttribute(hplabel3, "FONT", "Helvetica, 12");
-    IupSetAttribute(hplabel3, "FGCOLOR", "255 255 255");
-    self->playbtn = IupFlatButton(langGetC(self->ss, "play"));
-    IupSetAttribute(self->playbtn, "BGCOLOR", "85 44 92");
-    IupSetAttribute(self->playbtn, "HLCOLOR", "139 73 131");
-    IupSetAttribute(self->playbtn, "PSCOLOR", "48 25 52");
-    IupSetAttribute(self->playbtn, "BORDERCOLOR", "139 73 131");
-    IupSetAttribute(self->playbtn, "BORDERHLCOLOR", "174 101 165");
-    IupSetAttribute(self->playbtn, "BORDERPSCOLOR", "85 44 92");
-    IupSetAttribute(self->playbtn, "FGCOLOR", "255 255 255");
-    IupSetAttribute(self->playbtn, "IMAGE", "IMAGE_PLAY_SMALL");
-    IupSetAttribute(self->playbtn, "FONT", "Helvetica, 10");
-    IupSetAttribute(self->playbtn, "CPADDING", "4x1");
-    IupSetAttribute(self->playbtn, "CSPACING", "3");
-    IupSetAttribute(self->playbtn, "FOCUSFEEDBACK", "No");
-    iupLoadImage(self->ss, _S"IMAGE_PLAY_SMALL", _S"svg", _S"subspace:/play-small.svg", self->playbtn);
-    iupSetObj(self->playbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->playbtn, "FLAT_ACTION", playbtn_action);
+    if (feature && featureIsEnabled(feature)) {
+        int32 seed;
+        bool stable;
+        seededrunsGetNext(feature, &seed, &stable);
 
-    Ihandle* playhbox = IupHbox(hplabel1, self->playbtn, hplabel2, NULL);
-    IupSetAttribute(playhbox, "CGAP", "3");
+        if (seed != 0)
+            seedFormat(&name, seed, stable);
+        else
+            strConcat(&name, langGet(ss, _S"seededruns_random"), stable ? _S" (S)" : NULL);
+        strNConcat(&text, langGet(ss, _S"seededruns_next"), _S" ", name);
+    }
 
-    self->notrunning = IupVbox(nrlabel1, playhbox, hplabel3, IupFill(), NULL);
-    IupSetAttribute(self->notrunning, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(self->notrunning, "CGAP", "10");
-    IupSetAttribute(self->notrunning, "NCMARGIN", "8x8");
+    flowtextSetButtonText(self->atmenu, text);
+    strDestroy(&name);
+    strDestroy(&text);
 }
 
-static void makeLoading(GameInfoPanel* self)
+static void playGame(SubspaceUI* ui)
 {
-    Ihandle* loadinglbl = IupFlatLabel(langGetC(self->ss, "ftl_loading"));
-    IupSetAttribute(loadinglbl, "FONT", "Helvetica, Bold 14");
-    IupSetAttribute(loadinglbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(loadinglbl, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(loadinglbl, "ALIGNMENT", "ACENTER");
-
-    Ihandle* spc1 = IupSpace();
-    IupSetAttribute(spc1, "SIZE", "1x10");
-
-    Ihandle* progresslbl = IupFlatLabel(langGetC(self->ss, "ftl_progress"));
-    IupSetAttribute(progresslbl, "FONT", "Helvetica, 12");
-    IupSetAttribute(progresslbl, "FGCOLOR", "255 255 255");
-
-    self->progressbar = IupGauge();
-    IupSetAttribute(self->progressbar, "BACKCOLOR", panelbg);
-    IupSetAttribute(self->progressbar, "FGCOLOR", "0 255 0");
-    IupSetAttribute(self->progressbar, "FLAT", "YES");
-    IupSetAttribute(self->progressbar, "FLATCOLOR", "255 255 255");
-    IupSetAttribute(self->progressbar, "SIZE", "1x7");
-    IupSetAttribute(self->progressbar, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(self->progressbar, "SHOWTEXT", "NO");
-    Ihandle* progresshbox = IupHbox(self->progressbar, NULL);
-    IupSetAttribute(progresshbox, "NCMARGIN", "10x0");
-
-    self->loading = IupVbox(loadinglbl, spc1, progresslbl, progresshbox, IupFill(), NULL);
-    IupSetAttribute(self->loading, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(self->loading, "NCGAP", "2");
-    IupSetAttribute(self->loading, "NCMARGIN", "8x8");
+    gmgrPlay(ui->ss->gmgr, NULL);
 }
 
-static void makeAtmenu(GameInfoPanel* self)
+static FlowText* makeMessage(GameInfoPanel* self, strref title, int32 gap)
 {
-    Ihandle* waitlbl = IupFlatLabel(langGetC(self->ss, "ftl_waitingforrun"));
-    IupSetAttribute(waitlbl, "FONT", "Helvetica, Bold 14");
-    IupSetAttribute(waitlbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(waitlbl, "EXPAND", "YES");
-    IupSetAttribute(waitlbl, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(waitlbl, "TEXTWRAP", "YES");
-
-    Ihandle* nglbl = IupFlatLabel(langGetC(self->ss, "ftl_newgame"));
-    IupSetAttribute(nglbl, "FONT", "Helvetica, 12");
-    IupSetAttribute(nglbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(nglbl, "EXPAND", "YES");
-    IupSetAttribute(nglbl, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(nglbl, "TEXTWRAP", "YES");
-
-    Ihandle* gplbl = IupFlatLabel(langGetC(self->ss, "ftl_gopractice"));
-    IupSetAttribute(gplbl, "FONT", "Helvetica, 12");
-    IupSetAttribute(gplbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(gplbl, "EXPAND", "YES");
-    IupSetAttribute(gplbl, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(gplbl, "TEXTWRAP", "YES");
-
-    self->atmenu = IupVbox(waitlbl, nglbl, gplbl, NULL);
-    IupSetAttribute(self->atmenu, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(self->atmenu, "CGAP", "4");
-    IupSetAttribute(self->atmenu, "NCMARGIN", "8x8");
+    FlowText* ret = flowtextCreate(self->ui, true);
+    flowtextAdd(ret, langGet(self->ss, title), 14, true, gap);
+    return ret;
 }
 
-static void makeTutorial(GameInfoPanel* self)
+static void drawPair(CxUiDraw* d, CxUiFont* font, int32 y, int32 h, strref left, CxUiColor leftcolor,
+                     strref right)
 {
-    Ihandle* ttitle = IupFlatLabel(langGetC(self->ss, "ftl_tutorial_title"));
-    IupSetAttribute(ttitle, "FONT", "Helvetica, Bold 14");
-    IupSetAttribute(ttitle, "FGCOLOR", "255 255 255");
-    IupSetAttribute(ttitle, "EXPAND", "NO");
-    IupSetAttribute(ttitle, "ALIGNMENT", "ACENTER");
+    int32 pad  = (int32)(5 * cxuiDrawScale(d));
+    int32 w    = cxuiDrawSize(d).w - pad * 2;
+    int32 rw   = min(cxuiFontAdvance(font, right), w);
+    int32 lw   = max(w - rw - pad, 0);
+    flags_t how = CXUI_TEXT_Middle;
 
-    Ihandle* tlbl = IupFlatLabel(langGetC(self->ss, "ftl_tutorial_text"));
-    IupSetAttribute(tlbl, "FONT", "Helvetica, 12");
-    IupSetAttribute(tlbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(tlbl, "EXPAND", "YES");
-    IupSetAttribute(tlbl, "ALIGNMENT", "ATOP");
-    IupSetAttribute(tlbl, "TEXTWRAP", "YES");
-
-    self->tutorial = IupVbox(ttitle, tlbl, NULL);
-    IupSetAttribute(self->tutorial, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(self->tutorial, "CGAP", "8");
-    IupSetAttribute(self->tutorial, "NCMARGIN", "8x8");
+    uiTextDrawFit(d, font, (CxUiRect){ pad, y, lw, h }, left, CXUI_TEXT_Left | how, leftcolor);
+    uiTextDrawFit(d,
+                  font,
+                  (CxUiRect){ pad + w - rw, y, rw, h },
+                  right,
+                  CXUI_TEXT_Right | how,
+                  colorText);
 }
 
-static void makePractice(GameInfoPanel* self)
+static CxUiResult headerPaint(stvlist* cvars, CxUiPaintEvent* ev)
 {
-    Ihandle* ttitle = IupFlatLabel(langGetC(self->ss, "gameinfo_practice_title"));
-    IupSetAttribute(ttitle, "FONT", "Helvetica, Bold 14");
-    IupSetAttribute(ttitle, "FGCOLOR", "255 255 255");
-    IupSetAttribute(ttitle, "EXPAND", "NO");
-    IupSetAttribute(ttitle, "ALIGNMENT", "ACENTER");
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    CxUiSize sz         = cxuiDrawSize(ev->draw);
+    CxUiFont* font      = uiFontFor(&self->headerfont,
+                                    CxUiWidget(self->header),
+                                    UI_FONT_SANS,
+                                    9,
+                                    CXUI_FONT_Bold);
+    int32 y = (int32)(2 * cxuiDrawScale(ev->draw)), h = sz.h / 2 - y;
 
-    Ihandle* tlbl = IupFlatLabel(langGetC(self->ss, "gameinfo_practice_text"));
-    IupSetAttribute(tlbl, "FONT", "Helvetica, 12");
-    IupSetAttribute(tlbl, "FGCOLOR", "255 255 255");
-    IupSetAttribute(tlbl, "EXPAND", "YES");
-    IupSetAttribute(tlbl, "ALIGNMENT", "ATOP");
-    IupSetAttribute(tlbl, "TEXTWRAP", "YES");
+    cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorHeader);
+    drawPair(ev->draw, font, y, h, self->shipname, colorText, self->shiptype);
+    drawPair(ev->draw, font, y + h, h, self->sector, colorText, self->difficulty);
+    return CXUI_Handled;
+}
 
-    self->practice = IupVbox(ttitle, tlbl, NULL);
-    IupSetAttribute(self->practice, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(self->practice, "CGAP", "8");
-    IupSetAttribute(self->practice, "NCMARGIN", "8x8");
+static CxUiResult footerPaint(stvlist* cvars, CxUiPaintEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    CxUiSize sz         = cxuiDrawSize(ev->draw);
+    CxUiFont* font      = uiFontFor(&self->footerfont,
+                                    CxUiWidget(self->footer),
+                                    UI_FONT_SANS,
+                                    8,
+                                    CXUI_FONT_Bold);
+
+    cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorHeader);
+    drawPair(ev->draw, font, 0, sz.h, self->result, self->resultcolor, self->seed);
+    return CXUI_Handled;
+}
+
+// How the statistics are arranged. Those that don't take a whole row go in one or two columns.
+typedef struct StatsLayout {
+    int32 cols;
+    int32 rows;         // of the columns
+    int32 allrows;      // with those that take a whole row
+    int32 labelw[2];
+    int32 rowh;
+} StatsLayout;
+
+static void statsLayout(GameInfoPanel* self, StatsLayout* out, int32 width)
+{
+    CxUiFont* font = cxuiWidgetFont(self->stats);
+    int32 pad = cxuiPx(self->stats, 14), single = 0, widest = 0, i = 0;
+
+    foreach (sarray, idx, StatLayoutInfo*, li, self->items) {
+        widest = max(widest, cxuiFontAdvance(font, li->title));
+        single += li->span ? 0 : 1;
+    }
+    widest += pad;
+
+    *out         = (StatsLayout){ .rowh = cxuiPx(self->stats, ROW_HEIGHT) };
+    out->cols    = width - widest > widest * 2 ? 2 : 1;
+    out->rows    = (single + out->cols - 1) / out->cols;
+    out->allrows = out->rows + saSize(self->items) - single;
+
+    foreach (sarray, idx, StatLayoutInfo*, li, self->items) {
+        int32 col        = li->span ? 0 : i++ / max(out->rows, 1);
+        out->labelw[col] = max(out->labelw[col], cxuiFontAdvance(font, li->title) + pad);
+    }
+}
+
+static void drawStat(CxUiDraw* d, CxUiFont* font, StatLayoutInfo* li, CxUiRect cell, int32 labelw)
+{
+    float32 scale = cxuiDrawScale(d);
+    int32 line = max((int32)scale, 1), pad = (int32)(4 * scale);
+
+    cxuiDrawFill(d, cell.x, cell.y, labelw, cell.h, colorStatsLabel);
+    cxuiDrawFill(d, cell.x, cell.y + cell.h - line, cell.w, line, colorStatsLine);
+    cxuiDrawTextBox(d,
+                    font,
+                    (CxUiRect){ cell.x, cell.y, labelw - pad, cell.h },
+                    li->title,
+                    CXUI_TEXT_Right | CXUI_TEXT_Middle,
+                    colorText);
+    uiTextDrawFit(d,
+                  font,
+                  (CxUiRect){ cell.x + labelw + pad, cell.y, cell.w - labelw - pad, cell.h },
+                  li->value,
+                  CXUI_TEXT_Left | CXUI_TEXT_Middle,
+                  colorText);
+}
+
+static CxUiResult statsPaint(stvlist* cvars, CxUiPaintEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    CxUiSize sz         = cxuiDrawSize(ev->draw);
+    CxUiFont* font      = cxuiWidgetFont(self->stats);
+    StatsLayout lay;
+    statsLayout(self, &lay, sz.w);
+
+    cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorPanel);
+
+    int32 top = -cxuiDScrollBarPos(self->scroll);
+    int32 i = 0, spanned = 0;
+    int32 valuew = (sz.w - lay.labelw[0] - lay.labelw[1]) / lay.cols;
+    foreach (sarray, idx, StatLayoutInfo*, li, self->items) {
+        if (li->span) {
+            CxUiRect cell = { 0, top + (lay.rows + spanned++) * lay.rowh, sz.w, lay.rowh };
+            drawStat(ev->draw, font, li, cell, lay.labelw[0]);
+        } else {
+            int32 col = i / lay.rows, x = col ? lay.labelw[0] + valuew : 0;
+            CxUiRect cell = { x, top + i % lay.rows * lay.rowh, lay.labelw[col] + valuew, lay.rowh };
+            drawStat(ev->draw, font, li, cell, lay.labelw[col]);
+            i++;
+        }
+    }
+
+    return CXUI_Handled;
+}
+
+static void updateScroll(GameInfoPanel* self)
+{
+    CxUiSize sz = { 0 };
+    StatsLayout lay;
+    if (!cxuiCanvasSize(self->stats, &sz) || sz.h <= 0)
+        return;
+
+    statsLayout(self, &lay, sz.w);
+    cxuiDScrollBarSetRange(self->scroll, lay.allrows * lay.rowh, sz.h);
+}
+
+static CxUiResult statsResize(stvlist* cvars, CxUiResizeEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    updateScroll(self);
+    cxuiCanvasInvalidateAll(self->stats);
+    return CXUI_Default;
+}
+
+static CxUiResult statsScroll(stvlist* cvars, CxUiScrollEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    cxuiCanvasInvalidateAll(self->stats);
+    return CXUI_Handled;
+}
+
+static CxUiResult statsWheel(stvlist* cvars, CxUiWheelEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    cxuiDScrollBarSetPos(self->scroll,
+                         cxuiDScrollBarPos(self->scroll) +
+                             (int32)(ev->dy * 3 * cxuiPx(self->stats, ROW_HEIGHT)));
+    cxuiCanvasInvalidateAll(self->stats);
+    return CXUI_Handled;
 }
 
 static void makeInfo(GameInfoPanel* self)
 {
-    self->shipname = IupFlatLabel("");
-    IupSetAttribute(self->shipname, "EXPAND", "HORIZONTAL");
-    self->shiptype = IupFlatLabel("");
+    self->header = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetNaturalSize(self->header, cxuiLen(0), cxuiLen(HEADER_HEIGHT));
+    cxuiWidgetSetExpand(self->header, CXUI_EXPAND_H);
+    cxuiOnPaint(self->header, headerPaint, stvar(ptr, self));
 
-    Ihandle* headerline1 = IupHbox(self->shipname, self->shiptype, NULL);
-    IupSetAttribute(headerline1, "CMARGIN", "0x0");
+    self->footer = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetNaturalSize(self->footer, cxuiLen(0), cxuiLen(FOOTER_HEIGHT));
+    cxuiWidgetSetExpand(self->footer, CXUI_EXPAND_H);
+    cxuiOnPaint(self->footer, footerPaint, stvar(ptr, self));
 
-    self->sector = IupFlatLabel("");
-    IupSetAttribute(self->sector, "EXPAND", "HORIZONTAL");
-    self->difficulty = IupFlatLabel("");
+    self->stats = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetExpand(self->stats, CXUI_EXPAND_Both);
+    cxuiOnPaint(self->stats, statsPaint, stvar(ptr, self));
+    cxuiOnResize(self->stats, statsResize, stvar(ptr, self));
+    cxuiOnWheel(self->stats, statsWheel, stvar(ptr, self));
 
-    Ihandle* headerline2 = IupHbox(self->sector, self->difficulty, NULL);
-    IupSetAttribute(headerline2, "CMARGIN", "0x0");
+    self->scroll = cxuiDScrollBarCreate(
+        &(CxUiDScrollBarDesc){ .orient = CXUI_ORIENT_V, .autoHide = true });
+    CxUiPalette* dark = cxuiPaletteDark();
+    CxUiPalette* pal  = cxuiPaletteClone(dark);
+    cxuiPaletteSetColor(pal, CXUI_PAL_ScrollTrack, colorPanel);
+    cxuiWidgetSetPalette(self->scroll, pal);
+    objRelease(&pal);
+    objRelease(&dark);
+    cxuiOnScroll(self->scroll, statsScroll, stvar(ptr, self));
 
-    Ihandle* header   = IupVbox(headerline1, headerline2, NULL);
-    Ihandle* headerbg = IupBackgroundBox(header);
-    IupSetAttribute(headerbg, "BGCOLOR", "0 0 128");
-    IupSetAttribute(headerbg, "FGCOLOR", "255 255 255");
-    IupSetAttribute(headerbg, "FONT", "Helvetica, Bold 9");
-    IupSetAttribute(headerbg, "CGAP", "2");
-    IupSetAttribute(headerbg, "CMARGIN", "3x2");
+    CxUiBox* middle = cxuiBoxCreate(NULL);
+    cxuiWidgetSetExpand(middle, CXUI_EXPAND_Both);
+    cxuiContainerAppend(middle, self->stats);
+    cxuiContainerAppend(middle, self->scroll);
 
-    self->seed      = IupFlatLabel("");
-    self->result    = IupFlatLabel("");
-    IupSetAttribute(self->result, "EXPAND", "HORIZONTAL");
-    Ihandle* footer = IupHbox(self->result, self->seed, NULL);
-    IupSetAttribute(footer, "CMARGIN", "3x2");
-    Ihandle* footerbg = IupBackgroundBox(footer);
-    IupSetAttribute(footerbg, "BGCOLOR", "0 0 128");
-    IupSetAttribute(footerbg, "FGCOLOR", "255 255 255");
-    IupSetAttribute(footerbg, "FONT", "Helvetica, Bold 8");
-
-    self->statsbox = IupMatrix("");
-    IupSetAttribute(self->statsbox, "CURSOR", "ARROW");
-    IupSetAttribute(self->statsbox, "FLAT", "YES");
-    IupSetAttribute(self->statsbox, "READONLY", "YES");
-    IupSetAttribute(self->statsbox, "HIDEFOCUS", "YES");
-    IupSetAttribute(self->statsbox, "NUMCOL", "4");
-    IupSetAttribute(self->statsbox, "NUMLIN", "6");
-    IupSetAttribute(self->statsbox, "BGCOLOR", panelbg);
-    IupSetAttribute(self->statsbox, "BGCOLOR*:1", statslabelbg);
-    IupSetAttribute(self->statsbox, "BGCOLOR*:3", statslabelbg);
-    IupSetAttribute(self->statsbox, "FGCOLOR", "255 255 255");
-    IupSetAttribute(self->statsbox, "SZIE", "1x1");
-    IupSetAttribute(self->statsbox, "NUMCOL_VISIBLE", "0");
-    IupSetAttribute(self->statsbox, "NUMLIN_VISIBLE", "0");
-    IupSetAttribute(self->statsbox, "EXPAND", "YES");
-    IupSetAttribute(self->statsbox, "FLATSCROLLBAR", "VERTICAL");
-    IupSetAttribute(self->statsbox, "FRAMECOLOR", "48 48 48");
-    IupSetAttribute(self->statsbox, "ALIGNMENT1", "ARIGHT");
-    IupSetAttribute(self->statsbox, "ALIGNMENT2", "ALEFT");
-    IupSetAttribute(self->statsbox, "ALIGNMENT3", "ARIGHT");
-    IupSetAttribute(self->statsbox, "ALIGNMENT4", "ALEFT");
-    // some presets for calculating the layout size
-    IupSetAttribute(self->statsbox, "1:1", langGetC(self->ss, "runinfo_scrap"));
-    IupSetAttribute(self->statsbox, "2:1", langGetC(self->ss, "runinfo_beacons"));
-    IupSetAttribute(self->statsbox, "3:1", langGetC(self->ss, "runinfo_ships"));
-    IupSetAttribute(self->statsbox, "4:1", langGetC(self->ss, "runinfo_crew"));
-    IupSetAttribute(self->statsbox, "5:1", langGetC(self->ss, "runinfo_score"));
-    IupSetAttribute(self->statsbox, "6:1", langGetC(self->ss, "runinfo_started"));
-    self->statcols = 2;
-
-    self->info = IupVbox(headerbg, self->statsbox, footerbg, NULL);
-}
-
-static void recalcStatsSize(GameInfoPanel* self)
-{
-    int width, height;
-    IupGetIntInt(self->statsbox, "RASTERSIZE", &width, &height);
-
-    int bestcols    = 1;
-    int titlewidth1 = IupGetInt(self->statsbox, "RASTERWIDTH1");
-
-    // figure out how many columns is best for this size
-    if (width - titlewidth1 > titlewidth1 * 2)
-        bestcols = 2;
-
-    if (bestcols != self->statcols) {
-        self->statcols = bestcols;
-        // need to redo the layout since columns changed
-        RunInfo* run   = subspaceRun(self->ss);
-        if (run)
-            gameinfopanelUpdateRun(self, run, true);
-        objRelease(&run);
-
-        // recalculate the best raster size for the title columns
-        IupSetAttribute(self->statsbox, "FITTOTEXT", "C1");
-        if (bestcols == 2)
-            IupSetAttribute(self->statsbox, "FITTOTEXT", "C3");
-
-        // fix background colors
-        IupSetAttribute(self->statsbox, "BGCOLOR*:1", statslabelbg);
-        IupSetAttribute(self->statsbox, "BGCOLOR*:3", statslabelbg);
-    }
-
-    int titlewidth3 = self->statcols == 2 ? IupGetInt(self->statsbox, "RASTERWIDTH3") : 0;
-
-    IupSetInt(self->statsbox, "RASTERWIDTH2", (width - titlewidth1 - titlewidth3) / self->statcols);
-    IupSetInt(self->statsbox, "RASTERWIDTH4", (width - titlewidth1 - titlewidth3) / self->statcols);
-}
-
-static int panelResize(Ihandle* ih, int width, int height)
-{
-    GameInfoPanel* self = iupGetObj(GameInfoPanel, ih);
-    if (self)
-        recalcStatsSize(self);
-
-    return IUP_DEFAULT;
+    self->info = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
+    cxuiContainerAppend(self->info, self->header);
+    cxuiContainerAppend(self->info, middle);
+    cxuiContainerAppend(self->info, self->footer);
+    objRelease(&middle);
 }
 
 extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool GameInfoPanel_make(_In_ GameInfoPanel* self)
 {
-    makeNotRunning(self);
-    makeLoading(self);
-    makeAtmenu(self);
-    makeTutorial(self);
-    makePractice(self);
+    Subspace* ss = self->ss;
+
+    self->notrunning = makeMessage(self, _S"ftl_notrunning", 10);
+    flowtextAddButton(self->notrunning,
+                      langGet(ss, _S"ftl_howtoplay1"),
+                      langGet(ss, _S"play"),
+                      _S"play-small",
+                      langGet(ss, _S"ftl_howtoplay2"),
+                      12,
+                      10,
+                      playGame);
+    flowtextAdd(self->notrunning, langGet(ss, _S"ftl_howtoplay3"), 12, false, 0);
+
+    self->loading = makeMessage(self, _S"ftl_loading", 20);
+    flowtextAdd(self->loading, langGet(ss, _S"ftl_progress"), 12, false, 4);
+    flowtextSetProgress(self->loading, 0);
+
+    self->atmenu = makeMessage(self, _S"ftl_waitingforrun", 20);
+    flowtextAdd(self->atmenu, langGet(ss, _S"ftl_newgame"), 12, false, 20);
+    flowtextAdd(self->atmenu, langGet(ss, _S"ftl_gopractice"), 12, false, 20);
+    flowtextAddButton(self->atmenu,
+                      NULL,
+                      langGet(ss, _S"seededruns_change"),
+                      NULL,
+                      NULL,
+                      12,
+                      0,
+                      onChangeSeed);
+    updateNextSeed(self);
+
+    self->tutorial = makeMessage(self, _S"ftl_tutorial_title", 10);
+    flowtextAdd(self->tutorial, langGet(ss, _S"ftl_tutorial_text"), 12, false, 0);
+
+    self->practice = makeMessage(self, _S"gameinfo_practice_title", 10);
+    flowtextAdd(self->practice, langGet(ss, _S"gameinfo_practice_text"), 12, false, 0);
+
     makeInfo(self);
 
-    self->zbox = IupZbox(self->notrunning,
-                         self->loading,
-                         self->atmenu,
-                         self->tutorial,
-                         self->practice,
-                         self->info,
-                         NULL);
-    IupSetAttribute(self->zbox, "CHILDSIZEALL", "NO");
+    // the value of an item can change when nothing else about the run does
+    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
 
-    self->h = IupBackgroundBox(self->zbox);
-    IupSetAttribute(self->h, "BGCOLOR", panelbg);
-    iupSetObj(self->h, self, ObjNone, self->ui);
-    IupSetCallback(self->h, "RESIZE_CB", (Icallback)panelResize);
+    self->zbox = cxuiZBoxCreate(NULL);
+    cxuiWidgetSetExpand(self->zbox, CXUI_EXPAND_Both);
+    cxuiContainerAppend(self->zbox, self->notrunning->canvas);
+    cxuiContainerAppend(self->zbox, self->loading->canvas);
+    cxuiContainerAppend(self->zbox, self->atmenu->canvas);
+    cxuiContainerAppend(self->zbox, self->tutorial->canvas);
+    cxuiContainerAppend(self->zbox, self->practice->canvas);
+    cxuiContainerAppend(self->zbox, self->info);
+    self->h = objAcquire(CxUiWidget(self->zbox));
 
     return parent_make();
 }
 
-static void gotoSubPanel(GameInfoPanel* self, Ihandle* subpanel)
+_objinit_guaranteed bool GameInfoPanel_init(_In_ GameInfoPanel* self)
 {
-    if (self->cursub != subpanel) {
-        self->cursub = subpanel;
-        IupSetAttributeHandle(self->zbox, "VALUE", subpanel);
+    // Autogen begins -----
+    saInit(&self->items, object, 1);
+    return true;
+    // Autogen ends -------
+}
+
+static void gotoSubPanel(GameInfoPanel* self, void* subpanel)
+{
+    for (int32 i = 0; i < cxuiContainerChildCount(self->zbox); i++) {
+        if (cxuiContainerChild(self->zbox, i) == subpanel)
+            cxuiZBoxSetActive(self->zbox, i);
     }
 }
 
-void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run, bool force)
+static void formatBoth(string* out, int32 ours, int32 ftl)
+{
+    if (ours != ftl)
+        strFormat(out, _S"${int} (${int})", stvar(int32, ours), stvar(int32, ftl));
+    else
+        strFromInt32(out, ours, 10);
+}
+
+// What the items found in a run are worth, the sum of their bars in the scrap graph
+static int32 runItemValue(RunInfo* run)
+{
+    ScrapTotals total     = { 0 };
+    ScrapTracker* tracker = runinfoGetScrap(run);
+    if (tracker)
+        scraptrackerGetTotal(tracker, &total);
+    objRelease(&tracker);
+    return total.dropvalue;
+}
+
+void GameInfoPanel_onScrapUpdate(_In_ GameInfoPanel* self, _In_opt_ strref event, stvlist* params)
+{
+    int64 savepoint = 0, sectorpoint = 0;
+    bool replay = false;
+    stvlNext(params, int64, &savepoint);
+    stvlNext(params, int64, &sectorpoint);
+    stvlNext(params, bool, &replay);
+    if (replay)
+        return;   // Scrap_Refresh comes at the end
+
+    RunInfo* run = subspaceRun(self->ss);
+    if (run)
+        GameInfoPanel_updateRun(self, run);
+    objRelease(&run);
+}
+
+void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
 {
     gotoSubPanel(self, self->info);
 
-    if (run->modified == self->runupdate && !force)
-        return;   // no changes, don't flicker!
+    int32 itemvalue = runItemValue(run);
+    if (run->modified == self->runupdate && itemvalue == self->itemvalue)
+        return;   // no changes
 
     GameData* data = subspaceData(self->ss);
     if (!data)
         return;
 
     self->runupdate = run->modified;
+    self->itemvalue = itemvalue;
 
     withReadLock (&run->lock) {
-        string temp = 0, temp2 = 0, temp3 = 0;
+        string temp = 0, temp2 = 0;
 
-        IupSetStrAttribute(self->shipname, "TITLE", strC(run->shipName));
-        strConcat(&temp, _S"ship_shortname_", run->shipType);
-        IupSetStrAttribute(self->shiptype, "TITLE", strC(langGetD(self->ss, temp, run->shipType)));
-        if (saSize(run->sectors) > 0) {
-            SectorInfo* last = run->sectors.a[saSize(run->sectors) - 1];
-
-            spointFormat(&temp2, last->sectorpoint);
-            strConcat(&temp3, _S"sectorname_", last->type);
-            strFormat(&temp,
-                      langGet(self->ss, _S"runinfo_sector_format"),
-                      stvar(strref, temp2),
-                      stvar(strref, gamedataGetTextD(data, temp3, last->type)));
-            IupSetStrAttribute(self->sector, "TITLE", strC(temp));
-        } else {
-            IupSetAttribute(self->sector, "TITLE", langGetC(self->ss, "runinfo_sector_unknown"));
-        }
-
-        string diffstr = _S"difficulty_unknown";
-        if (run->difficulty == 2)
-            diffstr = _S"difficulty_hard";
-        else if (run->difficulty == 1)
-            diffstr = _S"difficulty_normal";
-        else if (run->difficulty == 0)
-            diffstr = _S"difficulty_easy";
-
-        IupSetStrAttribute(self->difficulty, "TITLE", strC(langGet(self->ss, diffstr)));
-
-        strFormat(&temp, langGet(self->ss, _S"runinfo_seed_format"), stvar(int32, run->seed));
-        IupSetStrAttribute(self->seed, "TITLE", strC(temp));
-
-        if (run->result == RUN_Victory) {
-            IupSetAttribute(self->result, "TITLE", langGetC(self->ss, "runinfo_victory"));
-            IupSetAttribute(self->result, "FGCOLOR", "128 255 128");
-        } else if (run->result == RUN_Defeat) {
-            IupSetAttribute(self->result, "TITLE", langGetC(self->ss, "runinfo_defeat"));
-            IupSetAttribute(self->result, "FGCOLOR", "255 0 0");
-        } else if (run->result == RUN_Abandoned) {
-            IupSetAttribute(self->result, "TITLE", langGetC(self->ss, "runinfo_abandoned"));
-            IupSetAttribute(self->result, "FGCOLOR", "255 255 128");
-        } else {
-            IupSetAttribute(self->result, "TITLE", "");
-        }
+        strDup(&self->shipname, run->shipName);
+        runTextShip(&self->shiptype, self->ss, run);
+        runTextSector(&self->sector, self->ss, data, run);
+        strDup(&self->difficulty, runTextDifficulty(self->ss, run));
+        runTextSeed(&self->seed, self->ss, run);
+        strDup(&self->result, runTextResult(self->ss, run));
+        self->resultcolor = run->result == RUN_Victory ? cxuiRGB(128, 255, 128) :
+            run->result == RUN_Defeat                  ? cxuiRGB(255, 0, 0) :
+                                                         cxuiRGB(255, 255, 128);
 
         // update stats
-        sa_StatLayoutInfo layout;
         StatLayoutInfo* li;
-        saInit(&layout, object, 8);
+        saClear(&self->items);
 
-        int curcol = IupGetInt(self->statsbox, "NUMCOL");
-        if (curcol != self->statcols * 2) {
-            IupSetInt(self->statsbox, "NUMCOL", self->statcols * 2);
-            IupSetAttribute(self->statsbox, "NUMLIN", "0");
-        }
-
-        if (run->scrapActual > 0 && run->scrapActual != run->scrapCollected) {
-            strFormat(&temp,
-                      _S"${int} (${int})",
-                      stvar(int32, run->scrapActual),
-                      stvar(int32, run->scrapCollected));
-        } else {
-            strFromInt32(&temp, run->scrapCollected, 10);
-        }
+        // our own numbers, and those of FTL if they differ
+        formatBoth(&temp, runinfoScrapTotal(run), run->scrapCollected);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_scrap"), temp, false);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
-        strFromInt32(&temp, run->beaconsExplored, 10);
+        strFromInt32(&temp, itemvalue, 10);
+        li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_items"), temp, false);
+        saPushC(&self->items, object, &li);
+
+        formatBoth(&temp, runinfoBeaconTotal(run), run->beaconsExplored);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_beacons"), temp, false);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
         strFromInt32(&temp, run->shipsDefeated, 10);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_ships"), temp, false);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
         strFromInt32(&temp, run->crewHired, 10);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_crew"), temp, false);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
         strFromInt32(&temp, runinfoScore(run), 10);
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_score"), temp, false);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
         if (run->damageTaken >= 0) {
             strFromInt32(&temp, run->damageTaken, 10);
             li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_damage"), temp, false);
-            saPushC(&layout, object, &li);
+            saPushC(&self->items, object, &li);
         }
 
         // column-spanned items
@@ -454,7 +480,7 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run, bool force)
                   stvar(int32, p.minute),
                   stvar(int32, p.second));
         li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_started"), temp, true);
-        saPushC(&layout, object, &li);
+        saPushC(&self->items, object, &li);
 
         if (run->endTime > 0) {
             ltime = toLocalTime(run->endTime);
@@ -471,75 +497,17 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run, bool force)
                       stvar(int32, p.minute),
                       stvar(int32, p.second));
             li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_ended"), temp, true);
-            saPushC(&layout, object, &li);
+            saPushC(&self->items, object, &li);
         }
-
-        // do layout
-        int ccol = 1, clin = 1, nonspanned = 0, spanned = 0;
-
-        // count number of NON spanned items
-        foreach (sarray, idx, StatLayoutInfo*, li, layout) {
-            if (li->span)
-                spanned++;
-            else
-                nonspanned++;
-        }
-
-        int nlines = self->statcols == 2 ? (nonspanned + 1) / 2 : nonspanned;
-        IupSetInt(self->statsbox, "NUMLIN", nlines + spanned);
-
-        // count number of NON spanned items
-        foreach (sarray, idx, StatLayoutInfo*, li, layout) {
-            if (li->span)
-                spanned++;
-            else
-                nonspanned++;
-        }
-
-        // go through and assign cell locations for NON-spanned items
-        foreach (sarray, idx, StatLayoutInfo*, li, layout) {
-            if (!li->span) {
-                li->col = ccol;
-                li->lin = clin++;
-                if (clin > nlines) {
-                    clin = 1;
-                    ccol = 3;
-                }
-            }
-        }
-
-        // now spanned lines
-        clin = nlines + 1;
-        foreach (sarray, idx, StatLayoutInfo*, li, layout) {
-            if (li->span) {
-                li->col = 1;
-                li->lin = clin++;
-            }
-        }
-
-        // actually set the cell info
-        foreach (sarray, idx, StatLayoutInfo*, li, layout) {
-            statlayoutinfoUpdate(li, self->statsbox);
-        }
-
-        // possibly recalc sizes (once)
-        if (self->statitems != saSize(layout)) {
-            self->statitems = saSize(layout);
-            IupSetAttribute(self->statsbox, "FITTOTEXT", "C1");
-            IupSetAttribute(self->statsbox, "FITTOTEXT", "C3");
-            recalcStatsSize(self);   // may recursively calls us again, but only once
-        }
-
-        IupSetAttribute(self->statsbox, "REDRAW", "ALL");
-
-        saDestroy(&layout);
-
-        IupRefreshChildren(self->info);
 
         strDestroy(&temp);
         strDestroy(&temp2);
-        strDestroy(&temp3);
     }
+
+    updateScroll(self);
+    cxuiCanvasInvalidateAll(self->header);
+    cxuiCanvasInvalidateAll(self->stats);
+    cxuiCanvasInvalidateAll(self->footer);
     objRelease(&data);
 }
 
@@ -553,7 +521,7 @@ bool GameInfoPanel_update(_In_ GameInfoPanel* self)
 
     // If a run is currently focused (either live or loaded from the database), that takes priority
     if (run) {
-        GameInfoPanel_updateRun(self, run, false);
+        GameInfoPanel_updateRun(self, run);
         goto out;
     }
 
@@ -569,34 +537,34 @@ bool GameInfoPanel_update(_In_ GameInfoPanel* self)
         pbenabled = true;
     }
 
-    IupSetAttribute(self->playbtn, "ACTIVE", pbenabled ? "YES" : "NO");
+    flowtextSetButtonEnabled(self->notrunning, pbenabled);
 
     // sub-panel selection
 
     if (!inst) {
-        gotoSubPanel(self, self->notrunning);
+        gotoSubPanel(self, self->notrunning->canvas);
         goto out;
     }
 
     if (st == GI_Loading) {
-        gotoSubPanel(self, self->loading);
-        strFromFloat32(&self->loadpct, inst->loadPct);
-        IupSetAttribute(self->progressbar, "VALUE", strC(self->loadpct));
+        gotoSubPanel(self, self->loading->canvas);
+        flowtextSetProgress(self->loading, inst->loadPct);
         goto out;
     }
 
     if (st == GI_Menu) {
-        gotoSubPanel(self, self->atmenu);
+        updateNextSeed(self);
+        gotoSubPanel(self, self->atmenu->canvas);
         goto out;
     }
 
     if (st == GI_Tutorial) {
-        gotoSubPanel(self, self->tutorial);
+        gotoSubPanel(self, self->tutorial->canvas);
         goto out;
     }
 
     if (st == GI_Practice) {
-        gotoSubPanel(self, self->practice);
+        gotoSubPanel(self, self->practice->canvas);
         goto out;
     }
 
@@ -606,18 +574,29 @@ out:
     return true;
 }
 
-extern void Panel_remap(_In_ Panel* self);   // parent
-#define parent_remap() Panel_remap((Panel*)(self))
-void GameInfoPanel_remap(_In_ GameInfoPanel* self)
-{
-    self->statcols = 0;   // matrix needs to be rebuilt
-    GameInfoPanel_update(self);
-}
-
 void GameInfoPanel_destroy(_In_ GameInfoPanel* self)
 {
     // Autogen begins -----
-    strDestroy(&self->loadpct);
+    objRelease(&self->notrunning);
+    objRelease(&self->loading);
+    objRelease(&self->atmenu);
+    objRelease(&self->tutorial);
+    objRelease(&self->practice);
+    objRelease(&self->info);
+    objRelease(&self->zbox);
+    objRelease(&self->header);
+    objRelease(&self->stats);
+    objRelease(&self->scroll);
+    objRelease(&self->footer);
+    objRelease(&self->headerfont);
+    objRelease(&self->footerfont);
+    strDestroy(&self->shipname);
+    strDestroy(&self->shiptype);
+    strDestroy(&self->sector);
+    strDestroy(&self->difficulty);
+    strDestroy(&self->seed);
+    strDestroy(&self->result);
+    saDestroy(&self->items);
     // Autogen ends -------
 }
 

@@ -22,3 +22,8 @@ saDeclare(PkgDirEntDisk);
 enum PKGDirEnt_Flags_Enum {
     PKG_Compressed = (1 << 24)   // Compressed with zlib
 };
+
+// Numbers in a package are big-endian
+#define BSWAPU16(x) ((uint16)((((x) & 0xff) << 8) | (((x) >> 8) & 0xff)))
+#define BSWAPU32(x) \
+    ((((x) & 0xff) << 24) | (((x) & 0xff00) << 8) | (((x) & 0xff0000) >> 8) | ((x) >> 24))

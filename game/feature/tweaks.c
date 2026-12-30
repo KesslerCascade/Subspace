@@ -2,14 +2,17 @@
 
 #include <stddef.h>
 #include "feature/feature.h"
-#include "feature/timewarp.h"
+#include "feature/quantumslipstream.h"
 #include "ftl/capp.h"
+#include "ftl/cfps.h"
 #include "ftl/filehelper.h"
 #include "ftl/globals.h"
 #include "ftl/soundcontrol.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
+#include "log/gamelog.h"
 #include "patch/patchlist.h"
+#include "seededruns.h"
 #include "tweaks.h"
 
 static basic_string creditsStr;
@@ -26,11 +29,21 @@ void tweaksSetFrameTime()
 {
     TweaksSettings* settings = Tweaks_feature.settings;
 
-    // don't touch frame time during time warp; the TimeWarp feature will manage that because of frameskip!
-    if (gs.timeWarpActive)
-        return;
-
     g_TargetFrameTimeMS = (double)1000. / (double)settings->targetfps;
+}
+
+// Without the frame limiter there is no target frame time for a fixed step to match, so the game
+// would run at the wrong speed
+bool tweaksUseFixedStep()
+{
+    TweaksSettings* settings = Tweaks_feature.settings;
+
+    return Tweaks_feature.enabled && settings->fixedstep && g_opt_framelimit;
+}
+
+float tweaksFixedSpeedFactor()
+{
+    return min((float)g_TargetFrameTimeMS * CFPS_SPEED_PER_MS, CFPS_MAX_SPEED_FACTOR);
 }
 
 bool tweaksPreserveLoad()
@@ -45,7 +58,7 @@ void tweaksPrepareSave()
     if (settings->savecompat) {
         basic_string sfile;
         basic_string_reset(&sfile);
-        FileHelper_getSaveFile(&sfile);
+        saveFilePath(&sfile);
 
         strConcat(&gs.saveFileOverride, (strref)sfile.buf, _S".subspace-new");
         basic_string_destroy(&sfile);
@@ -59,7 +72,7 @@ void tweaksFinalizeSave()
     if (!strEmpty(gs.saveFileOverride)) {
         basic_string sfile;
         basic_string_reset(&sfile);
-        FileHelper_getSaveFile(&sfile);
+        saveFilePath(&sfile);
 
         basic_string nfile;
         basic_string_set_str(&nfile, gs.saveFileOverride);
@@ -109,6 +122,12 @@ void tweaksPostGameSave()
 
     tweaksFinalizeSave();
 
+    basic_string sfile;
+    basic_string_reset(&sfile);
+    saveFilePath(&sfile);
+    seededRunSave((strref)sfile.buf);
+    basic_string_destroy(&sfile);
+
     gs.ignoreFileDeletion = true;   // the game keeps trying to delete the file every frame, don't
                                     // let it yet
     gs.deleteSaveOnMenu   = true;   // since we're not deleting it now, delete it when going bcak to
@@ -117,12 +136,16 @@ void tweaksPostGameSave()
 
 bool tweaksOverrideGameOverMusic(SoundControl* sounds)
 {
-    if (gc.inGameOverLoop) {
+    TweaksSettings* settings = Tweaks_feature.settings;
+
+    if (gc.inGameOverLoop && settings->creditsmusic &&
+        quantumSlipstreamHasCredits()) {
         if (creditsStr.len == 0) {
             basic_string_set(&creditsStr, "credits");
             creditsVec.start          = &creditsStr;
             creditsVec.finish         = (unsigned char*)&creditsStr + sizeof(basic_string);
             creditsVec.end_of_storage = creditsVec.finish;
+            logStr(Verbose, _S"Overriding credits music");
         }
 
         SoundControl_StartPlaylist(sounds, &creditsVec);
@@ -137,11 +160,8 @@ bool tweaksOverrideGameOverMusic(SoundControl* sounds)
 static bool tweaks_Enable(SubspaceFeature* feat, void* settings, bool enabled)
 {
     gs.tweaksOverrideFPS = enabled;
-    if (!enabled) {
-        if (gs.timeWarpActive)
-            timeWarpEnd();      // need to change the frame time back but can't do it with time warp active
+    if (!enabled)
         g_TargetFrameTimeMS = g_DefaultFrameTimeMS;
-    }
 
     return enabled;
 }
@@ -163,6 +183,7 @@ Patch* Tweaks_patches[] = {
 FeatureSettingsSpec Tweaks_spec = {
     .size = sizeof(TweaksSettings),
     .ent  = { { .name = _S"targetfps", .type = CF_INT, .off = offsetof(TweaksSettings, targetfps) },
+             { .name = _S"fixedstep", .type = CF_BOOL, .off = offsetof(TweaksSettings, fixedstep) },
              { .name = _S"preserveload",
                 .type = CF_BOOL,
                 .off  = offsetof(TweaksSettings, preserveload) },
@@ -185,5 +206,6 @@ SubspaceFeature Tweaks_feature = {
                         &SYM(FileHelper_renameFile),
                         &SYM(CApp_world_offset),
                         &SYM(WorldManager_SaveGame),
+                        &SYM(opt_framelimit),
                         0 }
 };

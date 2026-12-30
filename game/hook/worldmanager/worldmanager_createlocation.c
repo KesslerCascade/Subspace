@@ -2,6 +2,7 @@
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/runtracker.h"
+#include "feature/seededruns.h"
 #include "ftl/capp.h"
 #include "ftl/location.h"
 #include "ftl/scorekeeper.h"
@@ -23,6 +24,8 @@ int WorldManager_CreateLocation_pre(WorldManager* self, Location* loc)
         eventSourceSet(Damage, &eventsrc, _S"Event");
     }
 
+    seededRunArrive(WorldManager_starMap(self), loc);
+
     return 1;
 }
 
@@ -30,6 +33,8 @@ void WorldManager_CreateLocation_post(WorldManager* self, Location* loc)
 {
     if (gc.loadingGame)
         return;   // don't do this while loading the game
+
+    seededRunFight();
 
     eventSourceFinish(Damage, &eventsrc);
 
@@ -80,6 +85,7 @@ Patch patch_WorldManager_CreateLocation = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
     .requiredSymbols = { &SYM(WorldManager_CreateLocation),
+                        &SYM(WorldManager_starMap_offset),
                         &SYM(Location_event_offset),
                         &SYM(Location_visited_offset),
                         &SYM(LocationEvent_eventName_offset),

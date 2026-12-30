@@ -23,7 +23,7 @@ bool langList(Subspace* ss, hashtable* out)
     if (sbufFilePRegisterPull(jsbuf, lf, false) && jsonParse(jsbuf, langParseCB, out))
         ret = true;
 
-    vfsClose(lf);
+    fileClose(&lf);
     sbufRelease(&jsbuf);
     return ret;
 }
@@ -49,7 +49,7 @@ static bool langLoadOne(Subspace* ss, strref lang, bool fallback)
         logFmt(Error, _S"Parse error reading language file ${string}", stvar(string, filename));
     }
 
-    vfsClose(lf);
+    fileClose(&lf);
     sbufRelease(&jsbuf);
     strDestroy(&filename);
     return ret;

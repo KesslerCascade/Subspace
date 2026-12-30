@@ -10,7 +10,15 @@ void cmdLoadGame(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtab
     int difficulty  = cfieldValD(int32, fields, _S"difficulty", 0);
     int beacons  = cfieldValD(int32, fields, _S"beacons", 0);
 
+    bool ae       = false;
     RunInfo* nrun = runinfoCreate(inst->ss);
+    if (cfieldVal(bool, fields, _S"ae", &ae))
+        nrun->ae = ae;
+    nrun->stableid = cfieldValD(int64, fields, _S"stableid", 0);
+    withReadLock (&inst->lock) {
+        ginstGetVersion(inst, &nrun->ftlVersion);
+    }
+
     ginstSetRun(inst, nrun);
     runinfoLoadGame(nrun, seed, shiptype, shipname, difficulty, beacons);
     objRelease(&nrun);

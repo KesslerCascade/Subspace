@@ -1,8 +1,28 @@
 #include "ui/page/settingspage.cxh"
 #include "gamemgr/gameinst.cxh"
+#include "ui/widget/card.cxh"
+
+// A feature on the page, turned on and off with a click
+class FeatureCard extends Card {
+    SubspaceFeature *feat;
+
+    string title;
+    string desc;
+
+    bool available;
+    bool enabled;
+    bool locked;
+
+    object[CxUiFont] enabledfont;
+
+    factory create(SubspaceUI *ui, SubspaceFeature *feat, const CardColors *colors);
+    override draw;
+    override clicked;
+    override update;
+}
 
 class FeaturesPage extends SettingsPage {
-    [noinit] sarray:Ihandle featpanels;
+    sarray[object[FeatureCard]] cards;
 
     factory create(SubspaceUI *ui);
     override make;

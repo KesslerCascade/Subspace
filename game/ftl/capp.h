@@ -23,9 +23,12 @@ extern DisasmTrace CApp_OnExecute_audio_trace;
 extern DisasmTrace CApp_OnExecute_audio_filehelper_trace;
 extern DisasmTrace CApp_OnInit_v1_trace;
 extern DisasmTrace CApp_OnInit_v2_trace;
+extern DisasmTrace CApp_OnInit_v3_trace;
 extern DisasmTrace CApp_OnKeyDown_trace;
 extern DisasmTrace CApp_GenInputEvents_trace;
 extern DisasmTrace CApp_OnRender_trace;
+extern DisasmTrace CApp_OnRender_params_trace;
+extern DisasmTrace CApp_OnRender_v2_trace;
 extern DisasmTrace CApp_OnLoop_trace;
 extern DisasmTrace CApp_OnLoop_trace_s0;
 extern DisasmTrace CApp_OnLoop_trace_s1;
@@ -39,6 +42,7 @@ typedef int (*FUNCTYPE(CApp_OnExecute))(CApp* self);
 DECLFUNC(CApp_OnExecute);
 typedef void (*FUNCTYPE(CApp_OnLoop))(CApp* self);
 DECLFUNC(CApp_OnLoop);
+#define CApp_OnLoop(self) FCALL(ftlbase, CApp_OnLoop, self)
 typedef void (*FUNCTYPE(CApp_OnRender))(CApp* self);
 DECLFUNC(CApp_OnRender);
 #define CApp_OnRender(self) FCALL(ftlbase, CApp_OnRender, self)
@@ -64,7 +68,6 @@ DECLSYM(CApp_y_bar_offset);
 DECLSYM(CApp_modifier_x_offset);
 DECLSYM(CApp_modifier_y_offset);
 
-DECLSYM(CApp_vtable);
 DECLSYM(CApp_vtable_OnKeyDown_offset);
 
 #define CApp_gui(capp) MEMBER(ftlbase, CApp, capp, CommandGui*, gui)

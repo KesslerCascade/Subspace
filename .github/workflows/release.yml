@@ -13,13 +13,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd subspace
           cmake --preset subspace-win32
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd subspace
           cmake --build --preset subspace-win32-release
       - name: Upload artifacts
@@ -36,13 +36,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          call .github\vcvars.cmd 64 || exit /b 1
           cd subspace
           cmake --preset subspace-win64
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          call .github\vcvars.cmd 64 || exit /b 1
           cd subspace
           cmake --build --preset subspace-win64-release
           cd ..
@@ -61,13 +61,13 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd game
           cmake --preset game-win32
       - name: Build
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          call .github\vcvars.cmd 32 || exit /b 1
           cd game
           cmake --build --preset game-release
       - name: Upload artifacts
@@ -98,52 +98,28 @@ jobs:
   release:
     runs-on: windows-latest
     needs: [win32, win64, game-win32, mkdat]
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Download all artifacts
         uses: actions/download-artifact@v4
       - name: Assemble 64-bit package
-        run: |
-          mkdir package64
-          cp win64-exe/subspace.exe package64/
-          cp game-win32-exe/subspacegame.exe package64/
-          cp subspace-dat/subspace.dat package64/
+        run: .github/package.ps1 -Main win64-exe -Game game-win32-exe -Data subspace-dat -Out package64
       - name: Assemble 32-bit package
-        run: |
-          mkdir package32
-          cp win32-exe/subspace.exe package32/
-          cp game-win32-exe/subspacegame.exe package32/
-          cp subspace-dat/subspace.dat package32/
+        run: .github/package.ps1 -Main win32-exe -Game game-win32-exe -Data subspace-dat -Out package32
       - name: Create 64-bit package
-        run: Compress-Archive -Path package64/* -DestinationPath subspace-win64.zip
+        run: Compress-Archive -Path package64/* -DestinationPath "subspace-$env:TAG-win64.zip"
       - name: Create 32-bit package
-        run: Compress-Archive -Path package32/* -DestinationPath subspace-win32.zip
+        run: Compress-Archive -Path package32/* -DestinationPath "subspace-$env:TAG-win32.zip"
+      - name: Create installer
+        run: .github/setup.ps1 -Package64 package64 -Package32 package32 -Out .
       - name: Create release
-        id: create_release
-        uses: actions/create-release@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref }}
-          release_name: ${{ github.ref }}
-          draft: true
-          prerelease: false
-      - name: Upload 64-bit package
-        id: upload-release-asset-64
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./subspace-win64.zip
-          asset_name: subspace-${{ github.ref_name }}-win64.zip
-          asset_content_type: application/zip
-      - name: Upload 32-bit package
-        id: upload-release-asset-32
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./subspace-win32.zip
-          asset_name: subspace-${{ github.ref_name }}-win32.zip
-          asset_content_type: application/zip          
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes " "
+          Subspace-Setup.exe "subspace-$env:TAG-win64.zip" "subspace-$env:TAG-win32.zip"

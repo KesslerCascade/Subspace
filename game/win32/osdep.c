@@ -68,6 +68,21 @@ out:
     return ret;
 }
 
+bool osCanReadExclusive(const char* fn)
+{
+    int fnlen    = MultiByteToWideChar(CP_UTF8, 0, fn, -1, NULL, 0);
+    wchar_t* fnw = xaAlloc(fnlen * sizeof(wchar_t));
+    MultiByteToWideChar(CP_UTF8, 0, fn, -1, fnw, fnlen);
+
+    HANDLE f = CreateFileW(fnw, FILE_READ_DATA, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    xaFree(fnw);
+    if (f == INVALID_HANDLE_VALUE)
+        return false;
+
+    CloseHandle(f);
+    return true;
+}
+
 bool osWriteFile(const char* fn, uint8_t* buf, size_t sz)
 {
     bool ret     = false;

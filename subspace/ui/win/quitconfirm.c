@@ -1,97 +1,42 @@
 #include "quitconfirm.h"
-#include <iup.h>
+#include <cxui.h>
 #include "control/controlserver.h"
 #include "gamemgr/gameinst.h"
 #include "ui/subspaceui.h"
-#include "ui/util/iupsetobj.h"
+#include "ui/win/mainwin.h"
 
-static bool shouldquit = false;
+enum QuitChoices {
+    QUIT_Stay = 1,
+    QUIT_Save,
+    QUIT_Quit,
+};
 
-static int stay_action(Ihandle* ih)
+static bool saveAndQuit(Subspace* ss)
 {
-    Ihandle* quitconfirm = IupGetAttributeHandle(ih, "QUITCONFIRMWIN");
-    if (quitconfirm)
-        IupHide(quitconfirm);
-
-    shouldquit = false;
-
-    return IUP_DEFAULT;
-}
-
-static int save_action(Ihandle* ih)
-{
-    Subspace* ss         = iupGetSubspace(ih);
-    Ihandle* quitconfirm = IupGetAttributeHandle(ih, "QUITCONFIRMWIN");
-    if (quitconfirm)
-        IupHide(quitconfirm);
-
-    // fallback for if something goes wrong
-    shouldquit = false;
-
-    GameInst* inst        = ss ? subspaceGame(ss) : NULL;
+    GameInst* inst        = subspaceGame(ss);
     ControlClient* client = inst ? objAcquireFromWeak(ControlClient, inst->client) : NULL;
-    if (client) {
-        ControlMsg* msg = controlMsgCreate(_S"SaveAndQuit");
-        cclientQueue(client, msg);
+    bool ret              = client != NULL;
+    if (client)
+        cclientQueue(client, controlMsgCreate(_S"SaveAndQuit"));
 
-        shouldquit = true;
-    }
+    objRelease(&client);
     objRelease(&inst);
-
-    return IUP_DEFAULT;
-}
-
-static int quit_action(Ihandle* ih)
-{
-    Ihandle* quitconfirm = IupGetAttributeHandle(ih, "QUITCONFIRMWIN");
-    if (quitconfirm)
-        IupHide(quitconfirm);
-
-    shouldquit = true;
-
-    return IUP_DEFAULT;
+    return ret;
 }
 
 bool confirmQuit(Subspace* ss)
 {
-    Ihandle* quittext = IupLabel(langGetC(ss, "quitconfirm"));
+    int32 choice = cxuiMessageBox(&(CxUiMessageBoxDesc){
+        .parent       = ss->ui->mainw->win,
+        .title        = langGet(ss, _S"quitconfirm_title"),
+        .text         = langGet(ss, _S"quitconfirm"),
+        .kind         = CXUI_MB_Warning,
+        .buttons      = CXUI_MB_Custom,
+        .custom       = { langGet(ss, _S"quitconfirm_stay"),
+                          langGet(ss, _S"quitconfirm_save"),
+                          langGet(ss, _S"quitconfirm_quit") },
+        .cancelButton = QUIT_Stay,
+    });
 
-    Ihandle* spc1 = IupSpace();
-    IupSetAttribute(spc1, "SIZE", "1x12");
-
-    Ihandle* staybutton = IupButton(langGetC(ss, "quitconfirm_stay"), NULL);
-    IupSetAttribute(staybutton, "CPADDING", "8x4");
-    iupSetObj(staybutton, ObjNone, ObjNone, ss->ui);
-    IupSetCallback(staybutton, "ACTION", (Icallback)stay_action);
-
-    Ihandle* savebutton = IupButton(langGetC(ss, "quitconfirm_save"), NULL);
-    IupSetAttribute(savebutton, "CPADDING", "8x4");
-    iupSetObj(savebutton, ObjNone, ObjNone, ss->ui);
-    IupSetCallback(savebutton, "ACTION", (Icallback)save_action);
-
-    Ihandle* quitbutton = IupButton(langGetC(ss, "quitconfirm_quit"), NULL);
-    IupSetAttribute(quitbutton, "CPADDING", "8x4");
-    iupSetObj(quitbutton, ObjNone, ObjNone, ss->ui);
-    IupSetCallback(quitbutton, "ACTION", (Icallback)quit_action);
-
-    Ihandle* buttonhbox = IupHbox(staybutton, savebutton, quitbutton, NULL);
-    IupSetAttribute(buttonhbox, "CMARGIN", "0x0");
-
-    Ihandle* vbox = IupVbox(quittext, spc1, buttonhbox, NULL);
-
-    IupSetAttribute(vbox, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(vbox, "CMARGIN", "10x10");
-    IupSetAttribute(vbox, "CGAP", "3");
-
-    Ihandle* dlg = IupDialog(vbox);
-    IupSetAttribute(dlg, "PARENTDIALOG", "SUBSPACE_MAINWIN");
-    IupSetAttributeHandle(staybutton, "QUITCONFIRMWIN", dlg);
-    IupSetAttributeHandle(savebutton, "QUITCONFIRMWIN", dlg);
-    IupSetAttributeHandle(quitbutton, "QUITCONFIRMWIN", dlg);
-    IupSetStrAttribute(dlg, "TITLE", langGetC(ss, "quitconfirm_title"));
-    IupSetAttribute(dlg, "ICON", "SUBSPACE_ICON");
-    IupSetAttribute(dlg, "RESIZE", "NO");
-    IupPopup(dlg, IUP_CENTERPARENT, IUP_CENTERPARENT);
-
-    return shouldquit;
+    return choice == QUIT_Quit || (choice == QUIT_Save && saveAndQuit(ss));
 }

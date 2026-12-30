@@ -119,9 +119,9 @@ static void sendSettingVal(ControlMsg* msg, strref fname, stvar* val)
         } else {
             cfieldSet(msg, fname, int64, val->data.st_int64);
         }
-    } else if (STYPE_CLASS(stGetId(val->type)) == STCLASS_INT ||
-               STYPE_CLASS(stGetId(val->type)) == STCLASS_UINT ||
-               STYPE_CLASS(stGetId(val->type)) == STCLASS_FLOAT || stvarIs(val, string)) {
+    } else if (STYPE_SUBTYPE(stvarTypeId(val)) == STST_INT ||
+               STYPE_SUBTYPE(stvarTypeId(val)) == STST_UINT ||
+               STYPE_SUBTYPE(stvarTypeId(val)) == STST_FLOAT || stvarIs(val, string)) {
         // for other basic types just send as-is
         htInsert(&msg->fields, strref, fname, stvar, *val);
     } else {

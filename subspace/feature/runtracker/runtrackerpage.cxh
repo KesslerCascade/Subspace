@@ -5,7 +5,13 @@ class RunTracker;
 class RunTrackerPage extends SettingsPage {
     RunTracker* feature;
 
-    Ihandle *rundirtext;
+    CxUiTextField *rundirtext;
+    CxUiCheck *live;
+    CxUiRadioGroup *liveformat;
+    CxUiRadioGroup *livefile;
+    CxUiTextField *livename;
+    CxUiCheck *liverunlog;
+    CxUiCheck *livecombat;
 
     factory create(RunTracker* feature, SubspaceUI* ui);
     override make;

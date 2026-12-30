@@ -5,14 +5,12 @@ class TimeWarp;
 class TimeWarpPage extends SettingsPage {
     TimeWarp *feature;
 
-    Ihandle* maxwarp_val_num;
-    Ihandle *maxwarp_val;
-    Ihandle* doubletap_val_num;
-    Ihandle *doubletap_val;
-    Ihandle* allowslowmo;
-
-    string maxwarptext;
-    string doubletaptext;
+    // these belong to h
+    CxUiSlider *maxwarp;
+    CxUiLabel *maxwarpnum;
+    CxUiSlider *doubletap;
+    CxUiLabel *doubletapnum;
+    CxUiCheck *allowslowmo;
 
     factory create(TimeWarp *feature, SubspaceUI *ui);
     override make;

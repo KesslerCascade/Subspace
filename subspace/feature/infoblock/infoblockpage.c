@@ -10,9 +10,12 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "feature/infoblock/infoblock.h"
+#include "ui/subspaceui.h"
 
-static strref infoitems[]     = { _S"ssver", _S"ftlver", _S"fps", _S"sector" };
-static const int numinfoitems = 4;
+static strref infoitems[]     = { _S"ssver", _S"ftlver", _S"fps", _S"sector", _S"seed" };
+static const int numinfoitems = 5;
+
+#define LIST_HEIGHT 188
 
 _objfactory_guaranteed InfoBlockPage* InfoBlockPage_create(InfoBlock* feature, SubspaceUI* ui)
 {
@@ -26,238 +29,164 @@ _objfactory_guaranteed InfoBlockPage* InfoBlockPage_create(InfoBlock* feature, S
 
     self->name = _S"infoblock";
     strDup(&self->title, langGet(self->ss, _S"feature_infoblock"));
-    strDup(&self->imgname, _S"IMAGE_INFOBLOCK");
+    strDup(&self->imgname, _S"infoblock");
 
     objInstInit(self);
 
     return self;
 }
 
-static void elist_update(InfoBlockPage* page)
+static void updateButtons(InfoBlockPage* self)
 {
-    Ihandle* ih = page->enabledlist;
-    int val     = IupGetInt(ih, "VALUE");
-    int count   = IupGetInt(ih, "COUNT");
+    int32 val   = cxuiListValue(self->enabledlist);
+    int32 count = cxuiListCount(self->enabledlist);
 
+    cxuiWidgetSetEnabled(self->upbtn, val > 0);
+    cxuiWidgetSetEnabled(self->downbtn, val >= 0 && val < count - 1);
+    cxuiWidgetSetEnabled(self->removebtn, val >= 0);
+    cxuiWidgetSetEnabled(self->addbtn, cxuiListValue(self->disabledlist) >= 0);
+}
+
+static CxUiResult onSelect(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    updateButtons(stvlNextPtr(cvars));
+    return CXUI_Handled;
+}
+
+// Moves a line from one place to another and selects it there
+static void moveLine(InfoBlockPage* self, sa_string* from, int32 fromidx, sa_string* to,
+                     int32 toidx)
+{
+    if (fromidx < 0 || fromidx >= saSize(*from))
+        return;
+
+    string line = 0;
+    saExtract(from, fromidx, string, &line);
+    toidx = clamp(toidx, 0, saSize(*to));
+    saInsert(to, toidx, string, line);
+    strDestroy(&line);
+
+    infoblockpageSave(self);
+    infoblockpageUpdate(self);
+    cxuiListSetValue(self->enabledlist, to == &self->order ? toidx : -1);
+    cxuiListSetValue(self->disabledlist, to == &self->order ? -1 : toidx);
+    updateButtons(self);
+}
+
+static CxUiResult onUp(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    InfoBlockPage* self = stvlNextPtr(cvars);
+    int32 val           = cxuiListValue(self->enabledlist);
     if (val > 0)
-        IupSetAttribute(page->removebtn, "ACTIVE", "YES");
-    else
-        IupSetAttribute(page->removebtn, "ACTIVE", "NO");
-
-    if (val > 1)
-        IupSetAttribute(page->upbtn, "ACTIVE", "YES");
-    else
-        IupSetAttribute(page->upbtn, "ACTIVE", "NO");
-
-    if (val != 0 && val < count)
-        IupSetAttribute(page->downbtn, "ACTIVE", "YES");
-    else
-        IupSetAttribute(page->downbtn, "ACTIVE", "NO");
+        moveLine(self, &self->order, val, &self->order, val - 1);
+    return CXUI_Handled;
 }
 
-static int elist_action(Ihandle* ih, char* text, int item, int state)
+static CxUiResult onDown(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
-
-    elist_update(page);
-
-    return IUP_DEFAULT;
+    InfoBlockPage* self = stvlNextPtr(cvars);
+    int32 val           = cxuiListValue(self->enabledlist);
+    if (val < saSize(self->order) - 1)
+        moveLine(self, &self->order, val, &self->order, val + 1);
+    return CXUI_Handled;
 }
 
-static void dlist_update(InfoBlockPage* page)
+static CxUiResult onRemove(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    Ihandle* ih = page->disabledlist;
-    int val     = IupGetInt(ih, "VALUE");
-
-    if (val > 0)
-        IupSetAttribute(page->addbtn, "ACTIVE", "YES");
-    else
-        IupSetAttribute(page->addbtn, "ACTIVE", "NO");
+    InfoBlockPage* self = stvlNextPtr(cvars);
+    moveLine(self,
+             &self->order,
+             cxuiListValue(self->enabledlist),
+             &self->orderdisabled,
+             saSize(self->orderdisabled));
+    return CXUI_Handled;
 }
 
-static int dlist_action(Ihandle* ih, char* text, int item, int state)
+static CxUiResult onAdd(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
-
-    dlist_update(page);
-
-    return IUP_DEFAULT;
+    InfoBlockPage* self = stvlNextPtr(cvars);
+    moveLine(self,
+             &self->orderdisabled,
+             cxuiListValue(self->disabledlist),
+             &self->order,
+             saSize(self->order));
+    return CXUI_Handled;
 }
 
-static int upbtn_action(Ihandle* ih)
+// Adds a row with a list, and a column for its buttons
+static CxUiList* addList(InfoBlockPage* self, CxUiBox* box, CxUiBox** buttons)
 {
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
+    CxUiBox* row = pageRow(box, 4);
 
-    int val = IupGetInt(page->enabledlist, "VALUE");
+    CxUiList* list = cxuiListCreate(NULL);
+    cxuiWidgetSetNaturalSize(list, cxuiLen(100), cxuiLen(LIST_HEIGHT));
+    cxuiWidgetSetExpand(list, CXUI_EXPAND_H);
+    cxuiOnChange(list, onSelect, stvar(ptr, self));
+    cxuiContainerAppend(row, list);
 
-    if (val > 1 && val <= saSize(page->order)) {
-        string temp = 0;
-        saExtract(&page->order, val - 1, string, &temp);
-        saInsert(&page->order, val - 2, string, temp);
-        strDestroy(&temp);
+    *buttons = pageStack(row, 4);
+    cxuiWidgetSetNaturalSize(*buttons, cxuiLen(30), cxuiLen(LIST_HEIGHT));
+    cxuiWidgetSetExpand(*buttons, CXUI_EXPAND_Stop);
 
-        infoblockpageSave(page);
-        infoblockpageUpdate(page);
-        IupSetInt(page->enabledlist, "VALUE", val - 1);
-        elist_update(page);
-    }
-
-    return IUP_DEFAULT;
+    CxUiList* ret = list;
+    objRelease(&list);
+    return ret;
 }
 
-static int downbtn_action(Ihandle* ih)
+static CxUiButton* addListButton(InfoBlockPage* self, CxUiBox* buttons, strref title,
+                                 CxUiActivateFn clicked)
 {
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
-
-    int val = IupGetInt(page->enabledlist, "VALUE");
-
-    if (val > 0 && val <= saSize(page->order) - 1) {
-        string temp = 0;
-        saExtract(&page->order, val - 1, string, &temp);
-        saInsert(&page->order, val, string, temp);
-        strDestroy(&temp);
-
-        infoblockpageSave(page);
-        infoblockpageUpdate(page);
-        IupSetInt(page->enabledlist, "VALUE", val + 1);
-        elist_update(page);
-    }
-
-    return IUP_DEFAULT;
+    CxUiButton* button = pageButton(buttons, title, clicked, self);
+    cxuiWidgetSetNaturalSize(button, cxuiLen(30), cxuiLen(28));
+    cxuiWidgetSetEnabled(button, false);
+    return button;
 }
 
-static int removebtn_action(Ihandle* ih)
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool InfoBlockPage_make(_In_ InfoBlockPage* self)
 {
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
+    CxUiBox* box = pageColumn();
+    CxUiBox* buttons;
 
-    int val = IupGetInt(page->enabledlist, "VALUE");
+    pageText(box, langGet(self->ss, _S"infoblock_instructions"), 34);
 
-    if (val > 0 && val <= saSize(page->order)) {
-        string temp = 0;
-        saExtract(&page->order, val - 1, string, &temp);
-        saPushC(&page->orderdisabled, string, &temp);
+    pageLabel(box, langGet(self->ss, _S"infoblock_enabled"));
+    self->enabledlist = addList(self, box, &buttons);
+    self->upbtn       = addListButton(self, buttons, _S"^", onUp);
+    self->downbtn     = addListButton(self, buttons, _S"v", onDown);
+    pageFill(buttons);
+    self->removebtn = addListButton(self, buttons, _S"-", onRemove);
 
-        infoblockpageSave(page);
-        infoblockpageUpdate(page);
-        elist_update(page);
-        dlist_update(page);
-    }
+    pageSpace(box, 1, 8);
+    pageLabel(box, langGet(self->ss, _S"infoblock_disabled"));
+    self->disabledlist = addList(self, box, &buttons);
+    self->addbtn       = addListButton(self, buttons, _S"+", onAdd);
 
-    return IUP_DEFAULT;
-}
-
-static int addbtn_action(Ihandle* ih)
-{
-    InfoBlockPage* page = iupGetParentObj(InfoBlockPage, ih);
-    if (!page)
-        return IUP_IGNORE;
-
-    int val = IupGetInt(page->disabledlist, "VALUE");
-
-    if (val > 0 && val <= saSize(page->orderdisabled)) {
-        string temp = 0;
-        saExtract(&page->orderdisabled, val - 1, string, &temp);
-        saPushC(&page->order, string, &temp);
-
-        infoblockpageSave(page);
-        infoblockpageUpdate(page);
-        elist_update(page);
-        dlist_update(page);
-    }
-
-    return IUP_DEFAULT;
-}
-
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool InfoBlockPage_make(_In_ InfoBlockPage* self, Ihandle* list)
-{
-    Ihandle* instrlabel = IupLabel(langGetC(self->ss, "infoblock_instructions"));
-    IupSetAttribute(instrlabel, "SIZE", "1x18");
-    IupSetAttribute(instrlabel, "WORDWRAP", "YES");
-    IupSetAttribute(instrlabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(instrlabel, "ALIGNMENT", "ALEFT:ATOP");
-
-    Ihandle* elabel   = IupLabel(langGetC(self->ss, "infoblock_enabled"));
-    self->enabledlist = IupList(NULL);
-    IupSetAttribute(self->enabledlist, "SIZE", "1x100");
-    IupSetAttribute(self->enabledlist, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->enabledlist, ObjNone, self, self->ui);
-    IupSetCallback(self->enabledlist, "ACTION", (Icallback)elist_action);
-
-    self->upbtn = IupButton("^", NULL);
-    IupSetAttribute(self->upbtn, "SIZE", "20x15");
-    IupSetAttribute(self->upbtn, "ACTIVE", "NO");
-    iupSetObj(self->upbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->upbtn, "ACTION", (Icallback)upbtn_action);
-
-    self->downbtn = IupButton("v", NULL);
-    IupSetAttribute(self->downbtn, "SIZE", "20x15");
-    IupSetAttribute(self->downbtn, "ACTIVE", "NO");
-    iupSetObj(self->downbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->downbtn, "ACTION", (Icallback)downbtn_action);
-
-    self->removebtn = IupButton("-", NULL);
-    IupSetAttribute(self->removebtn, "SIZE", "20x15");
-    IupSetAttribute(self->removebtn, "ACTIVE", "NO");
-    iupSetObj(self->removebtn, ObjNone, self, self->ui);
-    IupSetCallback(self->removebtn, "ACTION", (Icallback)removebtn_action);
-
-    Ihandle* espc = IupSpace();
-    IupSetAttribute(espc, "SIZE", "1x8");
-
-    Ihandle* ebtnbox = IupVbox(self->upbtn, self->downbtn, IupFill(), self->removebtn, NULL);
-    IupSetAttribute(ebtnbox, "EXPAND", "YES");
-    Ihandle* ehbox = IupHbox(self->enabledlist, ebtnbox, NULL);
-    IupSetAttribute(ehbox, "CMARGIN", "0x0");
-    IupSetAttribute(ehbox, "ALIGNMENT", "ATOP");
-    IupSetAttribute(ehbox, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(ehbox, "SIZE", "1x100");
-
-    Ihandle* dlabel    = IupLabel(langGetC(self->ss, "infoblock_disabled"));
-    self->disabledlist = IupList(NULL);
-    IupSetAttribute(self->disabledlist, "SIZE", "1x100");
-    IupSetAttribute(self->disabledlist, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->disabledlist, ObjNone, self, self->ui);
-    IupSetCallback(self->disabledlist, "ACTION", (Icallback)dlist_action);
-
-    self->addbtn = IupButton("+", NULL);
-    IupSetAttribute(self->addbtn, "SIZE", "20x15");
-    IupSetAttribute(self->addbtn, "ACTIVE", "NO");
-    iupSetObj(self->addbtn, ObjNone, self, self->ui);
-    IupSetCallback(self->addbtn, "ACTION", (Icallback)addbtn_action);
-
-    Ihandle* dspc = IupSpace();
-    IupSetAttribute(dspc, "SIZE", "1x8");
-
-    Ihandle* dhbox = IupHbox(self->disabledlist, self->addbtn, NULL);
-    IupSetAttribute(dhbox, "CMARGIN", "0x0");
-    IupSetAttribute(dhbox, "ALIGNMENT", "ATOP");
-
-    self->h = IupVbox(instrlabel, espc, elabel, ehbox, dspc, dlabel, dhbox, IupFill(), NULL);
-    IupSetAttribute(self->h, "CMARGIN", "6x6");
-
-    iupLoadImage(self->ss, _S"IMAGE_INFOBLOCK", _S"svg", _S"subspace:/infoblock.svg", list);
-
+    self->h = CxUiWidget(box);
     return true;
+}
+
+static void fillList(InfoBlockPage* self, CxUiList* list, sa_string lines)
+{
+    sa_string titles = saInitNone;
+    string key       = 0;
+
+    saInit(&titles, string, saSize(lines));
+    foreach (sarray, idx, string, line, lines) {
+        strConcat(&key, _S"infoblock_", line);
+        saPush(&titles, strref, langGet(self->ss, key));
+    }
+    cxuiListSetItems(list, titles);
+
+    strDestroy(&key);
+    saDestroy(&titles);
 }
 
 extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool InfoBlockPage_update(_In_ InfoBlockPage* self)
 {
-    string temp = 0;
-
     // first time; update the order from saved settings
     // This is O(n^2) so only do it once
     if (saSize(self->order) == 0 && saSize(self->orderdisabled) == 0) {
@@ -279,19 +208,9 @@ bool InfoBlockPage_update(_In_ InfoBlockPage* self)
         }
     }
 
-    IupSetAttribute(self->enabledlist, "1", NULL);
-    foreach (sarray, idx, string, iname, self->order) {
-        strConcat(&temp, _S"infoblock_", iname);
-        IupSetStrAttribute(self->enabledlist, "APPENDITEM", strC(langGet(self->ss, temp)));
-    }
-
-    IupSetAttribute(self->disabledlist, "1", NULL);
-    foreach (sarray, idx, string, iname, self->orderdisabled) {
-        strConcat(&temp, _S"infoblock_", iname);
-        IupSetStrAttribute(self->disabledlist, "APPENDITEM", strC(langGet(self->ss, temp)));
-    }
-
-    strDestroy(&temp);
+    fillList(self, self->enabledlist, self->order);
+    fillList(self, self->disabledlist, self->orderdisabled);
+    updateButtons(self);
     return true;
 }
 
@@ -306,7 +225,6 @@ void InfoBlockPage_save(_In_ InfoBlockPage* self)
             ssdSet(self->feature->settings, iname, true, stvar(int32, idx));
         }
 
-        IupSetAttribute(self->disabledlist, "1", NULL);
         foreach (sarray, idx, string, iname, self->orderdisabled) {
             ssdSet(self->feature->settings, iname, true, stvar(int32, -1));
         }
@@ -318,6 +236,23 @@ void InfoBlockPage_save(_In_ InfoBlockPage* self)
     foreach (sarray, idx, string, iname, self->orderdisabled) {
         featureSendSettingCur(self->feature, iname);
     }
+}
+
+_objinit_guaranteed bool InfoBlockPage_init(_In_ InfoBlockPage* self)
+{
+    // Autogen begins -----
+    saInit(&self->order, string, 1);
+    saInit(&self->orderdisabled, string, 1);
+    return true;
+    // Autogen ends -------
+}
+
+void InfoBlockPage_destroy(_In_ InfoBlockPage* self)
+{
+    // Autogen begins -----
+    saDestroy(&self->order);
+    saDestroy(&self->orderdisabled);
+    // Autogen ends -------
 }
 
 // Autogen begins -----

@@ -26,7 +26,7 @@ void KeyBind_send(_In_ KeyBind* self, ControlClient* client)
 {
     ControlMsg* msg = controlMsgCreate(_S"BindKey");
     cfieldSet(msg, _S"name", string, self->name);
-    cfieldSet(msg, _S"key", int32, self->ftlkey);
+    cfieldSet(msg, _S"key", int32, self->key);
     cclientQueue(client, msg);
 }
 

@@ -12,24 +12,19 @@
 #define TCPBUF_SEND 65536
 #define TCPBUF_RECV 65536
 
+#define FLUSH_TIMEOUT 5   // seconds without progress
+
 saDeclare(ControlField);
 
 static const uint8_t syncmagic[4] = { 0x0e, 0x19, 0x01, 0x17 };
 
-static void recvNotify(StreamBuffer* sb, size_t sz, void* ctx)
-{
-    // do nothing, the main loop handles processing the buffer
-}
-
-static void sendNotify(StreamBuffer* sb, size_t sz, void* ctx)
-{
-    // do nothing, the main loop handles processing the buffer
-}
-
 bool sendToSocket(StreamBuffer* sb, const uint8_t* buf, size_t off, size_t sz, void* ctx)
 {
     ControlState* cs = (ControlState*)ctx;
-    intptr_t bsent   = send(cs->sock, buf, sz, 0);
+    if (cs->lastsent < off)
+        return false;   // the part before this one wasn't sent completely, so this has to wait
+
+    intptr_t bsent = send(cs->sock, buf, sz, 0);
     cs->lastsent += bsent > 0 ? bsent : 0;
     return false;   // always peek, because send() might short write and we don't want to consume
                     // all the data
@@ -52,12 +47,6 @@ void controlInit(ControlState* cs, socket_t sock)
 
         cs->recvbuf = sbufCreate(TCPBUF_RECV * 4);
         cs->sendbuf = sbufCreate(TCPBUF_SEND * 4);
-
-        sbufPRegisterPush(cs->recvbuf, NULL, cs);
-        sbufCRegisterPush(cs->recvbuf, recvNotify, NULL, cs);
-
-        sbufPRegisterPush(cs->sendbuf, NULL, cs);
-        sbufCRegisterPush(cs->sendbuf, sendNotify, NULL, cs);
     }
 }
 
@@ -69,7 +58,7 @@ bool controlSendBuffer(ControlState* cs)
         size_t tosend = min(sbufCAvail(sb), TCPBUF_SEND / 2);
         bool shortsnd = true;
         cs->lastsent  = 0;
-        if (sbufCSend(sb, sendToSocket, tosend) && cs->lastsent > 0) {
+        if (sbufCSend(sb, sendToSocket, tosend, cs) && cs->lastsent > 0) {
             sbufCSkip(sb, cs->lastsent);
             ret = true;
 
@@ -82,6 +71,25 @@ bool controlSendBuffer(ControlState* cs)
             break;   // couldn't send all of it, buffer might be full
     }
     return ret;
+}
+
+bool controlFlush(ControlState* cs)
+{
+    while (sbufCAvail(cs->sendbuf) > 0) {
+        if (controlSendBuffer(cs))
+            continue;
+
+        fd_set wset;
+        struct timeval sto = { .tv_sec = FLUSH_TIMEOUT };
+        FD_ZERO(&wset);
+        FD_SET(cs->sock, &wset);
+        if (select((int)cs->sock + 1, NULL, &wset, NULL, &sto) <= 0)
+            return false;   // the other side isn't reading
+
+        if (!controlSendBuffer(cs))
+            return false;   // the connection is gone
+    }
+    return true;
 }
 
 bool controlMsgReady(ControlState* cs)
@@ -128,6 +136,12 @@ bool controlMsgReady(ControlState* cs)
     return false;
 }
 
+// The length of a string is sent in 16 bits, so a longer one is cut off
+static uint32_t sendLen(strref str)
+{
+    return min(strLen(str), UINT16_MAX);
+}
+
 static int32_t writeOneVal(StreamBuffer* sb, int typ, void* v, size_t rawsz)
 {
     int32_t ret = 0;
@@ -148,10 +162,17 @@ static int32_t writeOneVal(StreamBuffer* sb, int typ, void* v, size_t rawsz)
         ret = 1;
         break;
     case CF_STRING: {
-        uint32_t len = strLen(*(strref*)v);
-        uint16_t ssz = min(len, 65536);   // TODO: Some kind of safety check here
-        sbufPWrite(sb, (uint8_t*)&ssz, 2);
-        sbufPWriteStr(sb, *(strref*)v);
+        strref str   = *(strref*)v;
+        uint16_t len = sendLen(str);
+        sbufPWrite(sb, (uint8_t*)&len, 2);
+        if (len == strLen(str)) {
+            sbufPWriteStr(sb, str);
+        } else {
+            string cut = 0;
+            strSubStr(&cut, str, 0, len);
+            sbufPWriteStr(sb, cut);
+            strDestroy(&cut);
+        }
         ret = len + 2;
         break;
     }
@@ -183,7 +204,7 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
         stvar* val   = htiValPtr(stvar, hti);
         size_t dsize = 0;
         int32 count  = 0;
-        int arrtype  = stType(none);
+        int arrtype  = stTypeId(none);
 
         ControlField ncf = { 0 };
         strCopyOut(htiKey(strref, hti), 0, ncf.h.name, sizeof(ncf.h.name));
@@ -191,20 +212,21 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
         // is this an array?
         if (stvarIs(val, sarray)) {
             count   = saSize(val->data.st_sarray);
-            arrtype = stGetId(saElemType(val->data.st_sarray));
+            arrtype = saElemType(val->data.st_sarray)->id;
             ncf.h.flags |= CF_ARRAY;
         }
 
-        if (arrtype == stTypeId(string) && count > 0) {
+        if (arrtype == stTypeId(string)) {
             // special case, have to count all the strings, plus lengths
             ncf.h.ftype = CF_STRING;
             dsize = 4;
             for (uint32_t j = 0; j < saSize(val->data.st_sarray); j++) {
                 sa_string* arr = (sa_string*)&val->data.st_sarray;
-                dsize += strLen(arr->a[j]) + 2;
+                dsize += sendLen(arr->a[j]) + 2;
             }
         } else {
-            int typeid = (count == 0 ? stGetId(val->type) : arrtype);
+            bool isarray = ncf.h.flags & CF_ARRAY;
+            int typeid   = isarray ? arrtype : stvarTypeId(val);
 
             switch (typeid) {
             case stTypeId(int32):
@@ -239,17 +261,17 @@ bool _controlEncodeMsg(ControlState* cs, ControlMsgHeader* hdr, hashtable fields
                 break;
             case stTypeId(string):
                 ncf.h.ftype = CF_STRING;
-                dsize       = strLen(val->data.st_string) + 2;
+                dsize       = sendLen(val->data.st_string) + 2;
                 break;
             case stTypeId(opaque):
                 ncf.h.ftype = CF_RAW;
-                dsize       = stGetSize(val->type);
+                dsize       = stGetSize(stvarType(val));
                 break;
             default:
                 devFatalError("Unsupported data type for control message field");
             }
 
-            if (count > 0) {
+            if (isarray) {
                 dsize *= count;
                 dsize += 4;
             }
@@ -427,7 +449,7 @@ bool _controlParseField(ControlState* cs, ControlField* field)
         if (field->count > MAX_CONTROL_ARRAY)
             return false;   // insane
 
-        field->d.type = stType(sarray);
+        _stvarSetType(&field->d, stType(sarray), false);
 
         switch (hdr->ftype) {
         case CF_INT:
@@ -511,27 +533,30 @@ bool _controlParseField(ControlState* cs, ControlField* field)
 
         switch (hdr->ftype) {
         case CF_INT:
-            field->d.type = (hdr->flags & CF_UNSIGNED) ? stType(uint32) : stType(int32);
+            _stvarSetType(&field->d, (hdr->flags & CF_UNSIGNED) ? stType(uint32) : stType(int32), false);
             break;
         case CF_INT64:
-            field->d.type = (hdr->flags & CF_UNSIGNED) ? stType(uint64) : stType(int64);
+            _stvarSetType(&field->d, (hdr->flags & CF_UNSIGNED) ? stType(uint64) : stType(int64), false);
             break;
         case CF_FLOAT32:
-            field->d.type = stType(float32);
+            _stvarSetType(&field->d, stType(float32), false);
             break;
         case CF_FLOAT64:
-            field->d.type = stType(float64);
+            _stvarSetType(&field->d, stType(float64), false);
             break;
         case CF_BOOL:
-            field->d.type = stType(bool);
+            _stvarSetType(&field->d, stType(bool), false);
             break;
         case CF_STRING:
-            field->d.type = stType(string);
+            _stvarSetType(&field->d, stType(string), false);
             break;
         case CF_RAW:
-            field->d.type = _stype_mktype(stTypeId(opaque),
-                                          stTypeFlags(opaque),
-                                          (uint16)field->count);
+            // the field owns the buffer that parseField allocates
+            _stvarSetType(&field->d,
+                          stCanonical(&(STypeInfo) { .id    = stTypeId(opaque),
+                                                     .size  = (uint16)field->count,
+                                                     .flags = stFlag(PassPtr) | stFlag(Temporary) }),
+                          true);
             break;
         }
 
@@ -601,12 +626,6 @@ void _controlParseDone(ControlState* cs)
 
 void controlMsgDestroy(ControlMsg* msg)
 {
-    // special case: fields with an opaque type are owned pointers that need to be freed
-    foreach (hashtable, hti, msg->fields) {
-        stvar* val = htiValPtr(stvar, hti);
-        if (stGetId(val->type) == stTypeId(opaque))
-            xaFree(val->data.st_opaque);
-    }
     htDestroy(&msg->fields);
     xaFree(msg);
 }
@@ -634,13 +653,8 @@ void controlStateDestroy(ControlState* cs)
     if (cs->init) {
         xaFree(cs->tmprecv);
 
-        sbufPFinish(cs->sendbuf);
-        sbufCFinish(cs->sendbuf);
-        sbufRelease(&cs->sendbuf);
-
-        sbufPFinish(cs->recvbuf);
-        sbufCFinish(cs->recvbuf);
-        sbufRelease(&cs->recvbuf);
+        sbufFinish(&cs->sendbuf);
+        sbufFinish(&cs->recvbuf);
         cs->init = false;
     }
 

@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "feature/runtracker.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
@@ -12,11 +13,13 @@ int ShipManager_SunDamage_pre(ShipManager* self)
         eventSourceSet(Damage, &flaresrc, _S"SolarFlare");
     }
 
+    damageBegin(ShipManager_ship(self));
     return 1;
 }
 
 void ShipManager_SunDamage_post(ShipManager* self)
 {
+    damageEnd();
     eventSourceFinish(Damage, &flaresrc);
 }
 
@@ -33,5 +36,5 @@ static bool apply(addr_t base, Patch* p, PatchState* ps)
 Patch patch_ShipManager_SunDamage = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
-    .requiredSymbols = { &SYM(ShipManager_SunDamage), 0 }
+    .requiredSymbols = { &SYM(ShipManager_SunDamage), &SYM(ShipManager_ship_offset), 0 }
 };

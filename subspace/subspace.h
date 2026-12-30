@@ -23,6 +23,11 @@
 #define SAVENAME_DEFAULT     _S "${sector}-${beacon} ${event}"
 #define SCREENSHOTNAME_DEFAULT _S "${year}-${month}-${day} ${hour}${minute}${second} - ${shipname}"
 #define SCREENSHOTDIR_FILENAME _S "/screenshots"
+#define SAVEDIR_FILENAME       _S "/save"
+
+// What the ftl/saveoverride setting is instead of a folder: user in FTL's own, or ours
+#define SAVEOVERRIDE_USER     _S "[User]"
+#define SAVEOVERRIDE_SUBSPACE _S "[Subspace]"
 
 #define LUA_MAIN_FILENAME _S "subspace.lua"
 
@@ -30,7 +35,7 @@
 #define FTLNS _S "ftl:/"
 
 extern VFS* filesys;
-extern LogCategory* gamecat;
+extern LogChannel* gamechan;
 
 typedef struct ControlServer ControlServer;
 typedef struct GameMgr GameMgr;
@@ -43,6 +48,8 @@ typedef struct GameData GameData;
 typedef struct RunInfo RunInfo;
 typedef struct Database Database;
 typedef struct LogRelay LogRelay;
+typedef struct LiveLog LiveLog;
+typedef struct Updater Updater;
 
 typedef struct Subspace {
     string basedir;
@@ -58,6 +65,7 @@ typedef struct Subspace {
     RunInfo* run;       // run that is focused in the UI
     GameData* data;     // data parsed from FTL xml files
     LogRelay* runlog;   // run log to UI connector
+    LiveLog* livelog;   // file that is written while playing
 
     TaskQueue* workq;
     ControlServer* svr;
@@ -67,11 +75,14 @@ typedef struct Subspace {
     FeatureRegistry* freg;
     LanguageDB* lang;
     Database* db;
+    Updater* updater;
     string langid;
 
     // global settings
     uint32_t listenaddr;
     int port;
+    string updateurl;   // where to look for updates and the key they are signed with, for tests
+    string updatekey;
     bool devmode;
     bool exit;   // application is exiting
     bool reloadui;
@@ -84,6 +95,10 @@ bool subspaceMount(Subspace* ss);
 void subspaceUnmount(Subspace* ss);
 void subspaceUpdateUI(Subspace* ss);    // use sparingly, updates entire UI
 void spointFormat(string* out, int64 spoint);
+// The seed of a stable run is written with S- before the number. The dash may be left out when
+// typing it.
+void seedFormat(string* out, int32 seed, bool stable);
+bool seedParse(int32* seed, bool* stable, strref text);
 GameInst* subspaceGame(Subspace* ss);   // acquires gameinst, must release!
 void subspaceSetGame(Subspace* ss, GameInst* game);
 bool subspaceIsGame(Subspace* ss, GameInst* game);
@@ -94,8 +109,10 @@ bool subspaceIsRun(Subspace* ss, RunInfo* run);
 void subspaceClearRun(Subspace* ss, RunInfo* ifrun);
 GameData* subspaceData(Subspace* ss);
 bool subspaceLoadData(Subspace* ss, strref ftldir);
-bool logOpen(VFS* vfs, string filename, LogDest** defer);
+bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
+bool fileInUse(strref path);   // by a program that keeps others from writing to it
 int64 toLocalTime(int64 time);
 bool openFolder(strref fpath);
+bool openURL(strref url);   // in the web browser

@@ -13,6 +13,35 @@
 #include <cx/format.h>
 #include <cx/log.h>
 
+// string constants
+STR_CONST(kTQLogFmtManager, "    ${int}: Manager");
+STR_CONST(kTQLogFmtIdle, "    ${int}: Idle");
+STR_CONST(kTQStateUnknown, "Unknown");
+STR_CONST(kTQStateCreated, "Created");
+STR_CONST(kTQStateRunning, "Running");
+STR_CONST(kTQStateWaiting, "Waiting");
+STR_CONST(kTQStateDeferred, "Deferred");
+STR_CONST(kTQStateSucceeded, "Succeeded");
+STR_CONST(kTQStateFailed, "Failed");
+STR_CONST(kTQStateSchedNext, "Scheduled:NextTask");
+STR_CONST(kTQStateSchedNow, "Scheduled:Immediately");
+STR_CONST(kTQStateSchedNever, "Scheduled:Never");
+STR_CONST(kTQFmtSchedMs, "Scheduled:${int}ms");
+STR_CONST(kTQStateScheduled, "Scheduled");
+STR_CONST(kTQFmtPrefix, "${int}: ");
+STR_CONST(kTQFmtSuffix, " [${int}ms]");
+STR_CONST(kTQFmtTask, "    ${string}${string}-${0uint(4,hex)} (${string})${string}");
+STR_CONST(kTQBasicTask, "BasicTask");
+STR_CONST(kTQLblWorkers, "  Worker Threads:");
+STR_CONST(kTQLblRunQueue, "  Run Queue:");
+STR_CONST(kTQLblDoneQueue, "  Done Queue:");
+STR_CONST(kTQLblScheduled, "  Scheduled:");
+STR_CONST(kTQLblDeferred, "  Deferred:");
+STR_CONST(kTQFmtMonitorHdr, "Task Queue Monitor (${string}):");
+STR_CONST(kTQFmtRunning, "  ${string}-${0uint(4,hex)} running for ${int} ms");
+STR_CONST(kTQFmtWaiting, "  ${string}-${0uint(4,hex)} waiting for ${int} ms");
+STR_CONST(kTQFmtStalled, "  ${string}-${0uint(4,hex)} stalled for ${int} ms");
+
 _objfactory_guaranteed TQThreadPoolMonitor*
 TQThreadPoolMonitor_create(_In_ TaskQueueMonitorConfig* config)
 {
@@ -43,15 +72,15 @@ static uint16 ptrHash(void* ptr)
     return ret;
 }
 
-static void dumpTask(LogCategory* cat, void* ptr, int64 now, int wnum, bool progresstime,
+static void dumpTask(LogChannel* chan, void* ptr, int64 now, int wnum, bool progresstime,
                      bool ismanager)
 {
     if (!ptr) {
         if (wnum > -1) {
             if (ismanager)
-                logFmtC(Diag, cat, _S"    ${int}: Manager", stvar(int32, wnum + 1));
+                logFmtC(Diag, chan, kTQLogFmtManager, stvar(int32, wnum + 1));
             else
-                logFmtC(Diag, cat, _S"    ${int}: Idle", stvar(int32, wnum + 1));
+                logFmtC(Diag, chan, kTQLogFmtIdle, stvar(int32, wnum + 1));
         }
         return;
     }
@@ -62,42 +91,42 @@ static void dumpTask(LogCategory* cat, void* ptr, int64 now, int wnum, bool prog
     if (progresstime && !ctask)
         return;
 
-    string state = _S"Unknown";
+    string state = (string)kTQStateUnknown;
     switch (btaskState(btask)) {
     case TASK_Created:
-        state = _S"Created";
+        state = (string)kTQStateCreated;
         break;
     case TASK_Running:
-        state = _S"Running";
+        state = (string)kTQStateRunning;
         break;
     case TASK_Waiting:
-        state = _S"Waiting";
+        state = (string)kTQStateWaiting;
         break;
     case TASK_Deferred:
-        state = _S"Deferred";
+        state = (string)kTQStateDeferred;
         break;
     case TASK_Succeeded:
-        state = _S"Succeeded";
+        state = (string)kTQStateSucceeded;
         break;
     case TASK_Failed:
-        state = _S"Failed";
+        state = (string)kTQStateFailed;
         break;
     case TASK_Scheduled:
         if (ctask) {
             if (ctask->nextrun == -1)
-                state = _S"Scheduled:NextTask";
+                state = (string)kTQStateSchedNext;
             else if (ctask->nextrun == 0)
-                state = _S"Scheduled:Immediately";
+                state = (string)kTQStateSchedNow;
             else if (ctask->nextrun == timeForever)
-                state = _S"Scheduled:Never";
+                state = (string)kTQStateSchedNever;
             else {
                 strTemp(&state, 32);
                 strFormat(&state,
-                          _S"Scheduled:${int}ms",
+                          kTQFmtSchedMs,
                           stvar(int32, (int32)timeToMsec(clamplow(ctask->nextrun - now, 0))));
             }
         } else {
-            state = _S"Scheduled";
+            state = (string)kTQStateScheduled;
         }
         break;
     }
@@ -108,22 +137,22 @@ static void dumpTask(LogCategory* cat, void* ptr, int64 now, int wnum, bool prog
     strTemp(&suffix, 24);
 
     if (wnum > -1) {
-        strFormat(&prefix, _S"${int}: ", stvar(int32, wnum + 1));
+        strFormat(&prefix, kTQFmtPrefix, stvar(int32, wnum + 1));
     }
 
     if (task && task->last > 0) {
         strFormat(&suffix,
-                  _S" [${int}ms]",
+                  kTQFmtSuffix,
                   stvar(int64,
                         progresstime ? timeToMsec(now - ctask->lastprogress) :
                                        timeToMsec(now - task->last)));
     }
 
     logFmtC(Diag,
-            cat,
-            _S"    ${string}${string}-${0uint(4,hex)} (${string})${string}",
+            chan,
+            kTQFmtTask,
             stvar(strref, prefix),
-            stvar(strref, task ? task->name : _S"BasicTask"),
+            stvar(strref, task ? task->name : kTQBasicTask),
             stvar(uint16, ptrHash(ptr)),
             stvar(strref, state),
             stvar(strref, suffix));
@@ -133,11 +162,11 @@ static void dumpTask(LogCategory* cat, void* ptr, int64 now, int wnum, bool prog
     strDestroy(&suffix);
 }
 
-static void dumpPRQ(LogCategory* cat, PrQueue* prq, int64 now)
+static void dumpPRQ(LogChannel* chan, PrQueue* prq, int64 now)
 {
     uint32 qcount = prqCount(prq);
     for (uint32 ui = 0; ui < qcount; ui++) {
-        dumpTask(cat, prqPeek(prq, ui), now, -1, false, false);
+        dumpTask(chan, prqPeek(prq, ui), now, -1, false, false);
     }
 }
 
@@ -146,36 +175,40 @@ static void dumpQueue(TQThreadPoolMonitor* self, TaskQueue* tq, TQThreadPoolRunn
 {
     TaskQueueMonitorConfig* c = &self->conf;
 
-    logStrC(Diag, c->mLogCat, _S"  Worker Threads:");
+    logStrC(Diag, c->mLogChan, kTQLblWorkers);
     rwlockAcquireRead(&runner->workerlock);
     int32 nworkers = saSize(runner->workers);
     for (int i = 0; i < nworkers; i++) {
-        dumpTask(c->mLogCat,
-                 atomicLoad(ptr, &runner->workers.a[i]->curtask, Relaxed),
-                 now,
-                 i,
-                 false,
-                 runner->workers.a[i]->thr == thrCurrent());
+        TQThreadWorker* worker = runner->workers.a[i];
+        // monitorlock keeps the worker from releasing the task while it is being read
+        withMutex (&worker->monitorlock) {
+            dumpTask(c->mLogChan,
+                     atomicLoad(ptr, &worker->curtask, Acquire),
+                     now,
+                     i,
+                     false,
+                     worker->thr == thrCurrent());
+        }
     }
     rwlockReleaseRead(&runner->workerlock);
 
-    logStrC(Diag, c->mLogCat, _S"  Run Queue:");
-    dumpPRQ(c->mLogCat, &tq->runq, now);
-    logStrC(Diag, c->mLogCat, _S"  Done Queue:");
-    dumpPRQ(c->mLogCat, &tq->doneq, now);
+    logStrC(Diag, c->mLogChan, kTQLblRunQueue);
+    dumpPRQ(c->mLogChan, &tq->runq, now);
+    logStrC(Diag, c->mLogChan, kTQLblDoneQueue);
+    dumpPRQ(c->mLogChan, &tq->doneq, now);
 
     ComplexTaskQueue* ctq = objDynCast(ComplexTaskQueue, tq);
     if (ctq) {
         if (saSize(ctq->scheduled) > 0) {
-            logStrC(Diag, c->mLogCat, _S"  Scheduled:");
+            logStrC(Diag, c->mLogChan, kTQLblScheduled);
             for (int i = 0, ndefer = saSize(ctq->scheduled); i < ndefer; i++) {
-                dumpTask(c->mLogCat, ctq->scheduled.a[i], now, -1, true, false);
+                dumpTask(c->mLogChan, ctq->scheduled.a[i], now, -1, true, false);
             }
         }
         if (htSize(ctq->deferred) > 0) {
-            logStrC(Diag, c->mLogCat, _S"  Deferred:");
+            logStrC(Diag, c->mLogChan, kTQLblDeferred);
             foreach (hashtable, hti, ctq->deferred) {
-                dumpTask(c->mLogCat, htiKey(object, hti), now, -1, true, false);
+                dumpTask(c->mLogChan, htiKey(object, hti), now, -1, true, false);
             }
         }
     }
@@ -187,7 +220,7 @@ static void doWarn(TQThreadPoolMonitor* self, TaskQueue* tq, bool* warned)
         return;
 
     logBatchBegin();
-    logFmtC(Warn, self->conf.mLogCat, _S"Task Queue Monitor (${string}):", stvar(string, tq->name));
+    logFmtC(Warn, self->conf.mLogChan, kTQFmtMonitorHdr, stvar(string, tq->name));
 
     *warned = true;
 }
@@ -234,16 +267,20 @@ int64 TQThreadPoolMonitor_tick(_In_ TQThreadPoolMonitor* self)
     rwlockAcquireRead(&runner->workerlock);
     int32 nworkers = saSize(runner->workers);
     for (int i = 0; i < nworkers; i++) {
-        void* ptr  = atomicLoad(ptr, &runner->workers.a[i]->curtask, Relaxed);
-        Task* task = objDynCast(Task, (BasicTask*)ptr);
-        if (task && now > task->last + c->mTaskRunning) {
-            doWarn(self, tq, &warned);
-            logFmtC(Warn,
-                    c->mLogCat,
-                    _S"  ${string}-${0uint(4,hex)} running for ${int} ms",
-                    stvar(strref, task->name),
-                    stvar(uint16, ptrHash(task)),
-                    stvar(int64, timeToMsec(now - task->last)));
+        TQThreadWorker* worker = runner->workers.a[i];
+        // monitorlock keeps the worker from releasing the task while it is being read
+        withMutex (&worker->monitorlock) {
+            void* ptr  = atomicLoad(ptr, &worker->curtask, Acquire);
+            Task* task = objDynCast(Task, (BasicTask*)ptr);
+            if (task && now > task->last + c->mTaskRunning) {
+                doWarn(self, tq, &warned);
+                logFmtC(Warn,
+                        c->mLogChan,
+                        kTQFmtRunning,
+                        stvar(strref, task->name),
+                        stvar(uint16, ptrHash(task)),
+                        stvar(int64, timeToMsec(now - task->last)));
+            }
         }
     }
     rwlockReleaseRead(&runner->workerlock);
@@ -258,8 +295,8 @@ int64 TQThreadPoolMonitor_tick(_In_ TQThreadPoolMonitor* self)
                 doWarn(self, tq, &warned);
                 dumpq = true;
                 logFmtC(Warn,
-                        c->mLogCat,
-                        _S"  ${string}-${0uint(4,hex)} waiting for ${int} ms",
+                        c->mLogChan,
+                        kTQFmtWaiting,
                         stvar(strref, task->name),
                         stvar(uint16, ptrHash(task)),
                         stvar(int64, timeToMsec(now - task->last)));
@@ -277,8 +314,8 @@ int64 TQThreadPoolMonitor_tick(_In_ TQThreadPoolMonitor* self)
                 doWarn(self, tq, &warned);
                 dumpq = true;
                 logFmtC(Warn,
-                        c->mLogCat,
-                        _S"  ${string}-${0uint(4,hex)} stalled for ${int} ms",
+                        c->mLogChan,
+                        kTQFmtStalled,
                         stvar(strref, ctask->name),
                         stvar(uint16, ptrHash(ctask)),
                         stvar(int64, timeToMsec(now - ctask->lastprogress)));
@@ -296,8 +333,8 @@ int64 TQThreadPoolMonitor_tick(_In_ TQThreadPoolMonitor* self)
                 doWarn(self, tq, &warned);
                 dumpq = true;
                 logFmtC(Warn,
-                        c->mLogCat,
-                        _S"  ${string}-${0uint(4,hex)} stalled for ${int} ms",
+                        c->mLogChan,
+                        kTQFmtStalled,
                         stvar(strref, ctask->name),
                         stvar(uint16, ptrHash(ctask)),
                         stvar(int64, timeToMsec(now - ctask->lastprogress)));

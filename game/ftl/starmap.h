@@ -6,7 +6,9 @@
 
 extern DisasmTrace StarMap_OnRender_sector_title_trace;
 extern DisasmTrace StarMap_NewGame_trace;
+extern DisasmTrace StarMap_NewGame_START_GAME_trace;
 extern DisasmTrace StarMap_GenerateMap_Rock_Crystal_Beacon_trace;
+extern DisasmTrace StarMap_GenerateMap_Clear_trace;
 extern DisasmTrace StarMap_GetNewLocation_trace;
 
 // FTL functions & wrappers below
@@ -39,15 +41,28 @@ DECLFUNC(StarMap_GetWaitLocation);
 typedef void (*FUNCTYPE(StarMap_UpdateDangerZone))(StarMap* self);
 DECLFUNC(StarMap_UpdateDangerZone);
 
+typedef void (*FUNCTYPE(StarMap_TurnIntoFleetLocation))(StarMap* self, Location* loc);
+DECLFUNC(StarMap_TurnIntoFleetLocation);
+
+// The string is a copy that belongs to the caller
+// Returns whether the quest is on the current map; if not, it is for the next sector
+typedef bool (*FUNCTYPE(StarMap_AddQuest))(StarMap* self, basic_string* name, bool force);
+DECLFUNC(StarMap_AddQuest);
+
+typedef void (*FUNCTYPE(StarMap_AdvanceWorldLevel))(StarMap* self);
+DECLFUNC(StarMap_AdvanceWorldLevel);
+
 DECLSYM(StarMap_bSecretSector_offset);
 DECLSYM(StarMap_currentSector_offset);
 DECLSYM(StarMap_secretSector_offset);
 DECLSYM(StarMap_sectorMapSeed_offset);
 DECLSYM(StarMap_currentSectorSeed_offset);
 DECLSYM(StarMap_worldLevel_offset);
+DECLSYM(StarMap_locations_offset);
 DECLSYM(StarMap_waiting_running_offset);
 
 #define StarMap_worldLevel(starmap)    (*(&MEMBER(ftlbase, StarMap, starmap, int, worldLevel)))
+#define StarMap_locations(starmap)     (&MEMBER(ftlbase, StarMap, starmap, vector, locations))
 #define StarMap_bSecretSector(starmap) (*(&MEMBER(ftlbase, StarMap, starmap, bool, bSecretSector)))
 #define StarMap_currentSector(starmap) *(&MEMBER(ftlbase, StarMap, starmap, Sector*, currentSector))
 #define StarMap_sectorMapSeed(starmap) *(&MEMBER(ftlbase, StarMap, starmap, int, sectorMapSeed))

@@ -12,10 +12,6 @@
 
 static const uint8 pkg_magic[4] = { 'P', 'K', 'G', '\012' };
 
-#define BSWAPU16(x) ((((x) & 0xff) << 8) | ((x) >> 8));
-#define BSWAPU32(x) \
-    ((((x) & 0xff) << 24) | (((x) & 0xff00) << 8) | (((x) & 0xff0000) >> 8) | ((x) >> 24))
-
 _objinit_guaranteed bool PkgFile_init(_In_ PkgFile* self)
 {
     // Autogen begins -----
@@ -64,11 +60,11 @@ bool PkgFile_load(_In_ PkgFile* self)
     string parentdir      = 0;
     string filename       = 0;
     sa_PkgDirEntDisk ents = saInitNone;
-    vfsSeek(self->pkgfile, 0, FS_Set);
+    fileSeek(self->pkgfile, 0, FS_Set);
 
     PkgHeaderDisk hdr;
     size_t didread;
-    if (!vfsRead(self->pkgfile, &hdr, sizeof(hdr), &didread) || didread != sizeof(hdr))
+    if (!fileRead(self->pkgfile, &hdr, sizeof(hdr), &didread) || didread != sizeof(hdr))
         goto out;
 
     hdr.hdrsz  = BSWAPU16(hdr.hdrsz);
@@ -83,15 +79,15 @@ bool PkgFile_load(_In_ PkgFile* self)
 
     // read in name buffer
     namebuf = xaAlloc(hdr.namesz);
-    vfsSeek(self->pkgfile, hdr.hdrsz + hdr.nent * hdr.entsz, FS_Set);
-    if (!vfsRead(self->pkgfile, namebuf, hdr.namesz, &didread) || didread != hdr.namesz)
+    fileSeek(self->pkgfile, hdr.hdrsz + hdr.nent * hdr.entsz, FS_Set);
+    if (!fileRead(self->pkgfile, namebuf, hdr.namesz, &didread) || didread != hdr.namesz)
         goto out;
 
     saInit(&ents, opaque(PkgDirEntDisk), hdr.nent);
     saSetSize(&ents, hdr.nent);
 
-    vfsSeek(self->pkgfile, hdr.hdrsz, FS_Set);
-    if (!vfsRead(self->pkgfile, ents.a, hdr.nent * hdr.entsz, &didread) ||
+    fileSeek(self->pkgfile, hdr.hdrsz, FS_Set);
+    if (!fileRead(self->pkgfile, ents.a, hdr.nent * hdr.entsz, &didread) ||
         didread != hdr.nent * hdr.entsz)
         goto out;
 
@@ -138,7 +134,7 @@ void PkgFile_close(_In_ PkgFile* self)
 {
     withMutex (&self->filelock) {
         if (self->pkgfile)
-            vfsClose(self->pkgfile);
+            fileClose(&self->pkgfile);
         self->pkgfile = NULL;
     }
 }

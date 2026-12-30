@@ -7,6 +7,7 @@
 Symbol SYM(MainMenu_OnRender) = {
     SYMNAME("MainMenu::OnRender"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN8MainMenu8OnRenderEv" },
              { 0 } }
 };

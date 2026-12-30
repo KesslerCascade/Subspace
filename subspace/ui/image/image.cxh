@@ -1,5 +1,4 @@
 #include <cx/fs.h>
-#include <iup.h>
 
 class Image {
     int width;
@@ -10,7 +9,6 @@ class Image {
     uint8 *pixels;
 
     Image *slice(int x, int y, int w, int h);
-    Ihandle *iupImage();
 
     [extern] bool resample(int nwidth, int nheight);
     [extern] bool resampleToDPI(int ndpi);

@@ -19,6 +19,7 @@ extern DisasmTrace CommandGui_RunCommand_SHIP_trace;
 extern DisasmTrace CommandGui_RunCommand_WEAPON_trace;
 extern DisasmTrace CommandGui_RunCommand_DRONE_trace;
 extern DisasmTrace CommandGui_RunCommand_DRONES_trace;
+extern DisasmTrace CommandGui_RunCommand_trace;
 extern DisasmTrace CommandGui_Restart_trace;
 extern DisasmTrace CommandGui_CheckGameOver_trace;
 extern DisasmTrace CommandGui_CheckGameOver_trace_2;
@@ -76,12 +77,19 @@ DECLFUNC(CommandGui_OnInit);
 typedef void (*FUNCTYPE(CommandGui_LinkMap))(CommandGui* self, StarMap* map);
 DECLFUNC(CommandGui_LinkMap);
 
+typedef Store* (*FUNCTYPE(CommandGui_CreateNewStore))(CommandGui* self, int worldLevel);
+DECLFUNC(CommandGui_CreateNewStore);
+
 typedef int (*FUNCTYPE(CommandGui_GetCommand))(CommandGui* self);
 DECLFUNC(CommandGui_GetCommand);
 
 typedef int (*FUNCTYPE(CommandGui_OnCleanup))(CommandGui* self);
 DECLFUNC(CommandGui_OnCleanup);
 #define CommandGui_OnCleanup(self) FCALL(ftlbase, CommandGui_OnCleanup, self)
+
+typedef void (*FUNCTYPE(CommandGui_RunCommand))(CommandGui* self, basic_string* command);
+DECLFUNC(CommandGui_RunCommand);
+#define CommandGui_RunCommand(self, command) FCALL(ftlbase, CommandGui_RunCommand, self, command)
 
 DECLSYM(CommandGui_SpaceBar);
 DECLSYM(CommandGui_shipComplete_offset);
@@ -100,5 +108,9 @@ DECLSYM(CommandGui_equipScreen_offset);
                 ShipManager*,                                                   \
                 shipManager) :                                                  \
          0)
+
+DECLSYM(CommandGui_ConfirmUpgrades);
+DECLSYM(CommandGui_upgradeScreen_offset);
+#define CommandGui_upgradeScreen(cgui) (&MEMBER(ftlbase, CommandGui, cgui, Upgrades, upgradeScreen))
 
 #define CommandGui_equipScreen(cgui) (&MEMBER(ftlbase, CommandGui, cgui, Equipment, equipScreen))

@@ -1,0 +1,48 @@
+#include <cx/taskqueue.cxh>
+#include "feature/feature.cxh"
+#include "feature/quantumslipstream/modbuild.cxh"
+#include "gamemgr/gameinst.cxh"
+
+#define QSLOC_Default 1
+#define QSLOC_Custom  2
+
+// Plays FTL with Slipstream mods without changing its files
+class QuantumSlipstream extends SubspaceFeature {
+    Mutex buildlock;                    // one at a time
+    string launched;                    // the last overlay given to FTL, protected by buildlock
+    object[ModBuild] build;             // the last one, protected by lock
+
+    // The folder the mods are in
+    void modDir([inout] string *out);
+    // The mods that are used, in order
+    void enabledMods([inout] sa_string *out);
+    // The user's own music for the credits; empty if there is none or it isn't used
+    void creditsFile([inout] string *out);
+
+    // Does what the settings ask for in the background
+    void changed();
+    // Makes the overlay if it isn't there already
+    // @param cached Don't make a new one, which takes time
+    // @return whether what is there now is up to date
+    bool prepare(bool cached);
+    ModBuild *current();                // may be NULL; must release!
+    // Gets the overlay for a copy of FTL, if there is one
+    bool overlayFor([inout] string *out, strref ftldat);
+
+    // Gets ready to play, and asks the user what to do if there are mods that don't work
+    // @return false if the user doesn't want to play then
+    bool launch([inout] string *overlay);
+    void updateLockState(GameInst *inst);
+
+    factory create(Subspace *ss);
+    init();
+    override createSettingsPage;
+    override applyDefaultSettings;
+    override enable;
+}
+
+class ModBuildTask extends Task {
+    QuantumSlipstream *feature;
+    factory create(QuantumSlipstream *feature);
+    override run;
+}

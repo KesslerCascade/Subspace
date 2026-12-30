@@ -10,7 +10,6 @@
 #include <shellapi.h>
 
 #pragma comment(lib, "ws2_32.lib")
-#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
 
@@ -40,6 +39,24 @@ void fatalError(strref msg, bool winerr)
     strDestroy(&mboxtext);
 
     ExitProcess(1);
+}
+
+bool fileInUse(strref path)
+{
+    string native = 0;
+    pathToPlatform(&native, path);
+    HANDLE h = CreateFileW(strToUTF16S(native),
+                           GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL,
+                           OPEN_EXISTING,
+                           0,
+                           NULL);
+    bool ret = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    strDestroy(&native);
+    return ret;
 }
 
 static DYNAMIC_TIME_ZONE_INFORMATION dtzi;
@@ -78,4 +95,13 @@ bool openFolder(strref fpath)
     ret            = ((intptr)inst > 32);
 
     return ret;
+}
+
+bool openURL(strref url)
+{
+    // anything else would be run
+    if (!strBeginsWith(url, _S"https://") && !strBeginsWith(url, _S"http://"))
+        return false;
+
+    return (intptr)ShellExecuteW(NULL, L"open", strToUTF16S(url), NULL, NULL, SW_SHOW) > 32;
 }

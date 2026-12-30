@@ -1,0 +1,26 @@
+#include <cx/buffer.h>
+#include <cx/fs.h>
+
+class ZipEntry {
+    string name;        // with forward slashes
+    uint32 off;         // of its local header
+    uint32 csize;
+    uint32 size;
+    uint32 crc;
+    uint16 method;
+    bool encrypted;
+
+    factory create(strref name);
+}
+
+// Reads what mods need of the zip format: files that are stored or deflated
+class ZipFile {
+    VFSFile *file;
+    sarray[object[ZipEntry]] entries;   // in the order they are in the file
+    init();
+
+    // Opens a file. If this fails, err says why.
+    [canfail] factory open(VFS *vfs, strref path, [inout] string *err);
+    // Reads and checks a whole file
+    bool read(ZipEntry *ent, [inout] Buffer *out, [inout] string *err);
+}

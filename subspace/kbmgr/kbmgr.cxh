@@ -5,7 +5,7 @@ class KBMgr {
     Subspace *ss;
 
     RWLock kbmgrlock;
-    hashtable:string:object binds;
+    hashtable[string,object] binds;
 
     factory create(Subspace *subspace);
     bool bind(strref name, int key);

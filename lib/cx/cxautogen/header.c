@@ -8,6 +8,11 @@ static bool isObjectType(Param* param)
     if (!strEq(param->predecr, _S"*"))
         return false;
 
+    // no cast macro for const params: the class cast macros produce a non-const pointer,
+    // which would silently strip the qualifier from the caller's argument
+    if (param->isconst)
+        return false;
+
     if (strEq(param->type, _S"ObjInst"))
         return true;
 
@@ -28,10 +33,8 @@ static void writeComments(StreamBuffer* bf, sa_string comments, int column, bool
     string ln     = 0;
     string spaces = 0;
 
-    if (column > 0) {
-        uint8* tmp = strBuffer(&spaces, column);
-        memset(tmp, ' ', column);
-    }
+    if (column > 0)
+        strFillChar(&spaces, ' ', column);
 
     if (spacer && saSize(comments) > 0) {
         strConcat(&ln, spaces, _S"//");
@@ -45,16 +48,44 @@ static void writeComments(StreamBuffer* bf, sa_string comments, int column, bool
     strDestroy(&spaces);
 }
 
-static void writeFuncComment(StreamBuffer* bf, strref name, Class* cls, Method* m)
+static void writeDocs(StreamBuffer* bf, sa_string docs, int column, bool spacer)
+{
+    string ln     = 0;
+    string spaces = 0;
+
+    if (column > 0)
+        strFillChar(&spaces, ' ', column);
+
+    if (spacer && saSize(docs) > 0) {
+        strConcat(&ln, spaces, _S"///");
+        sbufPWriteLine(bf, ln);
+    }
+    for (int i = 0; i < saSize(docs); ++i) {
+        strNConcat(&ln, spaces, _S"/// ", docs.a[i]);
+        sbufPWriteLine(bf, ln);
+    }
+    strDestroy(&ln);
+    strDestroy(&spaces);
+}
+
+static void writeFuncComment(StreamBuffer* bf, strref name, Class* cls, Method* m, bool doc)
 {
     if (!name)
         name = m->name;
 
     string ln = 0, temp = 0;
     if (!m->standalone)
-        strNConcat(&ln, _S"// ", m->returntype, m->predecr, _S" ", name, _S"(", cls->name, _S"* self");
+        strNConcat(&ln,
+                   doc ? _S"/// " : _S"// ",
+                   m->returntype,
+                   m->predecr,
+                   _S" ",
+                   name,
+                   _S"(",
+                   cls->name,
+                   _S"* self");
     else
-        strNConcat(&ln, _S"// ", m->returntype, m->predecr, _S" ", name, _S"(");
+        strNConcat(&ln, doc ? _S"/// " : _S"// ", m->returntype, m->predecr, _S" ", name, _S"(");
 
     for (int j = 0; j < saSize(m->params); j++) {
         Param* p     = m->params.a[j];
@@ -72,7 +103,7 @@ static void writeFuncComment(StreamBuffer* bf, strref name, Class* cls, Method* 
 
         if (!m->standalone || j > 0)
             strNConcat(&ln, ln, _S", ");
-        strNConcat(&ln, ln, ptype, ppre, _S" ", p->name, p->postdecr);
+        strNConcat(&ln, ln, p->isconst ? _S"const " : _S"", ptype, ppre, _S" ", p->name, p->postdecr);
     }
     strAppend(&ln, _S");");
     sbufPWriteLine(bf, ln);
@@ -125,14 +156,28 @@ static void writeUnbound(StreamBuffer* bf, Class* cls, Class* cur, sa_Method* do
                 if (!m->standalone || j > 0)
                     strNConcat(&ln, ln, _S", ");
                 paramAnnotations(&annos, p);
-                strNConcat(&ln, ln, annos, ptype, ppre, _S" ", p->name, p->postdecr);
+                strNConcat(&ln,
+                           ln,
+                           annos,
+                           p->isconst ? _S"const " : _S"",
+                           ptype,
+                           ppre,
+                           _S" ",
+                           p->name,
+                           p->postdecr);
             }
             strAppend(&ln, _S");");
             sbufPWriteLine(bf, ln);
 
             methodCallName(&callname, cls, m->name);
-            writeFuncComment(bf, callname, cls, m);
-            writeComments(bf, m->comments, 0, true);
+            if (usedocs && saSize(m->docs) > 0) {
+                writeFuncComment(bf, callname, cls, m, true);
+                writeDocs(bf, m->docs, 0, true);
+            } else {
+                writeFuncComment(bf, callname, cls, m, false);
+                writeComments(bf, m->comments, 0, true);
+            }
+
             strNConcat(&ln, _S"#define ", callname, m->standalone ? _S"(" : _S"(self");
             for (int j = 0; j < saSize(m->params); j++) {
                 if (!m->standalone || j > 0)
@@ -166,8 +211,14 @@ static void writeUnbound(StreamBuffer* bf, Class* cls, Class* cur, sa_Method* do
                 continue;
 
             methodCallName(&callname, cls, m->name);
-            writeFuncComment(bf, callname, cls, m);
-            writeComments(bf, m->comments, 0, true);
+            if (usedocs && saSize(m->docs) > 0) {
+                writeFuncComment(bf, callname, cls, m, true);
+                writeDocs(bf, m->docs, 0, true);
+            } else {
+                writeFuncComment(bf, callname, cls, m, false);
+                writeComments(bf, m->comments, 0, true);
+            }
+
             strNConcat(&ln, _S"#define ", callname, _S"(self");
             for (int j = 0; j < saSize(m->params); j++) {
                 strNConcat(&ln, ln, _S", ", m->params.a[j]->name);
@@ -234,7 +285,15 @@ void writeIfDecl(StreamBuffer* bf, Interface* iface)
             }
 
             paramAnnotations(&annos, p);
-            strNConcat(&tmp, _S", ", annos, ptype, ppre, _S" ", p->name, p->postdecr);
+            strNConcat(&tmp,
+                       _S", ",
+                       annos,
+                       p->isconst ? _S"const " : _S"",
+                       ptype,
+                       ppre,
+                       _S" ",
+                       p->name,
+                       p->postdecr);
             strAppend(&ln, tmp);
         }
         strAppend(&ln, _S");");
@@ -268,10 +327,57 @@ void writeForwardWeakRefDecl(StreamBuffer* bf, string name)
     strDestroy(&ln);
 }
 
+void writeSTypeDecl(StreamBuffer* bf, string name)
+{
+    string ln = 0;
+    // The named type for this class is an alias to the object type
+    strNConcat(&ln, _S"#define _sti_", name, _S" _sti_object");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"#define SType_", name, _S" ", name, _S"*");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"#define STStorageType_", name, _S" ", name, _S"*");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeArg_",
+               name,
+               _S"(type, val) stgeneric(object, (ObjInst*)objInstCheckClass(",
+               name,
+               _S", val))");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeArgPtr_",
+               name,
+               _S"(type, val) (stgeneric*)objInstCheckClassPtr(",
+               name,
+               _S", val)");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeCheckedArg_",
+               name,
+               _S"(type, val)    stType(type), stArg(type, val)");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeCheckedPtrArg_",
+               name,
+               _S"(type, val) stType(type), stArgPtr(type, val)");
+    sbufPWriteLine(bf, ln);
+    strDestroy(&ln);
+}
+
 void writeSArrayDecl(StreamBuffer* bf, string name)
 {
     string ln = 0;
     strNConcat(&ln, _S"saDeclarePtr(", name, _S");");
+    sbufPWriteLine(bf, ln);
+    strDestroy(&ln);
+}
+
+void writeSArrayStructDecl(StreamBuffer* bf, string name)
+{
+    string ln = 0;
+    strNConcat(&ln, _S"saDeclare(", name, _S");");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"saDeclareType(", name, _S"_ptr, ", name, _S"*);");
     sbufPWriteLine(bf, ln);
     strDestroy(&ln);
 }
@@ -284,36 +390,62 @@ void writeSArrayWeakRefDecl(StreamBuffer* bf, string name)
     strDestroy(&ln);
 }
 
-void writeComplexArrayDecl(StreamBuffer* bf, ComplexArrayType* cat)
+static void writeComplexArrayDecl(StreamBuffer* bf, TypeNode* node)
 {
-    string ln = 0;
-    strNConcat(&ln, _S"saDeclareType(", cat->tname, _S", sa_", cat->tsubtype, _S");");
+    string tname = 0, tsubtype = 0, ln = 0;
+    buildSArrayTypeName(&tname, node);
+    buildSArrayTypeName(&tsubtype, node->params.a[0]);
+    strNConcat(&ln, _S"saDeclareType(", tname, _S", sa_", tsubtype, _S");");
     sbufPWriteLine(bf, ln);
+    strDestroy(&tname);
+    strDestroy(&tsubtype);
     strDestroy(&ln);
 }
 
-static void writeClassMember(StreamBuffer* bf, Class* cls, Member* m)
+static void writeMember(StreamBuffer* bf, Member* m)
 {
-    string ln      = 0;
-    string predecr = 0;
+    string ln        = 0;
+    string predecr   = 0;
+    bool hasdocs     = saSize(m->docs) > 0;
+    bool hascomments = !hasdocs && saSize(m->comments) > 0;
 
     strDup(&predecr, m->predecr);
 
-    if (saSize(m->comments) > 1)
+    if (hasdocs && saSize(m->docs) > 1)
+        writeDocs(bf, m->docs, 4, false);
+    if (hascomments && saSize(m->comments) > 1)
         writeComments(bf, m->comments, 4, false);
 
-    if (!strEq(m->vartype, _S"hashtable") && saSize(m->fulltype) > 0 &&
-        !strEq(m->fulltype.a[0], _S"sarray")) {
-        for (int i = 0; i < saSize(m->fulltype); i++) {
-            if (strEq(m->fulltype.a[i], _S"object") || strEq(m->fulltype.a[i], _S"weak")) {
-                strPrepend(_S"*", &predecr);
+    string vartype = 0;
+    strDup(&vartype, m->vartype);
+
+    if (m->typenode && !strEq(m->typenode->name, _S"hashtable") &&
+        !strEq(m->typenode->name, _S"sarray")) {
+        if (strEq(m->typenode->name, _S"object") || strEq(m->typenode->name, _S"weak") ||
+            strEq(m->typenode->name, _S"structp")) {
+            strPrepend(_S"*", &predecr);
+            // A set-typed slot holds any of several types, so the C member is the base pointer
+            // the set's members all are: StructBase* for structp[SomeSet], ObjInst* for
+            // object[SomeSet].
+            if (strEq(m->typenode->name, _S"structp") && saSize(m->typenode->params) >= 1 &&
+                isStructSetName(m->typenode->params.a[0]->name)) {
+                strDup(&vartype, _S"StructBase");
+            }
+            if (strEq(m->typenode->name, _S"object") && saSize(m->typenode->params) >= 1 &&
+                isClassSetName(m->typenode->params.a[0]->name)) {
+                strDup(&vartype, _S"ObjInst");
             }
         }
     }
 
-    strNConcat(&ln, _S"    ", m->vartype, predecr, _S" ", m->name, m->postdecr, _S";");
+    strNConcat(&ln, _S"    ", vartype, predecr, _S" ", m->name, m->postdecr, _S";");
+    strDestroy(&vartype);
 
-    if (saSize(m->comments) == 1)
+    if (hasdocs && saSize(m->docs) == 1) {
+        // use doxygen member documentation syntax
+        strNConcat(&ln, ln, _S"        ///< ", m->docs.a[0]);
+    }
+    if (hascomments && saSize(m->comments) == 1)
         strNConcat(&ln, ln, _S"        // ", m->comments.a[0]);
 
     sbufPWriteLine(bf, ln);
@@ -348,6 +480,7 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
 {
     string ln = 0, mname = 0;
 
+    writeDocs(bf, cls->docs, 0, false);
     strNConcat(&ln, _S"typedef struct ", cls->name, _S" {");
     sbufPWriteLine(bf, ln);
 
@@ -369,7 +502,7 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
 
     for (int i = 0; i < saSize(cls->allmembers); i++) {
         Member* m = cls->allmembers.a[i];
-        writeClassMember(bf, cls, m);
+        writeMember(bf, m);
     }
 
     strNConcat(&ln, _S"} ", cls->name, _S";");
@@ -377,15 +510,12 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
     if (!cls->mixin) {
         strNConcat(&ln, _S"extern ObjClassInfo ", cls->name, _S"_clsinfo;");
         sbufPWriteLine(bf, ln);
+        if (classIsSerializable(cls)) {
+            strNConcat(&ln, _S"extern const STypeInfoExt _stie_", cls->name, _S";");
+            sbufPWriteLine(bf, ln);
+        }
     }
-    strNConcat(&ln,
-               _S"#define ",
-               cls->name,
-               _S"(inst) ((",
-               cls->name,
-               _S"*)(unused_noeval((inst) && &((inst)->_is_",
-               cls->name,
-               _S")), (inst)))");
+    strNConcat(&ln, _S"#define ", cls->name, _S"(inst) objInstCheckClass(", cls->name, _S", inst)");
     sbufPWriteLine(bf, ln);
     strNConcat(&ln, _S"#define ", cls->name, _S"None ((", cls->name, _S"*)NULL)");
     sbufPWriteLine(bf, ln);
@@ -410,11 +540,9 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
     strNConcat(&ln,
                _S"#define ",
                cls->name,
-               _S"_WeakRef(inst) ((",
+               _S"_WeakRef(inst) objWeakRefCheckClass(",
                cls->name,
-               _S"_WeakRef*)(unused_noeval((inst) && &((inst)->_is_",
-               cls->name,
-               _S"_WeakRef)), (inst)))");
+               _S", inst)");
     sbufPWriteLine(bf, ln);
     sbufPWriteEOL(bf);
 
@@ -428,13 +556,28 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
         if (m->internal)
             continue;
         methodCallName(&mname, cls, m->name);
-        writeFuncComment(bf, mname, cls, m);
-        writeComments(bf, m->comments, 0, true);
+        if (usedocs && saSize(m->docs) > 0) {
+            writeComments(bf, m->comments, 0, true);
+            writeFuncComment(bf, mname, cls, m, true);
+            writeDocs(bf, m->docs, 0, true);
+        } else {
+            writeFuncComment(bf, mname, cls, m, false);
+            writeComments(bf, m->comments, 0, true);
+        }
         strNConcat(&ln, _S"#define ", mname, _S"(self");
         for (int j = 0; j < saSize(m->params); j++) {
             strNConcat(&ln, ln, _S", ", m->params.a[j]->name);
         }
-        strNConcat(&ln, ln, _S") (self)->_->", m->name, _S"(", cls->name, _S"(self)");
+
+        sa_string nulldef = saInitNone;
+        bool isnullable   = false;
+        if (getAnnotation(&nulldef, m->annotations, _S"nullself") && saSize(nulldef) == 2)
+            isnullable = true;
+
+        if (isnullable)
+            strNConcat(&ln, ln, _S") ((self) ? ((self)->_->", m->name, _S"(", cls->name, _S"(self)");
+        else
+            strNConcat(&ln, ln, _S") (self)->_->", m->name, _S"(", cls->name, _S"(self)");
         for (int j = 0; j < saSize(m->params); j++) {
             // use cast macro for classes that we know about
             if (isObjectType(m->params.a[j]))
@@ -443,8 +586,102 @@ void writeClassDecl(StreamBuffer* bf, Class* cls)
                 strNConcat(&ln, ln, _S", ", m->params.a[j]->name);
         }
         strAppend(&ln, _S")");
+        if (isnullable)
+            strNConcat(&ln, ln, _S") : ", nulldef.a[1], _S")");
         sbufPWriteLine(bf, ln);
     }
+    sbufPWriteEOL(bf);
+
+    strDestroy(&mname);
+    strDestroy(&ln);
+}
+
+static void writeStructSetDecl(StreamBuffer* bf, StructSetDef* ss)
+{
+    string ln = 0;
+    strNConcat(&ln, _S"extern StructSet ", ss->name, _S"_structset;");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"extern const STypeInfoExt _stie_", ss->name, _S";");
+    sbufPWriteLine(bf, ln);
+    strDestroy(&ln);
+}
+
+static void writeClassSetDecl(StreamBuffer* bf, ClassSetDef* cs)
+{
+    string ln = 0;
+    strNConcat(&ln, _S"extern ClassSet ", cs->name, _S"_classset;");
+    sbufPWriteLine(bf, ln);
+    // The set's schema descriptor, visible for the same reason a class's or a struct's is:
+    // every slot declared over the set, here or in another translation unit, points at this one
+    // object rather than describing it again. Reached through stExt(name).
+    strNConcat(&ln, _S"extern const STypeInfoExt _stie_", cs->name, _S";");
+    sbufPWriteLine(bf, ln);
+    strDestroy(&ln);
+}
+
+void writeStructDecl(StreamBuffer* bf, StructDef* str)
+{
+    string ln = 0, mname = 0;
+
+    writeDocs(bf, str->docs, 0, false);
+    strNConcat(&ln, _S"typedef struct ", str->name, _S" {");
+    sbufPWriteLine(bf, ln);
+
+    sbufPWriteLine(bf, _S"    union {");
+    sbufPWriteLine(bf, _S"        const StructInfo* structinfo;");
+    sbufPWriteLine(bf, _S"        void* _is_struct;");
+    sbufPWriteLine(bf, _S"    };");
+    sbufPWriteEOL(bf);
+
+    for (int i = 0; i < saSize(str->members); i++) {
+        Member* m = str->members.a[i];
+        writeMember(bf, m);
+    }
+
+    strNConcat(&ln, _S"} ", str->name, _S";");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"extern const StructInfo ", str->name, _S"_structinfo;");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"extern const STypeInfoExt _stie_", str->name, _S";");
+    sbufPWriteLine(bf, ln);
+    strNConcat(
+        &ln,
+        _S"#define ",
+        str->name,
+        _S"(sbptr) ((",
+        str->name,
+        _S "*)(unused_noeval((inst) && &((inst)->_is_struct)), ((inst) && ((inst)->structinfo == &",
+        str->name,
+        _S"_structinfo) ? (inst) : NULL))");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"stDeclare(", str->name, _S");");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"#define SType_", str->name, _S" ", str->name, _S"*");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln, _S"#define STStorageType_", str->name, _S" ", str->name);
+    sbufPWriteLine(bf, ln);
+    // STRUCTBASE both checks that the argument really is a struct and casts it to
+    // StructBase*, which stgeneric's st_struct member requires.
+    strNConcat(&ln,
+               _S"#define STypeArg_",
+               str->name,
+               _S"(type, val) stgeneric(struct, STRUCTBASE(&(val)))");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeArgPtr_",
+               str->name,
+               _S"(type, val) &stgeneric(struct, STRUCTBASE(val))");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeCheckedArg_",
+               str->name,
+               _S"(type, val)    stType(type), stArg(type, val)");
+    sbufPWriteLine(bf, ln);
+    strNConcat(&ln,
+               _S"#define STypeCheckedPtrArg_",
+               str->name,
+               _S"(type, val) stType(type), stArgPtr(type, val)");
+    sbufPWriteLine(bf, ln);
     sbufPWriteEOL(bf);
 
     strDestroy(&mname);
@@ -470,10 +707,24 @@ bool writeHeader(string fname, string srcpath, string binpath)
         return false;
     }
     StreamBuffer* bf = sbufCreate(1024);
-    if (!sbufFSFileCRegisterPush(bf, file, true))
+    if (!sbufFSFileCRegisterPush(bf, file, true)) {
+        sbufRelease(&bf);
         return false;
-    if (!sbufPRegisterPush(bf, NULL, NULL))
-        return false;
+    }
+
+    if (usedocs) {
+        // write information for doxygen
+        sbufPWriteLine(bf, _S"/// @file");
+        sbufPWriteStr(bf, _S"/// @note This file is automatically generated from @link ");
+        string relsrc = 0;
+        relSrcPath(&relsrc, fname, srcpath);
+        sbufPWriteStr(bf, relsrc);
+        sbufPWriteStr(bf, _S" @endlink");
+        sbufPWriteEOL(bf);
+        writeDocs(bf, globaldocs, 0, false);
+        strDestroy(&relsrc);
+        sbufPWriteEOL(bf);
+    }
 
     string ln = 0;
     sbufPWriteLine(bf, _S"#pragma once");
@@ -481,18 +732,22 @@ bool writeHeader(string fname, string srcpath, string binpath)
     sbufPWriteLine(bf, _S"// Do not make changes to this file or they will be overwritten.");
     sbufPWriteLine(bf, _S"// clang-format off");
     sbufPWriteLine(bf, _S"#include <cx/obj.h>");
+    sbufPWriteLine(bf, _S"#include <cx/struct.h>");
     for (int i = 0; i < saSize(includes); i++) {
         strNConcat(&ln, _S"#include ", includes.a[i]);
         sbufPWriteLine(bf, ln);
     }
     sbufPWriteEOL(bf);
 
+    sbufPWriteLine(bf, _S"CX_C_BEGIN");
+    sbufPWriteEOL(bf);
+
     for (int i = 0; i < saSize(fwdclass); i++) {
         writeForwardDecl(bf, fwdclass.a[i]);
         writeForwardWeakRefDecl(bf, fwdclass.a[i]);
     }
-    for (int i = 0; i < saSize(structs); i++) {
-        writeForwardDecl(bf, structs.a[i]);
+    for (int i = 0; i < saSize(fwdstruct); i++) {
+        writeForwardDecl(bf, fwdstruct.a[i]);
     }
 
     for (int i = 0; i < saSize(classes); i++) {
@@ -505,6 +760,17 @@ bool writeHeader(string fname, string srcpath, string binpath)
         if (!classes.a[i]->included) {
             writeSArrayDecl(bf, classes.a[i]->name);
             writeSArrayWeakRefDecl(bf, classes.a[i]->name);
+            writeSTypeDecl(bf, classes.a[i]->name);
+        }
+    }
+    for (int i = 0; i < saSize(structs); i++) {
+        if (!structs.a[i]->included) {
+            writeForwardDecl(bf, structs.a[i]->name);
+        }
+    }
+    for (int i = 0; i < saSize(structs); i++) {
+        if (!structs.a[i]->included) {
+            writeSArrayStructDecl(bf, structs.a[i]->name);
         }
     }
     for (int i = 0; i < saSize(artypes); i++) {
@@ -521,14 +787,35 @@ bool writeHeader(string fname, string srcpath, string binpath)
             writeIfDecl(bf, ifaces.a[i]);
     }
 
+    for (int i = 0; i < saSize(structs); i++) {
+        if (!structs.a[i]->included)
+            writeStructDecl(bf, structs.a[i]);
+    }
+
+    for (int i = 0; i < saSize(structsets); i++) {
+        if (!structsets.a[i]->included)
+            writeStructSetDecl(bf, structsets.a[i]);
+    }
+
+    for (int i = 0; i < saSize(classsets); i++) {
+        if (!classsets.a[i]->included)
+            writeClassSetDecl(bf, classsets.a[i]);
+    }
+
     for (int i = 0; i < saSize(classes); i++) {
         if (!classes.a[i]->included)
             writeClassDecl(bf, classes.a[i]);
     }
 
+    sbufPWriteLine(bf, _S"CX_C_END");
+
+    if (usedocs) {
+        writeDocs(bf, globaldocs_end, 0, false);
+    }
+
     strDestroy(&ln);
     strDestroy(&hname);
-    sbufPFinish(bf);
-    sbufRelease(&bf);
+    // ending the stream is what flushes the tail and closes the file
+    sbufFinish(&bf);
     return true;
 }

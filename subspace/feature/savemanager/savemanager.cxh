@@ -8,11 +8,13 @@ class SaveManager extends SubspaceFeature {
     override applyDefaultSettings;
 
     bool autoSave(RunInfo* run, strref fname);
+    // Deletes a save that the game made for us, with the file of Subspace's own data beside it
+    void deleteTemp(strref fname);
 }
 
 class SaveManagerCopy extends ComplexTask {
-    object:SaveManager smgr;
-    object:RunInfo run;
+    object[SaveManager] smgr;
+    object[RunInfo] run;
     int64 runid;
     int64 savepoint;
     int64 timestamp;

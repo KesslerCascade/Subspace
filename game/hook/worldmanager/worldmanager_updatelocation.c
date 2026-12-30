@@ -1,6 +1,7 @@
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/runtracker.h"
+#include "feature/seededruns.h"
 #include "ftl/location.h"
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
@@ -27,6 +28,8 @@ int WorldManager_UpdateLocation_pre(WorldManager* self, LocationEvent* event)
         }
     }
 
+    seededRunChoice();
+
     return 1;
 }
 
@@ -35,6 +38,8 @@ void WorldManager_UpdateLocation_post(WorldManager* self, LocationEvent* event)
     eventSourceFinish(Damage, &eventsrc_damage);
     eventSourceFinish(Scrap, &eventsrc_scrap);
     eventSourceFinish(Inv, &eventsrc_inv);
+
+    seededRunFight();
 }
 
 // ---- Patch ----------------

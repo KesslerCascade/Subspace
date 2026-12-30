@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "ftl/capp.h"
@@ -27,6 +28,7 @@ int Ship_DamageHull_pre(Ship* self, int amount)
         }
     }
 
+    damageBegin(self);
     return 1;
 }
 
@@ -46,6 +48,7 @@ int Ship_DamageHull_post(int ret, Ship* self, int amount)
         }
     }
 
+    damageEnd();
     return ret;
 }
 

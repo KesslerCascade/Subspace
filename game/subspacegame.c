@@ -13,9 +13,11 @@
 #include "feature/feature.h"
 #include "ftl/ftl.h"
 #include "hook/module.h"
+#include "hook/symbolreport.h"
 #include "loader/loader.h"
 #include "log/gamelog.h"
 #include "patch/patch.h"
+#include "test/testdriver.h"
 #include "control.h"
 #include "osdep.h"
 #include "version.h"
@@ -74,7 +76,17 @@ int entryPoint()
     logFmt(Info,
            _S"Subspace Game Loader ${string} starting up!",
            stvar(strref, (strref)subspace_version_str));
-    logStr(Info, settings.mode == LAUNCH_PLAY ? _S"Launch Mode: PLAY" : _S"Launch Mode: VALIDATE");
+    switch (settings.mode) {
+    case LAUNCH_PLAY:
+        logStr(Info, _S"Launch Mode: PLAY");
+        break;
+    case LAUNCH_VALIDATE:
+        logStr(Info, _S"Launch Mode: VALIDATE");
+        break;
+    case LAUNCH_SYMBOLS:
+        logStr(Info, _S"Launch Mode: SYMBOLS");
+        break;
+    }
 
     fsSetCurDir(settings.gameDir);
     logFmt(Info, _S"Loading executable:  ${string}", stvar(strref, settings.gamePath));
@@ -86,6 +98,14 @@ int entryPoint()
         gameLogSend();
         controlSendLaunchFail(&control, LAUNCH_FAIL_NOEXE);
         return 1;
+    }
+
+    if (settings.mode == LAUNCH_SYMBOLS) {
+        symbolReport(&control, ftlbase);
+        gameLogSend();
+        controlFlush(&control);
+        controlDisconnect(&sock);
+        return 0;
     }
 
     registerAllFeatures();
@@ -116,6 +136,9 @@ int entryPoint()
     gameLogSend();
 
     patchAllFeatures(&ps);
+#ifdef SUBSPACE_TEST
+    testDriverInit();
+#endif
 
     if (!patchEnd(&ps)) {
         logStr(Error, _S"Patching failed to complete");
@@ -159,6 +182,7 @@ void sscmain2(void)
 
     ControlMsg* msg = controlMsgCreate(_S"GameReady");
     cfieldSet(msg, _S"start", bool, true);
+    controlMsgSetVersion(msg);
     controlClientQueue(msg);
 
     // loop until we get the all-clear

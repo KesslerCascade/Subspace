@@ -1,10 +1,12 @@
 #include "feature/feature.h"
 #include "feature/runtracker.h"
+#include "feature/weapontraining.h"
 #include "ftl/weaponsystem.h"
 #include "hook/hook.h"
 #include "inventory/resources.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
+#include "test/testdriver.h"
 
 static EventSource launchsrc;
 
@@ -22,6 +24,13 @@ int subspace_WeaponSystem_OnLoop_pre(WeaponSystem* self)
 
     eventSourceSet(Resource, &launchsrc, _S"Launch");
 
+    if (WeaponTraining_feature.enabled)
+        weaponTrainingBeginFrame(self);
+
+#ifdef SUBSPACE_TEST
+    testWeaponFrame(self, false);
+#endif
+
     return 1;
 }
 
@@ -30,6 +39,13 @@ void subspace_WeaponSystem_OnLoop_post(WeaponSystem* self)
     // only care about player ship
     if (ShipSystem_iShipId(self) != 0)
         return;
+
+    if (WeaponTraining_feature.enabled)
+        weaponTrainingEndFrame(self);
+
+#ifdef SUBSPACE_TEST
+    testWeaponFrame(self, true);
+#endif
 
     if (RunTracker_feature.enabled) {
         resourceScan();

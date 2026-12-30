@@ -22,6 +22,10 @@ typedef struct GL_Color {
     float a;
 } GL_Color;
 
+typedef struct Point {
+    int x, y;
+} Point;
+
 typedef struct Pointf {
     float x, y;
 } Pointf;
@@ -42,6 +46,15 @@ typedef struct vector {
     void* finish;           // just past last element
     void* end_of_storage;   // just past end of allocated space
 } vector;
+
+// std::unordered_map
+typedef struct hash_map {
+    void* buckets;
+    size_t bucket_count;
+    void* first;   // of all nodes; each starts with a pointer to the next, then the key and the value
+    size_t count;
+    char rest[12];
+} hash_map;
 
 typedef struct rb_tree_node rb_tree_node;
 typedef struct rb_tree_node {

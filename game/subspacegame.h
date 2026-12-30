@@ -74,6 +74,7 @@ typedef struct SubspaceGameSettings {
     string gameProgram;   // name of the game executable
     string gamePath;      // full path to game executable
     string saveOverride;
+    string overlay;       // package with the files of mods
 
     LaunchMode mode;
 } SubspaceGameSettings;
@@ -93,10 +94,10 @@ typedef struct GameGlobalState {
     // Time Warp
     bool timeWarpActive;
     float warpFactor;
-    float warpFactorActual;   // set by CFPS if we're capped due to framerate
+    int warpStepsLeft;   // steps still to run before the next frame is drawn
 
     double countStart;
-    int frameCount;     // number of frames procesed since countStart
+    int frameCount;     // number of game logic steps processed since countStart
     int renderCount;    // number of frames rendered since countStart
 
     int lastFrame1s;    // number of frames processed in the previous second
@@ -133,6 +134,8 @@ typedef struct GameGlobalState {
 // Game state that reflets the current context of the FTL client
 typedef struct GameGlobalContext {
     bool loadingGame;
+    bool creatingGame;
+    bool replacingShip;   // the world's player ship may already be deleted, don't look at it
     bool loadingBossShip;
     bool inGameOverLoop;
     string curScrapSource;

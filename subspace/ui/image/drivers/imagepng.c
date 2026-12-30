@@ -14,7 +14,7 @@ static void pngreadcb(png_structp png, png_bytep out, png_size_t count)
 
     if (self->srcfile) {
         size_t didread;
-        if (!vfsRead(self->srcfile, out, count, &didread) || didread < count) {
+        if (!fileRead(self->srcfile, out, count, &didread) || didread < count) {
             png_error(png, "Read error reading PNG file");
             return;
         }

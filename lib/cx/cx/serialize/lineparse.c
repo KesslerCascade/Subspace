@@ -5,24 +5,23 @@
 
 #define LPCHUNK 128
 
-typedef struct LineParserContext {
+typedef struct LineParser {
+    StreamBuffer* sb;   // our own reference, held for as long as the parser exists
     uint32 flags;
 
-    size_t checked;     // buffer offset that has already been checked for EOL
-    string out;         // cached output string
+    size_t checked;   // buffer offset that has already been checked for EOL
+    string out;       // cached output string
 
-    lparseLineCB lineCB;
-    void *userCtx;
-    sbufCleanupCB userCleanupCB;
-} LineParserContext;
+    closure lineCB;   // push mode only; NULL means nothing was registered
+} LineParser;
 
-typedef struct EOLFindInfo
-{
+typedef struct EOLFindInfo {
     size_t off;
     int len;
 } EOLFindInfo;
 
-static bool findEOLLF(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 *buf, size_t sz, _Inout_ LineParserContext *lpc)
+static bool findEOLLF(_Inout_ EOLFindInfo* ei, _In_reads_bytes_(sz) const uint8* buf, size_t sz,
+                      _Inout_ LineParser* lpc)
 {
     for (size_t i = 0; i < sz; i++) {
         if (buf[i] == '\n') {
@@ -34,7 +33,8 @@ static bool findEOLLF(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 
     return false;
 }
 
-static bool findEOLCRLF(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 *buf, size_t sz, _Inout_ LineParserContext *lpc)
+static bool findEOLCRLF(_Inout_ EOLFindInfo* ei, _In_reads_bytes_(sz) const uint8* buf, size_t sz,
+                        _Inout_ LineParser* lpc)
 {
     for (size_t i = 0; i + 1 < sz; i++) {
         if (buf[i] == '\r' && buf[i + 1] == '\n') {
@@ -46,7 +46,8 @@ static bool findEOLCRLF(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint
     return false;
 }
 
-static bool findEOLMixed(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 *buf, size_t sz, _Inout_ LineParserContext *lpc)
+static bool findEOLMixed(_Inout_ EOLFindInfo* ei, _In_reads_bytes_(sz) const uint8* buf, size_t sz,
+                         _Inout_ LineParser* lpc)
 {
     for (size_t i = 0; i < sz; i++) {
         if (i + 1 < sz && buf[i] == '\r' && buf[i + 1] == '\n') {
@@ -62,7 +63,8 @@ static bool findEOLMixed(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uin
     return false;
 }
 
-static bool findEOLAuto(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 *buf, size_t sz, _Inout_ LineParserContext *lpc)
+static bool findEOLAuto(_Inout_ EOLFindInfo* ei, _In_reads_bytes_(sz) const uint8* buf, size_t sz,
+                        _Inout_ LineParser* lpc)
 {
     for (size_t i = 0; i < sz; i++) {
         if (i + 1 < sz && buf[i] == '\r' && buf[i + 1] == '\n') {
@@ -81,53 +83,61 @@ static bool findEOLAuto(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint
 }
 
 // these must be kept in the same order as the flags 0-3 in LINEPARSER_FLAGS_ENUM!
-static bool (*eolfuncs[])(_Inout_ EOLFindInfo *ei, _In_reads_bytes_(sz) const uint8 *buf, size_t sz, _Inout_ LineParserContext *lpc) = {
+static bool (*eolfuncs[])(_Inout_ EOLFindInfo* ei, _In_reads_bytes_(sz) const uint8* buf, size_t sz,
+                          _Inout_ LineParser* lpc) = {
     findEOLAuto,
     findEOLCRLF,
     findEOLLF,
     findEOLMixed
 };
 
-_Static_assert((sizeof(eolfuncs) / sizeof(eolfuncs[0]) == LPARSE_EOL_COUNT), "Wrong number of EOL functions");
+_Static_assert((sizeof(eolfuncs) / sizeof(eolfuncs[0]) == LPARSE_EOL_COUNT),
+               "Wrong number of EOL functions");
 
-static void lpcCleanup(_Pre_valid_ void *ctx)
+_Use_decl_annotations_
+LineParser* _lparseCreatePull(StreamBuffer* sb, flags_t flags)
 {
-    LineParserContext *lpc = (LineParserContext *)ctx;
+    LineParser* lpc = xaAlloc(sizeof(LineParser), XA_Zero);
 
-    if (lpc->userCleanupCB)
-        lpc->userCleanupCB(lpc->userCtx);
+    lpc->sb    = sbufAcquire(sb);
+    lpc->flags = flags;
+
+    return lpc;
+}
+
+_Use_decl_annotations_
+void lparseDestroy(LineParser** lp)
+{
+    LineParser* lpc = *lp;
+    if (!lpc)
+        return;
+    *lp = NULL;
+
+    // only a push parser ever took a consumer slot
+    if (lpc->lineCB)
+        sbufCUnregister(lpc->sb);
+
+    closureDestroy(&lpc->lineCB);
 
     strDestroy(&lpc->out);
+    sbufRelease(&lpc->sb);
 
     xaFree(lpc);
 }
 
-_Use_decl_annotations_
-bool lparseRegisterPull(StreamBuffer *sb, uint32 flags)
-{
-    LineParserContext *lpc = xaAlloc(sizeof(LineParserContext), XA_Zero);
-
-    if (!sbufCRegisterPull(sb, lpcCleanup, lpc))
-        return false;
-
-    lpc->flags = flags;
-
-    return true;
-}
-
 // Returns false when there are no more lines.
 _Use_decl_annotations_
-bool lparseLine(StreamBuffer *sb, string *out)
+bool lparseLine(LineParser* lpc, string* out)
 {
-    LineParserContext *lpc = (LineParserContext *)sb->consumerCtx;
+    StreamBuffer* sb = lpc->sb;
     EOLFindInfo ei;
     uint8 buf[LPCHUNK];
-    uint8 *outbuf;
+    uint8* outbuf;
     size_t didread;
 
     strClear(out);
 
-    for(;;) {
+    for (;;) {
         // feed buffer if we have already checked everything
         if (sbufCAvail(sb) - lpc->checked <= 1) {
             // check for <= 1 because of the 1-byte overlap mentioned below
@@ -160,7 +170,7 @@ bool lparseLine(StreamBuffer *sb, string *out)
             return true;
         }
 
-        if (sbufIsPFinished(sb)) {
+        if (!sbufCMore(sb)) {
             // no EOL but we have everything we're going to get
             if (sbufCAvail(sb) > 0 && !(lpc->flags & LPARSE_NoIncomplete)) {
                 outbuf = strBuffer(out, (uint32)sbufCAvail(sb));
@@ -168,7 +178,6 @@ bool lparseLine(StreamBuffer *sb, string *out)
                 return true;
             }
 
-            sbufCFinish(sb);
             return false;
         }
 
@@ -183,16 +192,16 @@ bool lparseLine(StreamBuffer *sb, string *out)
 
 // -------- Push mode --------
 
-static void lpcNotify(_Pre_valid_ StreamBuffer *sb, size_t sz, _Pre_opt_valid_ void *ctx)
+static void lpcNotify(stvlist* cvars, _Pre_valid_ StreamBuffer* sb, size_t sz)
 {
-    LineParserContext *lpc = (LineParserContext *)ctx;
+    LineParser* lpc = (LineParser*)stvlAtPtr(cvars, 0);
     EOLFindInfo ei;
     uint8 buf[LPCHUNK];
-    uint8 *outbuf;
+    uint8* outbuf;
     size_t didread;
 
     // keep looking for lines as long as there's data in the buffer
-    while (sbufCAvail(sb) > 0 && lpc->checked < sbufCAvail(sb) - (sbufIsPFinished(sb) ? 0 : 1)) {
+    while (sbufCAvail(sb) > 0 && lpc->checked < sbufCAvail(sb) - (sbufCMore(sb) ? 1 : 0)) {
         size_t tocheck = min(sbufCAvail(sb) - lpc->checked, LPCHUNK);
         if (!sbufCPeek(sb, buf, lpc->checked, tocheck))
             break;
@@ -218,41 +227,53 @@ static void lpcNotify(_Pre_valid_ StreamBuffer *sb, size_t sz, _Pre_opt_valid_ v
             // buffer has been advanced to right after the EOL
             lpc->checked = 0;
 
-            if (!lpc->lineCB(lpc->out, lpc->userCtx)) {
-                sbufCFinish(sb);
+            if (!closureCallAs(lparseLineCB, lpc->lineCB, lpc->out)) {
+                // the callback wants no more of this stream, which is a hangup rather than just
+                // this parser stepping aside
+                sbufClose(sb);
                 return;
             }
         } else {
-            lpc->checked += tocheck - (sbufIsPFinished(sb) ? 0 : 1);
+            lpc->checked += tocheck - (sbufCMore(sb) ? 1 : 0);
         }
     }
 
-    if (sbufIsPFinished(sb)) {
+    if (!sbufCMore(sb)) {
         if (sbufCAvail(sb) > 0 && !(lpc->flags & LPARSE_NoIncomplete)) {
             // no EOL but we have everything we're going to get
             strClear(&lpc->out);
             outbuf = strBuffer(&lpc->out, (uint32)sbufCAvail(sb));
             sbufCRead(sb, outbuf, sbufCAvail(sb), &didread);
-            lpc->lineCB(lpc->out, lpc->userCtx);
+            closureCallAs(lparseLineCB, lpc->lineCB, lpc->out);
         }
-
-        sbufCFinish(sb);
     }
 }
 
 _Use_decl_annotations_
-bool lparseRegisterPush(StreamBuffer *sb, lparseLineCB pline, sbufCleanupCB pcleanup, void *ctx, uint32 flags)
+LineParser* _lparseCreatePush(StreamBuffer* sb, closure pline, flags_t flags)
 {
-    LineParserContext *lpc = xaAlloc(sizeof(LineParserContext), XA_Zero);
+    if (!pline)
+        return NULL;
 
-    lpc->userCtx = ctx;
-    lpc->userCleanupCB = pcleanup;
+    LineParser* lpc = xaAlloc(sizeof(LineParser), XA_Zero);
 
-    if (!pline || !sbufCRegisterPush(sb, lpcNotify, lpcCleanup, lpc))
-        return false;
-
-    lpc->lineCB = pline;
+    lpc->sb    = sbufAcquire(sb);
     lpc->flags = flags;
 
-    return true;
+    // Installed before registering, since a buffer that already has data waiting notifies from
+    // inside the registration call.
+    lpc->lineCB = pline;
+
+    // The parser owns itself rather than the registration owning it, so the registration only
+    // borrows a pointer to it; lparseDestroy() is what tears both down.
+    if (!sbufCRegisterPush(sb, closureCreateAs(sbufNotifyCB, lpcNotify, stvar(ptr, lpc)))) {
+        // nothing was registered, so there is nothing to unregister, but the line closure is ours
+        closure cls = lpc->lineCB;
+        lpc->lineCB = NULL;
+        lparseDestroy(&lpc);
+        closureDestroy(&cls);
+        return NULL;
+    }
+
+    return lpc;
 }

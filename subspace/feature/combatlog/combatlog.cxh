@@ -1,0 +1,6 @@
+#include "feature/feature.cxh"
+
+class CombatLog extends SubspaceFeature {
+    factory create(Subspace *ss);
+    override applyDefaultSettings;
+}

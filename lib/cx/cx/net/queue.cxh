@@ -1,0 +1,616 @@
+#include <cx/net/net_shared.h>
+#include <cx/thread.h>
+#include <cx/net/pool.cxh>
+
+/// @addtogroup net_queue
+/// @{
+/// NetQueue is an abstraction for servicing one or more sockets using platform-specific
+/// backends. Sockets can be added to a queue to handle I/O operations efficiently. The
+/// queue can be operated in single-threaded polled mode or with a pool of worker threads
+/// for asynchronous operation.
+
+/// NetQueue manages one or more sockets and a thread pool of workers
+abstract class NetQueue
+{
+    NetQueueConfig conf;    ///< Configuration settings for this queue
+
+    /// @brief Queue-wide fallback handlers
+    ///
+    /// The last level of the per-field fallthrough described in @ref net_handlers, and generally
+    /// the right place for logging and error handling while sockets and flows override the
+    /// events they actually care about.
+    NetHandlers handlers;
+    void *handlerCtx;   ///< Context passed to queue-wide handlers, set by setHandlers()
+
+    /// @brief Context passed to queue-wide handlers, set by setHandlersObj() -- NULL when
+    /// handlerCtx is in use instead
+    weak[ObjInst] handlerWeak;
+
+    /// @brief Guards handlers/handlerCtx/handlerWeak against a concurrent setHandlers()/setHandlersObj()
+    RWLock handlerLock;
+
+    /// @brief Sockets this queue is managing, keyed by pointer identity
+    hashtable[ptr,object] sockets;
+
+    RWLock lock;  ///< Protects the socket hash
+
+    /// @brief Flows with work pending, waiting for a worker to claim them
+    ///
+    /// One instance per queue, safe for many ingest threads to push to and many workers to pop
+    /// from at once. Holds its own strong reference to a queued flow, so closing a socket can't
+    /// free a flow out from under a worker that's mid-batch on it.
+    PrQueue runq;
+
+    /// @brief Shared, capped storage every NetMessage on this queue is drawn from
+    ///
+    /// A separate object rather than a member so that flows and filter stages -- which can be torn
+    /// down holding messages at a point where the queue is no longer reachable from them -- can
+    /// keep their own reference and always have somewhere to return a buffer. See @ref net_pool.
+    object[NetPool] pool;
+
+    /// @brief Timestamp of the last opportunistic GC pass, used to rate-limit it
+    ///
+    /// The runqueue and receive pool grow under load and only give that memory back when
+    /// prqCollect() runs; netqueue_maint() runs it periodically from whichever thread just
+    /// drained the runqueue and is about to go idle.
+    atomic[uint32] gcLastLo;
+
+    /// @brief Datagrams dropped for lack of a receive buffer
+    ///
+    /// A silent drop looks just like a flaky network. A nonzero counter turns "the network seems
+    /// unreliable" into "the buffer pool is too small or a callback is too slow" right away.
+    atomic[uint32] droppedNoBuf;
+
+    /// @brief Datagrams dropped for being larger than a receive buffer (see recvBufSize)
+    atomic[uint32] droppedOversize;
+
+    atomic[uint32] nflows;  ///< Flows currently live across every socket on this queue
+
+    /// @brief Armed timers across every flow on this queue, kept as a min-heap ordered by deadline
+    ///
+    /// Every entry holds a strong reference to its flow.
+    NetTimerEntry *timers;
+
+    uint32 ntimers;      ///< Entries in use in `timers`
+    uint32 timersCap;    ///< Entries allocated in `timers`
+    uint64 timerSerial;  ///< Source of NetTimerId values; never reused, never 0
+
+    /// @brief Maps a timer id to its current index in `timers`
+    hashtable[uint64,uint32] timerIdx;
+
+    /// @brief Guards the timer heap and every flow's list of armed timer ids
+    ///
+    /// Lock order is connectLock -> timerLock, never the reverse. Never held during a callback.
+    Mutex timerLock;
+
+    /// @brief Number of armed timers, readable without taking `timerLock`
+    atomic[uint32] timersLive;
+
+    /// @brief Dispatch worker threads draining the runqueue (empty in polled mode)
+    ///
+    /// Each worker blocks on runqSema and drains the runqueue through netqueue_dispatch(). A
+    /// backend that merges ingest and dispatch into one wait call (IOCP) manages its own threads
+    /// instead and leaves this empty. A nonzero count means threaded mode.
+    [noinit] sarray[Thread] workers;
+
+    /// @brief Posted once per flow enqueued; dispatch workers wait on it when the runqueue is dry
+    [noinit] Semaphore runqSema;
+
+    /// @brief Set when shutdown begins, so ingest stops producing and addSocket is refused
+    atomic[uint32] shutdownReq;
+
+    // Events with no flow to be ordered behind (a datagram connect that failed, a finished name
+    // lookup), as a FIFO of NetCtlEvent (net_private.h) guarded by ctlLock. nctl counts them so
+    // dispatch can skip the lock when there are none.
+    void *ctlHead;
+    void *ctlTail;
+    atomic[uint32] nctl;
+    Mutex ctlLock;
+
+    // Name lookups from resolve() that have not been delivered yet, by id (NetCtlEvent*, not
+    // owned), guarded by ctlLock. resolveSerial is the source of ids; never reused, never 0.
+    hashtable[uint64,ptr] resolves;
+    uint64 resolveSerial;
+
+    /// @brief Backend hook invoked when the send path leaves outbound data queued on a socket
+    ///
+    /// netsocketSend() calls this after its own flush when data couldn't all go out at once, so
+    /// the backend can arrange for the rest to drain -- a readiness backend (select) wakes its
+    /// ingest thread to add write interest, a completion backend (IOCP) posts an overlapped send.
+    /// NULL in polled mode, where tick() rebuilds the watch set every call. See NetSendPumpFn.
+    NetSendPumpFn sendPump;
+    void *sendCtx;   ///< Context passed to sendPump, normally the derived queue
+
+    /// @brief Backend hook that wakes a parked wait so it can recompute its timeout
+    ///
+    /// Called when a timer is armed with a deadline nearer than the one the backend is currently
+    /// waiting on. Set even in polled mode. NULL if the backend has no wait to interrupt.
+    NetWakeFn wake;
+    void *wakeCtx;   ///< Context passed to wake, normally the derived queue
+
+    /// Add a socket to be managed by the queue
+    ///
+    /// The socket must be compatible with the NetQueue implementation. The netqueueSocket()
+    /// factory can be used to create compatible sockets.
+    ///
+    /// @param socket Socket to add to the queue
+    /// @return true if the socket was successfully added, false otherwise
+    bool addSocket(NetSocket *socket);
+
+    /// Remove a socket from the queue, usually when the socket is closed
+    ///
+    /// For some implementations this will also attempt to cancel pending I/O requests that
+    /// reference the socket's owned buffers.
+    ///
+    /// @param socket Socket to remove from the queue
+    /// @return true if the socket was successfully removed, false otherwise
+    bool removeSocket(NetSocket *socket);
+
+    /// Factory for creating sockets
+    ///
+    /// This does NOT add the socket to the queue.
+    ///
+    /// @param type Type of socket to create (connection-oriented or connectionless)
+    /// @return Newly created socket, or NULL on failure
+    [abstract] NetSocket *socket(NetSocketType type);
+
+    // Begin one outbound connect attempt against a single resolved address
+    //
+    // The one backend-specific piece of connect. By the time this is called, the portable state
+    // machine has already picked the address and armed the deadline; this just gets a fresh OS
+    // handle of the address's family and starts the attempt. A readiness backend resets the
+    // handle, issues a non-blocking connect(), and watches it for writability (and the except
+    // set, where Windows signals a failed connect). A completion backend resets and binds the
+    // handle and posts an overlapped ConnectEx.
+    //
+    // The outcome is reported back through netsocket_connectResult() -- immediately for a
+    // synchronous result, or later from readiness, a completion, or the timeout sweep.
+    //
+    // @param sock Socket to connect (a stream socket in NS_Connecting)
+    // @param addr Address to attempt
+    // @return true if the attempt was initiated or resolved, false if it could not be started
+    [abstract] bool connectBegin(NetSocket* sock, const NetAddr* addr);
+
+    // React to a socket having just become connected
+    //
+    // Called once, after a successful connect has transitioned the socket to NS_Connected and
+    // its NET_Connection event has been queued. The backend starts servicing the socket for
+    // receive here -- select rebuilds its watch set to read-watch it, IOCP posts the first
+    // WSARecv -- the same thing addSocket() does for a socket that was already connected when it
+    // joined the queue. Also called when a datagram socket is bound after joining the queue, so a
+    // backend that cannot receive on an unbound socket can start then.
+    //
+    // @param sock Socket that just connected
+    [abstract] void connectArm(NetSocket* sock);
+
+    // Connect a datagram socket to one peer
+    //
+    // The datagram counterpart of connectBegin, which completes at once: a datagram connect is
+    // the OS recording the peer, with nothing sent. The backend runs the shared
+    // netsocket_dgramConnectHandle() and then follows the socket to whatever handle that left it
+    // with -- watching it for receive, or posting its receives.
+    //
+    // @param sock Datagram socket to connect
+    // @param addr Peer address
+    // @return NERR_None if the socket is now connected to addr
+    [abstract] NetErrorCode dgramConnect(NetSocket* sock, const NetAddr* addr);
+
+    // Begin (or resume) accepting connections on a now-listening socket
+    //
+    // The accept-side counterpart of connectArm. Called once the socket enters NS_Listening --
+    // from the platform listen(), or from addSocket() if the socket was already listening when
+    // it joined the queue. A readiness backend wakes its loop so the next rebuild read-watches
+    // the listener; a completion backend posts its initial batch of overlapped AcceptEx
+    // operations. Each accepted connection is wrapped and handed to netsocket_accepted().
+    //
+    // @param sock Listening socket (a stream socket in NS_Listening)
+    [abstract] void acceptArm(NetSocket* sock);
+
+    /// Shut down the queue
+    ///
+    /// Removes all sockets from the queue and shuts down worker threads. Will shut down
+    /// the queue in the background even if false is returned.
+    ///
+    /// If it returns false, some of the queue's threads did not stop in time. They finish
+    /// stopping on their own, and releasing the last reference to the queue waits for them.
+    ///
+    /// @param timeout How long to wait for threads to stop, in microseconds (see timeS() /
+    ///     timeMS()), or 0 or less to wait forever
+    /// @return true if every thread stopped within the timeout
+    bool shutdown(int64 timeout);
+
+    /// Process events in polled mode
+    ///
+    /// Only for a queue created with nthreads set to 0. A queue with worker threads already does
+    /// this work on its own threads, and calling tick() on one puts two threads in the same place.
+    ///
+    /// @param wait How long to wait for an event, in microseconds (see timeS() / timeMS()), 0 to
+    ///     return immediately, or timeForever to wait until something happens. A wait of under a
+    ///     millisecond is rounded up to one on some platforms, so treat it as a lower bound.
+    /// @return true if any events were processed, false if the wait timeout was reached
+    [abstract] bool tick(int64 wait);
+
+    /// Fill in a configuration suited to a client or a single connection
+    ///
+    /// Polled mode, a small buffer pool, and few flows. Nothing here starts a thread, so a
+    /// program that drives its own loop with netqueueTick() never spawns one.
+    ///
+    /// @param conf Configuration structure to populate
+    standalone void presetClient([out] NetQueueConfig *conf);
+
+    /// Fill in a configuration suited to a server
+    ///
+    /// A worker pool sized to the machine, a large buffer pool, and a high flow cap. Suitable
+    /// as-is for a process multiplexing many peers over a single datagram socket.
+    ///
+    /// @param conf Configuration structure to populate
+    standalone void presetServer([out] NetQueueConfig *conf);
+
+    /// Create a stream socket on the queue and start connecting it, in one call
+    ///
+    /// Composes the whole client setup -- netqueueSocket(), netqueueAddSocket(), handler
+    /// registration, and netsocketConnect() -- so a single outbound connection is one call
+    /// instead of four. Handlers are registered before the connect begins, so the
+    /// NET_Connection event cannot slip past. Purely a convenience over the public API; use
+    /// the individual calls when the socket needs configuration between the steps.
+    ///
+    /// @param host Hostname or literal address to connect to (NULL/empty means loopback)
+    /// @param port Port number, host byte order
+    /// @param handlers Per-socket handler overrides, or NULL for none. Not copied -- must
+    ///                 outlive the socket, so it is usually `static const`
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    /// @return The connecting socket (a reference the caller must release), or NULL if any
+    ///         step failed -- nothing is left registered on the queue in that case
+    ///
+    /// Example:
+    /// @code
+    ///   static const NetHandlers handlers = { .connection = onConn, .recv = onRecv };
+    ///   NetSocket* s = netqueueConnect(q, _SL("example.com"), 443, &handlers, &state);
+    /// @endcode
+    [sal _Ret_maybenull_] unbound NetSocket *connect(strref host, uint16 port,
+        [in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Create a stream socket, hand it over, and start connecting it, in one call
+    ///
+    /// netqueueConnect() with one addition: `prep` is called with the finished socket immediately
+    /// before the connect begins. Use it when the socket has to be reachable from somewhere else
+    /// -- a request, a session, a cancel path -- before its first event can arrive, which the
+    /// return value is too late for: the connect can complete on another thread while this call is
+    /// still returning.
+    ///
+    /// A NULL return means nothing was started. Anything `prep` stored is the caller's to clean up.
+    ///
+    /// @param host Hostname or literal address to connect to (NULL/empty means loopback)
+    /// @param port Port number, host byte order
+    /// @param handlers Per-socket handler overrides, or NULL for none. Not copied -- must
+    ///                 outlive the socket, so it is usually `static const`
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    /// @param prep Called with the socket just before it connects, or NULL for none
+    /// @param prepctx Context passed to `prep`
+    /// @return The connecting socket (a reference the caller must release), or NULL if any
+    ///         step failed -- nothing is left registered on the queue in that case
+    ///
+    /// Example:
+    /// @code
+    ///   NetSocket* s = netqueueConnectPrep(q, _SL("example.com"), 443, &handlers, &state,
+    ///                                      publishSock, &state);
+    /// @endcode
+    [sal _Ret_maybenull_] unbound NetSocket *connectPrep(strref host, uint16 port,
+        [in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx,
+        [opt] NetConnectPrepCB prep, [in] [opt] void *prepctx);
+
+    /// Create a datagram socket on the queue and connect it to one peer, in one call
+    ///
+    /// The datagram counterpart of netqueueConnect(): the socket exchanges datagrams with that peer
+    /// only, so send() can pass NULL for the destination, and it hears NET_PeerUnreachable when the
+    /// peer goes away on every platform (see netsocketConnect()). NET_FlowOpen and then
+    /// NET_Connection arrive on the peer's flow once it is connected.
+    ///
+    /// @param host Hostname or literal address of the peer (NULL/empty means loopback)
+    /// @param port Port number, host byte order
+    /// @param handlers Per-socket handler overrides, or NULL for none. Not copied -- must
+    ///                 outlive the socket, so it is usually `static const`
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    /// @return The connecting socket (a reference the caller must release), or NULL if any
+    ///         step failed -- nothing is left registered on the queue in that case
+    ///
+    /// Example:
+    /// @code
+    ///   static const NetHandlers handlers = { .connection = onConn, .recv = onRecv,
+    ///                                         .unreachable = onServerGone };
+    ///   NetSocket* s = netqueueConnectDgram(q, _SL("game.example.com"), 7777, &handlers, &state);
+    ///   ...
+    ///   netsocketSend(s, packet, len, NULL, 0);
+    /// @endcode
+    [sal _Ret_maybenull_] unbound NetSocket *connectDgram(strref host, uint16 port,
+        [in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Create a stream socket on the queue and start it listening, in one call
+    ///
+    /// The accept-side counterpart of netqueueConnect(): composes netqueueSocket(),
+    /// netqueueAddSocket(), handler registration, netsocketBind(), and netsocketListen().
+    /// Incoming connections arrive as NET_Accepted events on the listener; with NQ_AutoAccept
+    /// set on the queue they are registered with it automatically.
+    ///
+    /// @param addr Local address to bind (port 0 lets the OS pick one)
+    /// @param backlog Listen backlog, or 0 for a platform-specific default
+    /// @param handlers Per-socket handler overrides, or NULL for none. Not copied -- must
+    ///                 outlive the socket, so it is usually `static const`
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    /// @return The listening socket (a reference the caller must release), or NULL if any
+    ///         step failed -- nothing is left registered on the queue in that case
+    ///
+    /// Example:
+    /// @code
+    ///   static const NetHandlers handlers = { .accepted = onAccept };
+    ///   NetAddr la;
+    ///   netAddrFromStr(&la, _SL("0.0.0.0"));
+    ///   la.port = 8080;
+    ///   NetSocket* s = netqueueListen(q, &la, 0, &handlers, &state);
+    /// @endcode
+    [sal _Ret_maybenull_] unbound NetSocket *listen([in] const NetAddr *addr, int backlog,
+        [in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Register the queue-wide fallback handlers
+    ///
+    /// This is the last level of the per-field fallthrough described in @ref net_handlers, and
+    /// is generally the right place for logging and error handling. The handler struct is not
+    /// copied -- it must outlive the queue, which is why it is usually `static const`.
+    ///
+    /// @param handlers Handler set, or NULL to clear
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    unbound void setHandlers([in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Register the queue-wide fallback handlers, with an object as the context
+    ///
+    /// Same as setHandlers(), except ctx is held weakly rather than borrowed.
+    ///
+    /// @param handlers Handler set, or NULL to clear
+    /// @param ctx Object passed to these handlers on NetEvent.ctx, held weakly; NULL to clear
+    unbound void setHandlersObj([in] [opt] const NetHandlers *handlers, [in] [opt] ObjInst *ctx);
+
+    /// Admit a peer that was refused by the flow cap
+    ///
+    /// Called from a NET_FlowRefused handler once the application has validated the packet --
+    /// completed a handshake, checked a crypto negotiation, whatever its protocol requires.
+    /// This is what makes a public datagram port safe: past the cap the queue stops allocating
+    /// on its own and hands raw packets to code that already knows how to tell a real client
+    /// from a flood. The admitted flow fires NET_FlowOpen like any other, ordered ahead of its
+    /// first packet.
+    ///
+    /// @param sock Socket the packet arrived on
+    /// @param peer Source address to admit
+    /// @return The new flow (a reference the caller must release), or NULL if there is still
+    ///         no room
+    [sal _Ret_maybenull_] unbound NetFlow *promoteFlow([inout] NetSocket *sock,
+        [in] const NetAddr *peer);
+
+    /// Look up a host name without blocking
+    ///
+    /// The lookup runs on the shared resolver thread pool and its result arrives as a NET_Resolved
+    /// event -- on a worker, or inside netqueueTick() on the calling thread in polled mode. The
+    /// handlers given here are tried first, then the queue's own. A literal address completes
+    /// without a lookup, but is still delivered the same way.
+    ///
+    /// To connect, pass the host name to netsocketConnect() or netqueueConnect() instead, which
+    /// look it up for you; this is for code that needs the addresses themselves.
+    ///
+    /// @param host Host name or literal address (NULL/empty means loopback)
+    /// @param port Port to set on every address returned, host byte order
+    /// @param handlers Handlers for the NET_Resolved event, or NULL to use the queue's. Not copied
+    ///                 -- must stay valid until the event arrives or the lookup is cancelled
+    /// @param ctx Context passed to these handlers on NetEvent.ctx
+    /// @return An id for netqueueCancelResolve(), also carried on the event; 0 if the lookup could
+    ///         not be started (the queue is shutting down, or too many lookups are waiting)
+    ///
+    /// Example:
+    /// @code
+    ///   static void onResolved(NetEvent* ev)
+    ///   {
+    ///       if (ev->resolved.err == NERR_None)
+    ///           useAddress(&ev->resolved.addrs->a[0]);
+    ///   }
+    ///
+    ///   static const NetHandlers resolveHandlers = { .resolved = onResolved };
+    ///   NetResolveId id = netqueueResolve(q, _SL("example.com"), 443, &resolveHandlers, &state);
+    /// @endcode
+    [extern] unbound NetResolveId resolve(strref host, uint16 port,
+        [in] [opt] const NetHandlers *handlers, [in] [opt] void *ctx);
+
+    /// Stop a pending lookup's NET_Resolved event from being delivered
+    ///
+    /// The name service query itself cannot be interrupted; its result is discarded when it comes.
+    ///
+    /// @param id Lookup to cancel, as netqueueResolve() returned
+    /// @return true if the event will not be delivered, false if it already was (or id is unknown)
+    [extern] unbound bool cancelResolve(NetResolveId id);
+
+    /// Datagrams dropped for lack of a receive buffer
+    ///
+    /// A silent drop is indistinguishable from a network problem. A counter that is nonzero
+    /// turns "the network is flaky" into "the pool is too small or a callback is too slow"
+    /// immediately, so this is worth logging at whatever cadence the application already has.
+    ///
+    /// @return Monotonic count of dropped datagrams since the queue was created
+    unbound uint32 droppedNoBuf();
+
+    /// Datagrams dropped for being larger than a receive buffer
+    ///
+    /// Such a datagram is never delivered, in whole or in part. A nonzero count means a peer is
+    /// sending more than NetQueueConfig::recvBufSize allows.
+    ///
+    /// @return Monotonic count of dropped datagrams since the queue was created
+    unbound uint32 droppedOversize();
+
+    // -----------------------------------------------------------------------------------------
+    // PRIVATE IMPLEMENTATION DETAILS
+    //
+    // Everything below this point is internal plumbing between the net module's own translation
+    // units and the platform backends. It is not a stable API and carries no compatibility
+    // promise -- signatures and semantics change whenever the implementation needs them to.
+    // -----------------------------------------------------------------------------------------
+
+    // Construction (queue.c)
+
+    // Apply a configuration to a queue under construction. Called by a backend's factory before
+    // objInstInit(), so that the sizes everything else is built from are already in place when the
+    // base class initializes. `conf` is NULL for the client preset.
+    unbound void _applyConfig([in] [opt] const NetQueueConfig *conf);
+
+    // Worker pool (queue.c)
+    //
+    // The generic dispatch pool the base class owns: N threads that drain the runqueue and block
+    // on runqSema when it is empty. A backend's factory starts them in threaded mode; polled
+    // queues never call these and run everything on the caller's tick() thread.
+
+    // Start n dispatch worker threads. Fewer may end up running if thread creation fails; the
+    // actual count lands in self->workers.
+    unbound void _startWorkers(int32 n);
+
+    // Ask every dispatch worker to exit and join it. Each worker drains the runqueue one last time
+    // on its way out, so terminal events queued during shutdown are still delivered. `timeout`
+    // <= 0 waits indefinitely. Returns false if any worker missed the deadline; the pool is kept
+    // either way, so a later call (the destructor's) joins what is left. Safe to call repeatedly,
+    // and when no workers are running.
+    unbound bool _stopWorkers(int64 timeout);
+
+    // Ingest (queue.c)
+    //
+    // Where a packet enters the core. _ingestDatagram is the datagram front door and belongs to the
+    // queue; _submit is the runqueue's producer half and lives beside its consumer in dispatch.c.
+
+    // Hand a received datagram to the core for demultiplexing and dispatch. Takes ownership of
+    // `buf`, which must have come from the queue's own buffer pool. Resolves the flow for the
+    // source address (creating one, reclaiming under cap pressure, or falling back to the
+    // flowRefused handler), pushes the packet onto that flow's inbox, and enqueues the flow if it
+    // was idle. Returns true if the packet was queued to a flow, false if it was dropped or handed
+    // to a NET_FlowRefused handler instead.
+    unbound bool _ingestDatagram([inout] NetSocket *sock, [in] NetAddr *peer,
+        [in] [opt] const NetPktInfo *info, [inout] Buffer *buf);
+
+    // Report that the network could not deliver a datagram this socket sent to `peer` (an ICMP
+    // unreachable, or the platform's error for one). Delivers NET_PeerUnreachable on the peer's
+    // flow if it has one, else to the socket-level handlers inline. A connected socket always
+    // reports its connected peer. `flags` takes NET_UNREACH_* (net_private.h).
+    unbound void _peerUnreachable([inout] NetSocket *sock, [in] const NetAddr *peer,
+        NetErrorCode err, flags_t flags);
+
+    // A datagram receive on `sock` failed with `err`. Deals with the errors that belong to one
+    // datagram rather than the socket -- an oversized datagram is counted, an unreachable report is
+    // delivered -- and returns true if the backend should keep reading. `from` is whatever address
+    // the failed receive reported, if any. Every readiness backend's datagram loop calls this.
+    unbound bool _dgramRecvError([inout] NetSocket *sock, [in] [opt] const NetAddr *from,
+        NetErrorCode err);
+
+    // Deliver every unreachable report waiting on the socket's error queue (see
+    // netSockDrainErrors). Returns how many were taken; always 0 without an error queue.
+    unbound uint32 _dgramDrainErrors([inout] NetSocket *sock);
+
+    // Hand a message to a flow and make sure something will come along to run it. Takes ownership
+    // of the message. `self` may be NULL, in which case the message is simply released.
+    [extern] unbound void _submit([inout] NetFlow *flow, [inout] NetMessage *msg);
+
+    // Queue an event that has no flow to ride on, for delivery to the socket-level (or queue-level)
+    // handlers from dispatch -- on a worker, or inside tick() in polled mode, never inline. Copies
+    // `ev`; `sock` may be NULL. Dropped if the queue is shutting down.
+    [extern] unbound void _postEvent([inout] [opt] NetSocket *sock, [in] const NetEvent *ev);
+
+    // Wake whatever runs dispatch for this queue: a worker waiting on the runqueue, or a tick()
+    // parked in its backend wait. For work that arrives from a thread outside the queue.
+    [extern] unbound void _kick();
+
+    // Dispatch (dispatch.c)
+    //
+    // The runqueue and the event delivery it feeds. _submit above is the producer half of the same
+    // claim protocol _dispatch consumes.
+
+    // Claim one flow from the runqueue and drain it. This is the body of a worker thread, and it
+    // is also what tick() runs inline in polled mode -- the same code either way, just without the
+    // threads. Returns false if the runqueue was empty.
+    [extern] unbound bool _dispatch();
+
+    // Resolve and invoke the handler for an event, filling in the event's queue/socket/flow/ctx
+    // fields; a no-op when no level supplies a handler. In dev builds the callback is timed, and
+    // one that holds its worker past the warning threshold gets logged with the socket and event
+    // type -- handlers are expected to return quickly, and this is how we notice when one doesn't.
+    // Every callback invocation should go through here so timing stays consistent. `self` may be
+    // NULL, in which case only the socket and flow levels are consulted.
+    [extern] unbound void _deliver([in] [opt] NetSocket *sock, [in] [opt] NetFlow *flow,
+        [inout] NetEvent *ev);
+
+    // Maintenance (queue.c)
+
+    // Opportunistic GC of the queue's dynamic PrQueues (runqueue and receive pool). Call it from a
+    // thread that has just drained the runqueue and is about to idle -- the moment the PrQueue
+    // docs recommend for collection. Time-gated and single-runner, so a whole worker pool or a
+    // tight poll loop costs one GC attempt per interval; safe to call as often as convenient.
+    unbound void _maint();
+
+    // Timers (timer.c)
+    //
+    // The queue-wide deadline heap behind netflowAddTimer(). Backends drive it with two calls per
+    // wait: _nextDeadline() to bound the sleep, and _timerSweep() to fire whatever came due.
+
+    // Arm a timer on a flow, `delay` microseconds from now. `fn` is NULL for an application timer
+    // (delivered as NET_Timer through the flow's inbox) or a framework hook fired inline on the
+    // sweeping thread. Returns the new id, or 0 if the flow is already dying or has no queue.
+    [extern] unbound NetTimerId _addTimer([inout] NetFlow *flow, int64 delay, flags_t flags,
+        NetTimerFn fn, [in] [opt] void *ctx);
+
+    // Cancel an armed timer. Returns true only if this call removed it from the heap -- a timer
+    // already popped for delivery answers false. A successful cancel means the caller is the one
+    // that gets to act on it. Cancelling an unknown or already-fired id is a harmless false.
+    [extern] unbound bool _cancelTimer(NetTimerId id);
+
+    // Move an armed timer's deadline to `delay` microseconds from now. Returns false if the timer
+    // is not armed (cancelled, or already popped for delivery).
+    [extern] unbound bool _rearmTimer(NetTimerId id, int64 delay);
+
+    // Cancel every timer armed on a flow. Called on the flow's terminal path so a long deadline on
+    // a dead connection cannot keep the flow object alive until it expires.
+    [extern] unbound void _cancelFlowTimers([inout] NetFlow *flow);
+
+    // Fire every timer whose deadline has passed. A no-op on one relaxed load while nothing is
+    // armed. Entries are popped under timerLock and fired outside it, so a callback is free to arm,
+    // cancel, or send. Called by every backend right after its wait returns, beside _maint().
+    [extern] unbound void _timerSweep();
+
+    // The nearest armed deadline in absolute clockTimer() microseconds, or 0 if nothing is armed.
+    // Backends cap their wait to this so a timer fires close to when it is due rather than on the
+    // next unrelated wakeup.
+    [extern] unbound int64 _nextDeadline();
+
+    // Flow table and lifecycle (flow.c)
+
+    // Find the flow for a peer address, creating one if there is room under the cap. Returns a
+    // strong reference the caller must release, or NULL if the queue is at its cap and nothing
+    // could be reclaimed -- in which case the caller should fall back to the flowRefused handler.
+    // A stream or QUIC socket has no address-keyed table, so `peer` is ignored there and the
+    // socket's single control flow is returned.
+    [extern] [sal _Ret_maybenull_] unbound NetFlow *_findFlow([inout] NetSocket *sock,
+        [in] NetAddr *peer, bool create);
+
+    // Create a flow for a peer and register it with the socket, bypassing the cap check. Returns a
+    // strong reference the caller must release. A thin wrapper over _admitFlowObj below.
+    [extern] [sal _Ret_maybenull_] unbound NetFlow *_admitFlow([inout] NetSocket *sock,
+        [in] NetAddr *peer);
+
+    // Register an already-constructed flow with its socket: build its filter chain, publish it in
+    // the socket's table (keyed on `peer` for a datagram socket, `key` for a QUIC one), count it
+    // against the queue, queue its NET_FlowOpen ahead of anything else that could land in its
+    // inbox, and prime the chain. Split out of _admitFlow so cxquic can register a NetFlow
+    // subclass of its own for a QUIC stream.
+    //
+    // Consumes the caller's reference and returns the one to use, which is normally the same flow
+    // -- but is the winner's flow when another thread inserted the same key first, and NULL if the
+    // table lost it. Do not use `flow` after the call; use the return value.
+    [extern] [sal _Ret_maybenull_] unbound NetFlow *_admitFlowObj([inout] NetSocket *sock,
+        [inout] NetFlow *flow);
+
+    // Mark up to reclaimBatch least-recently-active flows on this socket for teardown, skipping
+    // flows active more recently than reclaimMinIdle allows. Runs inline on the ingest path at the
+    // moment of a cap hit; there is no timer thread.
+    [extern] unbound uint32 _reclaimFlows([inout] NetSocket *sock);
+}
+
+/// @}

@@ -3,7 +3,7 @@
 #include "pkgfile/pkgfile.cxh"
 
 class PkgFS implements VFSProvider {
-    object:PkgFile pkg;
+    object[PkgFile] pkg;
  
     factory create(PkgFile *pkgf);
 }

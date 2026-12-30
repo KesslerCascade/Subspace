@@ -44,7 +44,7 @@ void controlSendGameStart(ControlState* cs)
     cfieldSet(msg, _S"cookie", uint32, settings.cookie);
 
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }
 
@@ -80,7 +80,7 @@ int controlRecvLaunchCmd(ControlState* cs)
         goto out;   // RLC_Error
 
     settings.mode = cfieldValD(int32, msg->fields, _S"launchmode", -1);
-    if (settings.mode < LAUNCH_PLAY || settings.mode > LAUNCH_VALIDATE)
+    if (settings.mode < LAUNCH_PLAY || settings.mode > LAUNCH_SYMBOLS)
         goto out;   // RLC_Error;
 
     strDup(&settings.gameDir, cfieldString(msg->fields, _S"gamedir"));
@@ -97,11 +97,24 @@ int controlRecvLaunchCmd(ControlState* cs)
         }
     }
 
+    strDup(&settings.overlay, cfieldString(msg->fields, _S"overlay"));
+
     ret = RLC_Launch;
 
 out:
     controlMsgDestroy(msg);
     return ret;
+}
+
+void controlMsgSetVersion(ControlMsg* msg)
+{
+    sa_int32 ver;
+    saInit(&ver, int32, 3);
+    saPush(&ver, int32, g_version_major);
+    saPush(&ver, int32, g_version_minor);
+    saPush(&ver, int32, g_version_rev);
+    htInsert(&msg->fields, strref, _S"ver", stvar, stvar(sarray, ver));
+    saDestroy(&ver);
 }
 
 void controlSendValidate(ControlState* cs, bool success, int failreason)
@@ -111,13 +124,7 @@ void controlSendValidate(ControlState* cs, bool success, int failreason)
     cfieldSet(msg, _S"result", bool, success);
 
     if (success) {
-        sa_int32 ver;
-        saInit(&ver, int32, 3);
-        saPush(&ver, int32, g_version_major);
-        saPush(&ver, int32, g_version_minor);
-        saPush(&ver, int32, g_version_rev);
-        htInsert(&msg->fields, strref, _S"ver", stvar, stvar(sarray, ver));
-        saDestroy(&ver);
+        controlMsgSetVersion(msg);
 
         sa_string features;
         saInit(&features, string, 16);
@@ -131,7 +138,7 @@ void controlSendValidate(ControlState* cs, bool success, int failreason)
     }
 
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }
 
@@ -164,6 +171,6 @@ void controlSendLaunchFail(ControlState* cs, int failreason)
     ControlMsg* msg = controlMsgCreate(_S "LaunchFail");
     cfieldSet(msg, _S"reason", int32, failreason);
     controlSendMsg(cs, msg);
-    while (controlSendBuffer(cs)) {}
+    controlFlush(cs);
     controlMsgDestroy(msg);
 }

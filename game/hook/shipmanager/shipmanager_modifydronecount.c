@@ -4,12 +4,12 @@
 #include "inventory/resources.h"
 #include "patch/patchlist.h"
 
-int subspace_ShipManager_ModifyDroneCount_post(ShipManager* ship, int amount)
+void subspace_ShipManager_ModifyDroneCount_post(ShipManager* ship, int amount)
 {
-        if (RunTracker_feature.enabled)
-            resourceScan();
+    if (RunTracker_feature.enabled)
+        resourceScan();
 
-        eventSourceFinish(Resource, &hackingDroneSrc);
+    eventSourceFinish(Resource, &hackingDroneSrc);
 }
 
 // ---- Patch ----------------

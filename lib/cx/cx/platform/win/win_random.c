@@ -4,9 +4,10 @@
 
 #pragma comment(lib, "bcrypt.lib")
 
-#include <intsafe.h>
 #include <windows.h>
+
 #include <bcrypt.h>
+#include <intsafe.h>
 
 bool osGenRandom(uint8* buffer, uint32 size)
 {

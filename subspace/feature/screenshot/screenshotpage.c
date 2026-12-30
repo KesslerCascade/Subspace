@@ -10,12 +10,38 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
-#include <iup.h>
 #include <math.h>
 #include "feature/featureregistry.h"
 #include "kbmgr/kbmgr.h"
 #include "kbmgr/keymap.h"
 #include "ui/win/settingswin.h"
+#include "ui/subspaceui.h"
+
+typedef struct ScreenshotToggle {
+    strref setting;
+    bool def;
+    bool hastip;
+} ScreenshotToggle;
+
+typedef struct ScreenshotEventInfo {
+    strref name;
+    uint32 bit;
+} ScreenshotEventInfo;
+
+static const ScreenshotToggle toggles[] = {
+    { _S"sound", true, false },          { _S"hidemouse", true, true },
+    { _S"hidepause", false, true },      { _S"hideinfoblock", false, true },
+    { _S"metadata", true, true },
+};
+
+// in two columns
+static const ScreenshotEventInfo events[] = {
+    { _S"ach", SSEvent_Ach },             { _S"rfs1", SSEvent_RFS1 },
+    { _S"winfight", SSEvent_WinFight },   { _S"rfs2", SSEvent_RFS2 },
+    { _S"destroyed", SSEvent_Destroyed }, { _S"rfs3", SSEvent_RFS3 },
+    { _S"victory", SSEvent_Victory },     { _S"gameover", SSEvent_GameOver },
+    { _S"credits", SSEvent_Credits },
+};
 
 _objfactory_guaranteed ScreenshotPage* ScreenshotPage_create(Screenshot* feature, SubspaceUI* ui)
 {
@@ -29,7 +55,7 @@ _objfactory_guaranteed ScreenshotPage* ScreenshotPage_create(Screenshot* feature
 
     self->name = _S"screenshot";
     strDup(&self->title, langGet(self->ss, _S"feature_screenshot"));
-    strDup(&self->imgname, _S"IMAGE_SCREENSHOT");
+    strDup(&self->imgname, _S"picture");
 
     objInstInit(self);
 
@@ -39,414 +65,232 @@ _objfactory_guaranteed ScreenshotPage* ScreenshotPage_create(Screenshot* feature
     return self;
 }
 
-static void sskbname(Subspace* ss, string* out)
+// Gets the text of one of the feature's controls
+static strref text(ScreenshotPage* self, strref name, strref suffix)
 {
-    int key = kbmgrGet(ss->kbmgr, _S"screenshot_take");
-    if (!htFind(keymap_iuptodisplay, int32, key, string, out))
-        strDup(out, langGet(ss, _S"screenshot_none"));
+    string key = 0;
+    strNConcat(&key, _S"screenshot_", name, suffix);
+    strref ret = langGet(self->ss, key);
+    if (ret == key)   // there is no such text
+        ret = name;
+    strDestroy(&key);
+    return ret;
 }
 
-static int screenshot_format_radio_action(Ihandle* ih, int state)
+static CxUiResult onFormat(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    strref fmt           = cxuiRadioGroupIndex(self->format) == 1 ? _S"jpeg" : _S"png";
 
-    strref newfmt = _S"png";
-    if (ih == self->fmtjpg)
-        newfmt = _S"jpeg";
-
-    ssdSet(self->feature->settings, _S"format", true, stvar(strref, newfmt));
-    screenshotpageUpdateFormatActive(self, newfmt);
-
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings, _S"format", true, stvar(strref, fmt));
+    screenshotpageUpdateFormatActive(self, fmt);
+    return CXUI_Handled;
 }
 
-static int screenshot_toggle_action(Ihandle* ih, int state)
+static CxUiResult onToggle(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    int32 i              = 0;
+    if (!stvlNext(cvars, int32, &i))
+        return CXUI_Default;
 
-    strref setting = 0;
-    if (ih == self->sound)
-        setting = _S"sound";
-    else if (ih == self->hidemouse)
-        setting = _S"hidemouse";
-    else if (ih == self->hidepause)
-        setting = _S"hidepause";
-    else if (ih == self->hideinfoblock)
-        setting = _S"hideinfoblock";
-    else if (ih == self->metadata)
-        setting = _S"metadata";
-    if (!setting)
-        return IUP_IGNORE;
-
-    ssdSet(self->feature->settings, setting, true, stvar(bool, state ? true : false));
-    featureSendSettingCur(self->feature, setting);
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings,
+           toggles[i].setting,
+           true,
+           stvar(bool, cxuiCheckValue(self->toggles[i])));
+    featureSendSettingCur(self->feature, toggles[i].setting);
+    return CXUI_Handled;
 }
 
-static int screenshot_event_action(Ihandle* ih, int state)
+static CxUiResult onEvent(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
-
-    int bit = 0;
-    if (ih == self->autoach)
-        bit = SSEvent_Ach;
-    else if (ih == self->autorfs1)
-        bit = SSEvent_RFS1;
-    else if (ih == self->autorfs2)
-        bit = SSEvent_RFS2;
-    else if (ih == self->autorfs3)
-        bit = SSEvent_RFS3;
-    else if (ih == self->autowinfight)
-        bit = SSEvent_WinFight;
-    else if (ih == self->autodestroyed)
-        bit = SSEvent_Destroyed;
-    else if (ih == self->autogameover)
-        bit = SSEvent_GameOver;
-    else if (ih == self->autovictory)
-        bit = SSEvent_Victory;
-    else if (ih == self->autocredits)
-        bit = SSEvent_Credits;
-    if (!bit)
-        return IUP_IGNORE;
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    int32 i              = 0;
+    if (!stvlNext(cvars, int32, &i))
+        return CXUI_Default;
 
     SSDNode* sets = self->feature->settings;
     ssdLockedTransaction(sets)
     {
-        uint32 ev = ssdVal(uint32, sets, _S"events", 0);
-        if (state)
-            ev |= bit;
+        uint32 bits = ssdVal(uint32, sets, _S"events", 0);
+        if (cxuiCheckValue(self->events[i]))
+            bits |= events[i].bit;
         else
-            ev &= ~bit;
-        ssdSet(sets, _S"events", true, stvar(uint32, ev));
+            bits &= ~events[i].bit;
+        ssdSet(sets, _S"events", true, stvar(uint32, bits));
     }
 
     featureSendSettingCur(self->feature, _S"events");
-    return IUP_DEFAULT;
+    return CXUI_Handled;
 }
 
-static int screenshot_jpgq_val(Ihandle* ih)
+static void showQuality(ScreenshotPage* self, int32 quality)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
-
-    char* valstr = IupGetAttribute(ih, "VALUE");
-    int minval   = IupGetInt(ih, "MIN");
-    int maxval   = IupGetInt(ih, "MAX");
-
-    float64 val = atof(valstr);
-    int nval    = clamp(round(val), minval, maxval);
-    IupSetInt(ih, "VALUE", nval);
-
-    ssdSet(self->feature->settings, _S"jpegquality", true, stvar(int32, nval));
-    IupSetInt(self->jpgqvalnum, "VALUE", nval);
-
-    return IUP_DEFAULT;
+    string num = 0;
+    strFromInt32(&num, quality, 10);
+    pageSetText(self->qualitynum, num);
+    strDestroy(&num);
 }
 
-static int screenshot_jpgq_valtext(Ihandle* ih, int c, char* new_value)
+static CxUiResult onQuality(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    int32 val            = (int32)round(cxuiSliderValue(self->quality));
 
-    int tval = atoi(new_value);
-    int nval = clamp(tval, 0, 100);
+    ssdSet(self->feature->settings, _S"jpegquality", true, stvar(int32, val));
+    showQuality(self, val);
+    return CXUI_Handled;
+}
 
-    ssdSet(self->feature->settings, _S"jpegquality", true, stvar(int32, nval));
-    IupSetInt(self->jpgqval, "VALUE", nval);
-    if (tval != nval) {
-        IupSetInt(ih, "VALUE", nval);
-        return IUP_IGNORE;
+static CxUiResult onQualityNum(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    int32 val            = 0;
+
+    if (strToInt32(&val, cxuiTextFieldText(self->qualitynum), 10, true)) {
+        val = clamp(val, 0, 100);
+        ssdSet(self->feature->settings, _S"jpegquality", true, stvar(int32, val));
+        cxuiSliderSetValue(self->quality, val);
     }
-
-    return IUP_DEFAULT;
+    return CXUI_Handled;
 }
 
-static int screenshot_filename_text(Ihandle* ih, int c, char* new_value)
+static CxUiResult onQualityNumDone(stvlist* cvars, CxUiCommitEvent* ev)
 {
-    ScreenshotPage* self = iupGetParentObj(ScreenshotPage, ih);
-    if (!self)
-        return IUP_IGNORE;
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    showQuality(self, ssdVal(int32, self->feature->settings, _S"jpegquality", 95));
+    return CXUI_Handled;
+}
 
-    string fname = 0;
-    strCopy(&fname, (strref)new_value);
+static CxUiResult onFilename(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    ScreenshotPage* self = stvlNextPtr(cvars);
+    string fname         = 0;
+
+    strDup(&fname, cxuiTextFieldText(self->filename));
     if (strEmpty(fname))
         strDup(&fname, SCREENSHOTNAME_DEFAULT);
-
     ssdSet(self->feature->settings, _S"filename", true, stvar(string, fname));
+
     strDestroy(&fname);
-
-    return IUP_DEFAULT;
-}
-
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool ScreenshotPage_make(_In_ ScreenshotPage* self, Ihandle* list)
-{
-    if (!(ssloccontrolsMake(self->mloc) && ssloccontrolsMake(self->aloc)))
-        return false;
-
-    string temp = 0;
-
-    Ihandle* ffmtlabel = IupLabel(langGetC(self->ss, "screenshot_filetype"));
-    // IupSetAttribute(fpslabel, "FONT", "Helvetica, Bold 10");
-    self->fmtpng       = IupToggle(langGetC(self->ss, "screenshot_png"), "");
-    iupSetObj(self->fmtpng, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->fmtpng, "ACTION", (Icallback)screenshot_format_radio_action);
-    self->fmtjpg = IupToggle(langGetC(self->ss, "screenshot_jpg"), "");
-    iupSetObj(self->fmtjpg, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->fmtjpg, "ACTION", (Icallback)screenshot_format_radio_action);
-
-    Ihandle* qspc = IupSpace();
-    IupSetAttribute(qspc, "SIZE", "12x1");
-    Ihandle* qlabel = IupLabel(langGetC(self->ss, "screenshot_jpg_quality"));
-    self->jpgqval   = IupVal("HORIZONTAL");
-    IupSetStrAttribute(self->jpgqval, "MIN", "0");
-    IupSetStrAttribute(self->jpgqval, "MAX", "100");
-    IupSetStrAttribute(self->jpgqval, "SHOWTICKS", "5");
-    IupSetStrAttribute(self->jpgqval, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->jpgqval, ObjNone, self, self->ui);
-    IupSetCallback(self->jpgqval, "VALUECHANGED_CB", (Icallback)screenshot_jpgq_val);
-    self->jpgqvalnum = IupText("");
-    iupSetObj(self->jpgqvalnum, ObjNone, self, self->ui);
-    IupSetCallback(self->jpgqvalnum, "ACTION", (Icallback)screenshot_jpgq_valtext);
-
-    Ihandle* fmthbox = IupHbox(ffmtlabel,
-                               self->fmtpng,
-                               self->fmtjpg,
-                               qspc,
-                               qlabel,
-                               self->jpgqval,
-                               self->jpgqvalnum,
-                               NULL);
-    IupSetAttribute(fmthbox, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(fmthbox, "CMARGIN", "0x0");
-    IupSetAttribute(fmthbox, "CGAP", "3");
-
-    self->fmtradio = IupRadio(fmthbox);
-
-    Ihandle* fnamelabel = IupLabel(langGetC(self->ss, "screenshot_filenamefmt"));
-    IupSetAttribute(fnamelabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(fnamelabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(fnamelabel, "WORDWRAP", "YES");
-
-    self->namefmttext = IupText(NULL);
-    IupSetAttribute(self->namefmttext, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->namefmttext, ObjNone, self, self->ui);
-    IupSetCallback(self->namefmttext, "ACTION", (Icallback)screenshot_filename_text);
-
-    // IupSetCallback(self->namefmttext, "ACTION", (Icallback)fnametextchange);
-    self->nameextlabel = IupLabel(".ext");
-    Ihandle* fnamehbox = IupHbox(self->namefmttext, self->nameextlabel, NULL);
-    IupSetAttribute(fnamehbox, "ALIGNMENT", "ACENTER");
-    IupSetAttribute(fnamehbox, "CMARGIN", "0x0");
-    IupSetAttribute(fnamehbox, "CGAP", "3");
-
-    Ihandle* fnamevbox = IupVbox(fnamelabel, fnamehbox, NULL);
-    IupSetAttribute(fnamevbox, "CMARGIN", "0x0");
-    IupSetAttribute(fnamevbox, "CGAP", "1");
-
-    Ihandle* fnamevarlistlabel = IupLabel(langGetC(self->ss, "screenshot_filenamevar_list"));
-    IupSetAttribute(fnamevarlistlabel, "SIZE", "1x24");
-    IupSetAttribute(fnamevarlistlabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(fnamevarlistlabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(fnamevarlistlabel, "WORDWRAP", "YES");
-
-    self->sound = IupToggle(langGetC(self->ss, "screenshot_sound"), "");
-    iupSetObj(self->sound, ObjNone, self, self->ui);
-    IupSetCallback(self->sound, "ACTION", (Icallback)screenshot_toggle_action);
-
-    self->hidemouse = IupToggle(langGetC(self->ss, "screenshot_hidemouse"), "");
-    setTip(self->hidemouse,
-           langGet(self->ss, _S"screenshot_hidemouse_tip"),
-           langGet(self->ss, _S"screenshot_hidemouse"),
-           0);
-    iupSetObj(self->hidemouse, ObjNone, self, self->ui);
-    IupSetCallback(self->hidemouse, "ACTION", (Icallback)screenshot_toggle_action);
-
-    self->hidepause = IupToggle(langGetC(self->ss, "screenshot_hidepause"), "");
-    setTip(self->hidepause,
-           langGet(self->ss, _S"screenshot_hidepause_tip"),
-           langGet(self->ss, _S"screenshot_hidepause"),
-           0);
-    iupSetObj(self->hidepause, ObjNone, self, self->ui);
-    IupSetCallback(self->hidepause, "ACTION", (Icallback)screenshot_toggle_action);
-
-    self->hideinfoblock = IupToggle(langGetC(self->ss, "screenshot_hideinfoblock"), "");
-    setTip(self->hideinfoblock,
-           langGet(self->ss, _S"screenshot_hideinfoblock_tip"),
-           langGet(self->ss, _S"screenshot_hideinfoblock"),
-           0);
-    iupSetObj(self->hideinfoblock, ObjNone, self, self->ui);
-    IupSetCallback(self->hideinfoblock, "ACTION", (Icallback)screenshot_toggle_action);
-
-    self->metadata = IupToggle(langGetC(self->ss, "screenshot_metadata"), "");
-    setTip(self->metadata,
-           langGet(self->ss, _S"screenshot_metadata_tip"),
-           langGet(self->ss, _S"metadata"),
-           0);
-    iupSetObj(self->metadata, ObjNone, self, self->ui);
-    IupSetCallback(self->metadata, "ACTION", (Icallback)screenshot_toggle_action);
-
-    Ihandle* toggleblock = IupVbox(self->sound,
-                                   self->hidemouse,
-                                   self->hidepause,
-                                   self->hideinfoblock,
-                                   self->metadata,
-                                   NULL);
-    IupSetAttribute(toggleblock, "CMARGIN", "0x0");
-    IupSetAttribute(toggleblock, "CGAP", "1");
-
-    Ihandle* mansep = IupLabel("");
-    IupSetAttribute(mansep, "SEPARATOR", "HORIZONTAL");
-    IupSetAttribute(mansep, "EXPAND", "HORIZONTAL");
-
-    string kbname = 0;
-    sskbname(self->ss, &kbname);
-    strFormat(&temp, langGet(self->ss, _S"screenshot_manual"), stvar(string, kbname));
-    strDestroy(&kbname);
-    self->manlbl = IupLabel(strC(temp));
-    IupSetAttribute(self->manlbl, "FONT", "Helvetica, Bold 10");
-    IupSetAttribute(self->manlbl, "EXPAND", "HORIZONTAL");
-
-    Ihandle* autosep = IupLabel("");
-    IupSetAttribute(autosep, "SEPARATOR", "HORIZONTAL");
-    IupSetAttribute(autosep, "EXPAND", "HORIZONTAL");
-
-    Ihandle* autolbl = IupLabel(langGetC(self->ss, "screenshot_auto"));
-    IupSetAttribute(autolbl, "FONT", "Helvetica, Bold 10");
-
-    self->autoach = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_ach")), NULL);
-    iupSetObj(self->autoach, ObjNone, self, self->ui);
-    IupSetCallback(self->autoach, "ACTION", (Icallback)screenshot_event_action);
-    self->autorfs1 = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_rfs1")), NULL);
-    iupSetObj(self->autorfs1, ObjNone, self, self->ui);
-    IupSetCallback(self->autorfs1, "ACTION", (Icallback)screenshot_event_action);
-    self->autorfs2 = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_rfs2")), NULL);
-    iupSetObj(self->autorfs2, ObjNone, self, self->ui);
-    IupSetCallback(self->autorfs2, "ACTION", (Icallback)screenshot_event_action);
-    self->autorfs3 = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_rfs3")), NULL);
-    iupSetObj(self->autorfs3, ObjNone, self, self->ui);
-    IupSetCallback(self->autorfs3, "ACTION", (Icallback)screenshot_event_action);
-    self->autowinfight = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_winfight")),
-                                   NULL);
-    iupSetObj(self->autowinfight, ObjNone, self, self->ui);
-    IupSetCallback(self->autowinfight, "ACTION", (Icallback)screenshot_event_action);
-    self->autodestroyed = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_destroyed")),
-                                    NULL);
-    iupSetObj(self->autodestroyed, ObjNone, self, self->ui);
-    IupSetCallback(self->autodestroyed, "ACTION", (Icallback)screenshot_event_action);
-    self->autogameover = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_gameover")),
-                                   NULL);
-    iupSetObj(self->autogameover, ObjNone, self, self->ui);
-    IupSetCallback(self->autogameover, "ACTION", (Icallback)screenshot_event_action);
-    self->autovictory = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_victory")),
-                                  NULL);
-    iupSetObj(self->autovictory, ObjNone, self, self->ui);
-    IupSetCallback(self->autovictory, "ACTION", (Icallback)screenshot_event_action);
-    self->autocredits = IupToggle(langGetC(self->ss, langGetC(self->ss, "screenshot_credits")),
-                                  NULL);
-    iupSetObj(self->autocredits, ObjNone, self, self->ui);
-    IupSetCallback(self->autocredits, "ACTION", (Icallback)screenshot_event_action);
-
-    Ihandle* autobox = IupGridBox(self->autoach,
-                                  self->autorfs1,
-                                  self->autowinfight,
-                                  self->autorfs2,
-                                  self->autodestroyed,
-                                  self->autorfs3,
-                                  self->autovictory,
-                                  self->autogameover,
-                                  self->autocredits,
-                                  NULL);
-    IupSetAttribute(autobox, "NUMDIV", "2");
-    IupSetAttribute(autobox, "SIZELIN", "-1");
-    IupSetAttribute(autobox, "CMARGIN", "0x0");
-    IupSetAttribute(autobox, "CGAP", "1");
-
-    Ihandle* thevbox = IupVbox(self->fmtradio,
-                               fnamevbox,
-                               fnamevarlistlabel,
-                               toggleblock,
-                               mansep,
-                               self->manlbl,
-                               self->mloc->h,
-                               autosep,
-                               autolbl,
-                               autobox,
-                               self->aloc->h,
-                               IupFill(),
-                               NULL);
-    IupSetAttribute(thevbox, "CMARGIN", "6x6");
-    IupSetAttribute(thevbox, "CGAP", "6");
-
-    self->h = IupBackgroundBox(thevbox);
-
-    iupLoadImage(self->ss, _S"IMAGE_SCREENSHOT", _S"svg", _S"subspace:/picture.svg", list);
-
-    strDestroy(&temp);
-    return true;
+    return CXUI_Handled;
 }
 
 static void updateHotkey(ScreenshotPage* self)
 {
-    string kbname = 0, temp = 0;
-    sskbname(self->ss, &kbname);
-    strFormat(&temp, langGet(self->ss, _S"screenshot_manual"), stvar(string, kbname));
-    strDestroy(&kbname);
-    IupSetStrAttribute(self->manlbl, "TITLE", strC(temp));
+    string keyname = 0, title = 0;
+
+    if (!keymapDisplay(&keyname, kbmgrGet(self->ss->kbmgr, _S"screenshot_take")))
+        strDup(&keyname, langGet(self->ss, _S"screenshot_none"));
+    strFormat(&title, langGet(self->ss, _S"screenshot_manual"), stvar(string, keyname));
+    cxuiLabelSetText(self->manual, title);
+
+    strDestroy(&keyname);
+    strDestroy(&title);
+}
+
+static void makeFormat(ScreenshotPage* self, CxUiBox* box)
+{
+    CxUiBox* row = pageRow(box, 5);
+    pageLabel(row, text(self, _S"filetype", NULL));
+
+    self->format = pageRadioGroup(row, 0, onFormat, self);
+    cxuiWidgetSetExpand(self->format, CXUI_EXPAND_None);
+    CxUiBox* formats = pageRow(self->format, 8);
+    pageRadio(formats, text(self, _S"png", NULL), NULL);
+    pageRadio(formats, text(self, _S"jpg", NULL), NULL);
+
+    pageSpace(row, 18, 1);
+    pageLabel(row, text(self, _S"jpg_quality", NULL));
+    CxUiSlider* quality = cxuiSliderCreate(
+        &(CxUiSliderDesc){ .max = 100, .step = 1, .pageStep = 5, .ticks = 5, .length = 100 });
+    cxuiWidgetSetExpand(quality, CXUI_EXPAND_H);
+    cxuiOnChange(quality, onQuality, stvar(ptr, self));
+    cxuiContainerAppend(row, quality);
+    self->quality = quality;
+    objRelease(&quality);
+
+    self->qualitynum = pageTextField(row, 8, onQualityNum, self);
+    cxuiTextFieldSetMaxLength(self->qualitynum, 3);
+    cxuiOnCommit(self->qualitynum, onQualityNumDone, stvar(ptr, self));
+}
+
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool ScreenshotPage_make(_In_ ScreenshotPage* self)
+{
+    CxUiBox* box = pageColumn();
+
+    makeFormat(self, box);
+
+    pageLabel(box, text(self, _S"filenamefmt", NULL));
+    CxUiBox* namerow  = pageRow(box, 5);
+    self->filename    = pageTextField(namerow, 0, onFilename, self);
+    self->filenameext = pageLabel(namerow, _S".png");
+    pageText(box, text(self, _S"filenamevar_list", NULL), 45);
+
+    CxUiBox* togglebox = pageStack(box, 2);
+    for (int32 i = 0; i < SCREENSHOT_NTOGGLES; i++) {
+        strref name      = toggles[i].setting;
+        self->toggles[i] = pageCheck(togglebox,
+                                     text(self, name, NULL),
+                                     toggles[i].hastip ? text(self, name, _S"_tip") : NULL,
+                                     NULL,
+                                     self);
+        cxuiOnChange(self->toggles[i], onToggle, stvar(ptr, self), stvar(int32, i));
+    }
+
+    pageSeparator(box);
+    self->manual = pageTitle(box, _S"");
+    ssloccontrolsMake(self->mloc, box);
+
+    pageSeparator(box);
+    pageTitle(box, text(self, _S"auto", NULL));
+
+    CxUiGridBox* grid = cxuiGridBoxCreate(&(CxUiGridBoxDesc){ .ncols = 2, .colGap = 8, .rowGap = 1 });
+    cxuiContainerAppend(box, grid);
+    for (int32 i = 0; i < SCREENSHOT_NEVENTS; i++) {
+        self->events[i] = pageCheck(grid, text(self, events[i].name, NULL), NULL, NULL, self);
+        cxuiOnChange(self->events[i], onEvent, stvar(ptr, self), stvar(int32, i));
+    }
+    objRelease(&grid);
+
+    ssloccontrolsMake(self->aloc, box);
+
+    self->h = CxUiWidget(box);
+    return true;
 }
 
 extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool ScreenshotPage_update(_In_ ScreenshotPage* self)
 {
-    updateHotkey(self);
     SSDNode* sets = self->feature->settings;
+    string temp   = 0;
 
-    string temp = 0;
+    updateHotkey(self);
+
     ssdStringOutD(sets, _S"filename", &temp, SCREENSHOTNAME_DEFAULT);
     pathToPlatform(&temp, temp);
-    IupSetStrAttribute(self->namefmttext, "VALUE", strC(temp));
+    pageSetText(self->filename, temp);
 
     ssdStringOutD(sets, _S"format", &temp, _S"png");
-    if (strEq(temp, _S"jpeg"))
-        IupSetAttributeHandle(self->fmtradio, "VALUE", self->fmtjpg);
-    else
-        IupSetAttributeHandle(self->fmtradio, "VALUE", self->fmtpng);
+    cxuiRadioGroupSetIndex(self->format, strEq(temp, _S"jpeg") ? 1 : 0);
     screenshotpageUpdateFormatActive(self, temp);
 
-    IupSetAttribute(self->sound, "VALUE", ssdVal(bool, sets, _S"sound", true) ? "ON" : "OFF");
-    IupSetAttribute(self->hidemouse, "VALUE", ssdVal(bool, sets, _S"hidemouse", true) ? "ON" : "OFF");
-    IupSetAttribute(self->hidepause,
-                    "VALUE",
-                    ssdVal(bool, sets, _S"hidepause", false) ? "ON" : "OFF");
-    IupSetAttribute(self->hideinfoblock,
-                    "VALUE",
-                    ssdVal(bool, sets, _S"hideinfoblock", false) ? "ON" : "OFF");
-    IupSetAttribute(self->metadata, "VALUE", ssdVal(bool, sets, _S"metadata", true) ? "ON" : "OFF");
+    for (int32 i = 0; i < SCREENSHOT_NTOGGLES; i++) {
+        cxuiCheckSetValue(self->toggles[i],
+                          ssdVal(bool, sets, toggles[i].setting, toggles[i].def));
+    }
 
-    int quality = ssdVal(int32, self->feature->settings, _S"jpegquality", 95);
-    IupSetfAttribute(self->jpgqvalnum, "VALUE", "%d", quality);
-    IupSetInt(self->jpgqval, "VALUE", quality);
+    int32 quality = ssdVal(int32, sets, _S"jpegquality", 95);
+    cxuiSliderSetValue(self->quality, quality);
+    showQuality(self, quality);
 
-    uint32 events = ssdVal(uint32, sets, _S"events", 0);
-    IupSetAttribute(self->autoach, "VALUE", (events & SSEvent_Ach) ? "ON" : "OFF");
-    IupSetAttribute(self->autorfs1, "VALUE", (events & SSEvent_RFS1) ? "ON" : "OFF");
-    IupSetAttribute(self->autorfs2, "VALUE", (events & SSEvent_RFS2) ? "ON" : "OFF");
-    IupSetAttribute(self->autorfs3, "VALUE", (events & SSEvent_RFS3) ? "ON" : "OFF");
-    IupSetAttribute(self->autowinfight, "VALUE", (events & SSEvent_WinFight) ? "ON" : "OFF");
-    IupSetAttribute(self->autodestroyed, "VALUE", (events & SSEvent_Destroyed) ? "ON" : "OFF");
-    IupSetAttribute(self->autogameover, "VALUE", (events & SSEvent_GameOver) ? "ON" : "OFF");
-    IupSetAttribute(self->autovictory, "VALUE", (events & SSEvent_Victory) ? "ON" : "OFF");
-    IupSetAttribute(self->autocredits, "VALUE", (events & SSEvent_Credits) ? "ON" : "OFF");
+    uint32 bits = ssdVal(uint32, sets, _S"events", 0);
+    for (int32 i = 0; i < SCREENSHOT_NEVENTS; i++) {
+        cxuiCheckSetValue(self->events[i], (bits & events[i].bit) != 0);
+    }
 
     ssloccontrolsUpdate(self->mloc);
     ssloccontrolsUpdate(self->aloc);
@@ -456,15 +300,10 @@ bool ScreenshotPage_update(_In_ ScreenshotPage* self)
 
 void ScreenshotPage_updateFormatActive(_In_ ScreenshotPage* self, _In_opt_ strref fmt)
 {
-    if (strEq(fmt, _S"jpeg")) {
-        IupSetAttribute(self->jpgqval, "ACTIVE", "YES");
-        IupSetAttribute(self->jpgqvalnum, "ACTIVE", "YES");
-        IupSetAttribute(self->nameextlabel, "TITLE", ".jpg");
-    } else {
-        IupSetAttribute(self->jpgqval, "ACTIVE", "NO");
-        IupSetAttribute(self->jpgqvalnum, "ACTIVE", "NO");
-        IupSetAttribute(self->nameextlabel, "TITLE", ".png");
-    }
+    bool jpeg = strEq(fmt, _S"jpeg");
+    cxuiWidgetSetEnabled(self->quality, jpeg);
+    cxuiWidgetSetEnabled(self->qualitynum, jpeg);
+    cxuiLabelSetText(self->filenameext, jpeg ? _S".jpg" : _S".png");
 }
 
 extern bool SettingsPage_show(_In_ SettingsPage* self);   // parent
@@ -496,224 +335,138 @@ _objfactory_guaranteed SSLocControls* SSLocControls_create(ScreenshotPage* page,
     return self;
 }
 
-static int screenshot_loc_radio_action(Ihandle* ih, int state)
+// Gets the settings for the location, as a reference the caller owns
+static SSDNode* locSettings(SSLocControls* self)
 {
-    SSLocControls* self = iupGetParentObj(SSLocControls, ih);
-    if (!self)
-        return IUP_IGNORE;
-    SSDNode* sets;
+    return ssdSubtree(self->page->feature->settings,
+                      self->isauto ? _S"auto" : _S"manual",
+                      SSD_Create_Hashtable);
+}
 
-    if (self->isauto)
-        sets = ssdSubtree(self->page->feature->settings, _S"auto", SSD_Create_Hashtable);
-    else
-        sets = ssdSubtree(self->page->feature->settings, _S"manual", SSD_Create_Hashtable);
-    if (!sets)
-        return IUP_IGNORE;
+static void setCustomDir(SSLocControls* self, strref dir)
+{
+    SSDNode* sets = locSettings(self);
+    if (sets)
+        ssdSet(sets, _S"custom", true, stvar(strref, dir));
+    objRelease(&sets);
+}
 
-    int loc = SSLOC_Global;
-    if (ih == self->rundir)
-        loc = SSLOC_Rundir;
-    else if (ih == self->custom)
-        loc = SSLOC_Custom;
+static CxUiResult onLocation(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SSLocControls* self = stvlNextPtr(cvars);
+    int32 loc           = SSLOC_Global + cxuiRadioGroupIndex(self->group);
 
-    ssdSet(sets, _S"loc", true, stvar(int32, loc));
+    SSDNode* sets = locSettings(self);
+    if (sets)
+        ssdSet(sets, _S"loc", true, stvar(int32, loc));
     objRelease(&sets);
 
     ssloccontrolsUpdateButtons(self, loc);
-    return IUP_DEFAULT;
+    return CXUI_Handled;
 }
 
-static int screenshot_global_open_action(Ihandle* ih)
+static CxUiResult onOpenGlobal(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    Subspace* ss = iupGetSubspace(ih);
-    if (!ss)
-        return IUP_IGNORE;
+    SSLocControls* self = stvlNextPtr(cvars);
+    string path         = 0;
 
-    string fpath = 0;
-    if (vfsGetFSPath(&fpath, ss->fs, SCREENSHOTDIR_FILENAME)) {
-        pathToPlatform(&fpath, fpath);
-        openFolder(fpath);
+    if (vfsGetFSPath(&path, self->ss->fs, SCREENSHOTDIR_FILENAME)) {
+        pathToPlatform(&path, path);
+        openFolder(path);
     }
 
-    strDestroy(&fpath);
-    return IUP_DEFAULT;
+    strDestroy(&path);
+    return CXUI_Handled;
 }
 
-static int screenshot_custom_text_change(Ihandle* ih, int c, char* new_value)
+static CxUiResult onCustomDir(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SSLocControls* self = iupGetParentObj(SSLocControls, ih);
-    if (!self)
-        return IUP_IGNORE;
+    SSLocControls* self = stvlNextPtr(cvars);
+    string dir          = 0;
 
-    SSDNode* sets;
+    pathFromPlatform(&dir, cxuiTextFieldText(self->ctext));
+    pathNormalize(&dir);
+    setCustomDir(self, dir);
 
-    if (self->isauto)
-        sets = ssdSubtree(self->page->feature->settings, _S"auto", SSD_Create_Hashtable);
-    else
-        sets = ssdSubtree(self->page->feature->settings, _S"manual", SSD_Create_Hashtable);
-    if (!sets)
-        return IUP_IGNORE;
-
-    string customdir = 0;
-    pathFromPlatform(&customdir, (strref)new_value);
-    pathNormalize(&customdir);
-    ssdSet(sets, _S"custom", true, stvar(string, customdir));
-    strDestroy(&customdir);
-
-    objRelease(&sets);
-    return IUP_DEFAULT;
+    strDestroy(&dir);
+    return CXUI_Handled;
 }
 
-static int screenshot_custom_browse_action(Ihandle* ih)
+static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
 {
-    SSLocControls* self = iupGetParentObj(SSLocControls, ih);
-    if (!self)
-        return IUP_IGNORE;
+    SSLocControls* self = stvlNextPtr(cvars);
+    string dir          = 0;
 
-    SSDNode* sets;
-
-    if (self->isauto)
-        sets = ssdSubtree(self->page->feature->settings, _S"auto", SSD_Create_Hashtable);
-    else
-        sets = ssdSubtree(self->page->feature->settings, _S"manual", SSD_Create_Hashtable);
-    if (!sets)
-        return IUP_IGNORE;
-
-    Ihandle* idlg   = IupFileDlg();
-    string startdir = 0;
-    if (ssdStringOut(sets, _S"custom", &startdir)) {
-        pathParent(&startdir, startdir);
-        pathToPlatform(&startdir, startdir);
-    }
-    IupSetAttributeHandle(idlg, "PARENTDIALOG", self->ss->ui->settingsw->win);
-    IupSetAttribute(idlg, "DIALOGTYPE", "DIR");
-    IupSetStrAttribute(idlg, "TITLE", langGetC(self->ss, "screenshot_custom_browse_title"));
-    if (!strEmpty(startdir))
-        IupSetStrAttribute(idlg, "DIRECTORY", strC(startdir));
-
-    IupPopup(idlg, IUP_CENTER, IUP_CENTER);
-
-    if (IupGetInt(idlg, "STATUS") == 0) {
-        const char* val = IupGetAttribute(idlg, "VALUE");
-        IupSetStrAttribute(self->ctext, "VALUE", val);
-
-        string customdir = 0;
-        pathFromPlatform(&customdir, (strref)val);
-        pathNormalize(&customdir);
-        ssdSet(sets, _S"custom", true, stvar(string, customdir));
-        strDestroy(&customdir);
-    }
-
-    IupDestroy(idlg);
-    strDestroy(&startdir);
+    SSDNode* sets = locSettings(self);
+    if (sets && ssdStringOut(sets, _S"custom", &dir))
+        pathParent(&dir, dir);
     objRelease(&sets);
 
-    return IUP_DEFAULT;
+    if (pageBrowseFolder(self->ss->ui->settingsw->win,
+                         langGet(self->ss, _S"screenshot_custom_browse_title"),
+                         &dir)) {
+        setCustomDir(self, dir);
+        pathToPlatform(&dir, dir);
+        cxuiTextFieldSetText(self->ctext, dir);
+    }
+
+    strDestroy(&dir);
+    return CXUI_Handled;
 }
 
-bool SSLocControls_make(_In_ SSLocControls* self)
+void SSLocControls_make(_In_ SSLocControls* self, CxUiBox* box)
 {
-    self->global = IupToggle(langGetC(self->ss, "screenshot_global"), NULL);
-    setTip(self->global,
-           langGet(self->ss, _S"screenshot_global_tip"),
-           langGet(self->ss, _S"screenshot_global"),
-           0);
-    iupSetObj(self->global, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->global, "ACTION", (Icallback)screenshot_loc_radio_action);
+    self->group = pageRadioGroup(box, 2, onLocation, self);
 
-    self->globalopen = IupButton(langGetC(self->ss, "screenshot_global_open"), NULL);
-    IupSetAttribute(self->globalopen, "CPADDING", "6x1");
-    iupSetObj(self->globalopen, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->globalopen, "ACTION", (Icallback)screenshot_global_open_action);
+    CxUiBox* row = pageRow(self->group, 9);
+    pageRadio(row,
+              langGet(self->ss, _S"screenshot_global"),
+              langGet(self->ss, _S"screenshot_global_tip"));
+    self->globalopen = pageButton(row,
+                                  langGet(self->ss, _S"screenshot_global_open"),
+                                  onOpenGlobal,
+                                  self);
 
-    self->rundir = IupToggle(langGetC(self->ss, "screenshot_rundir"), NULL);
-    setTip(self->rundir,
-           langGet(self->ss, _S"screenshot_rundir_tip"),
-           langGet(self->ss, _S"screenshot_rundir"),
-           0);
-    iupSetObj(self->rundir, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->rundir, "ACTION", (Icallback)screenshot_loc_radio_action);
+    self->rundir = pageRadio(self->group,
+                             langGet(self->ss, _S"screenshot_rundir"),
+                             langGet(self->ss, _S"screenshot_rundir_tip"));
 
-    self->custom = IupToggle(langGetC(self->ss, "screenshot_custom"), NULL);
-    iupSetObj(self->custom, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->custom, "ACTION", (Icallback)screenshot_loc_radio_action);
-
-    self->ctext = IupText(NULL);
-    IupSetAttribute(self->ctext, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->ctext, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->ctext, "ACTION", (Icallback)screenshot_custom_text_change);
-
-    self->cbrowse = IupButton(langGetC(self->ss, "settings_ftl_browse"), NULL);
-    IupSetAttribute(self->cbrowse, "CPADDING", "6x1");
-    iupSetObj(self->cbrowse, ObjNone, self, self->ss->ui);
-    IupSetCallback(self->cbrowse, "ACTION", (Icallback)screenshot_custom_browse_action);
-
-    Ihandle* mgbl = IupHbox(self->global, self->globalopen, NULL);
-    IupSetAttribute(mgbl, "CMARGIN", "0x0");
-    IupSetAttribute(mgbl, "CGAP", "6");
-    IupSetAttribute(mgbl, "ALIGNMENT", "ACENTER");
-    Ihandle* mcust = IupHbox(self->custom, self->ctext, self->cbrowse, NULL);
-    IupSetAttribute(mcust, "CMARGIN", "0x0");
-    IupSetAttribute(mcust, "CGAP", "6");
-    IupSetAttribute(mcust, "ALIGNMENT", "ACENTER");
-    Ihandle* mlocstack = IupVbox(mgbl, self->rundir, mcust, NULL);
-    IupSetAttribute(mlocstack, "CMARGIN", "0x0");
-    IupSetAttribute(mlocstack, "CGAP", "1");
-
-    self->h = IupRadio(mlocstack);
-
-    return true;
+    row = pageRow(self->group, 9);
+    pageRadio(row, langGet(self->ss, _S"screenshot_custom"), NULL);
+    self->ctext   = pageTextField(row, 0, onCustomDir, self);
+    self->cbrowse = pageButton(row, langGet(self->ss, _S"settings_ftl_browse"), onBrowse, self);
 }
 
 bool SSLocControls_update(_In_ SSLocControls* self)
 {
-    SSDNode* sets;
-
-    if (self->isauto)
-        sets = ssdSubtree(self->page->feature->settings, _S"auto", SSD_Create_Hashtable);
-    else
-        sets = ssdSubtree(self->page->feature->settings, _S"manual", SSD_Create_Hashtable);
+    SSDNode* sets = locSettings(self);
     if (!sets)
         return false;
 
-    int loc         = ssdVal(int32, sets, _S"loc", SSLOC_Global);
+    int32 loc       = ssdVal(int32, sets, _S"loc", SSLOC_Global);
     bool runtracker = fregIsEnabled(self->ss->freg, _S"RunTracker");
-    if (loc == SSLOC_Rundir && !runtracker)
+    if (loc < SSLOC_Global || loc > SSLOC_Custom || (loc == SSLOC_Rundir && !runtracker))
         loc = SSLOC_Global;
+    cxuiRadioGroupSetIndex(self->group, loc - SSLOC_Global);
 
-    switch (loc) {
-    case SSLOC_Custom:
-        IupSetAttributeHandle(self->h, "VALUE", self->custom);
-        break;
-    case SSLOC_Rundir:
-        IupSetAttributeHandle(self->h, "VALUE", self->rundir);
-        break;
-    case SSLOC_Global:
-    default:
-        IupSetAttributeHandle(self->h, "VALUE", self->global);
-        loc = SSLOC_Global;   // for below tests in case this is hit by default
-        break;
-    }
-
-    string customdir = 0;
-    ssdStringOut(sets, _S"custom", &customdir);
-    pathToPlatform(&customdir, customdir);
-    IupSetStrAttribute(self->ctext, "VALUE", strC(customdir));
-    strDestroy(&customdir);
+    string dir = 0;
+    ssdStringOut(sets, _S"custom", &dir);
+    pathToPlatform(&dir, dir);
+    pageSetText(self->ctext, dir);
+    strDestroy(&dir);
 
     ssloccontrolsUpdateButtons(self, loc);
-    IupSetAttribute(self->rundir, "ACTIVE", runtracker ? "YES" : "NO");
+    cxuiWidgetSetEnabled(self->rundir, runtracker);
 
     objRelease(&sets);
-
     return true;
 }
 
 void SSLocControls_updateButtons(_In_ SSLocControls* self, int32 loc)
 {
-    IupSetAttribute(self->globalopen, "ACTIVE", (loc == SSLOC_Global) ? "YES" : "NO");
-    IupSetAttribute(self->ctext, "ACTIVE", (loc == SSLOC_Custom) ? "YES" : "NO");
-    IupSetAttribute(self->cbrowse, "ACTIVE", (loc == SSLOC_Custom) ? "YES" : "NO");
+    cxuiWidgetSetEnabled(self->globalopen, loc == SSLOC_Global);
+    cxuiWidgetSetEnabled(self->ctext, loc == SSLOC_Custom);
+    cxuiWidgetSetEnabled(self->cbrowse, loc == SSLOC_Custom);
 }
 
 // Autogen begins -----

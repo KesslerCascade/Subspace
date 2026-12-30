@@ -12,7 +12,6 @@ bool procCloseHandle(ProcessHandle* h);
 bool procOpenByID(ProcessHandle* out, uint32 id);
 bool procGetID(ProcessHandle* h, uint32* id);
 bool procGetName(ProcessHandle* h, string* out);
-bool procRunning(ProcessHandle* h);
 
 ProcessHandle* procRun(string exe, sa_string args);
 

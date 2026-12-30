@@ -182,7 +182,7 @@ static bool scanRelocs(addr_t base, ModuleInfo* mi, hashtable* functrackers)
                 addrListAddByPtr(&mi->ptrhash, *addr, (addr_t)addr);
 
                 // if the pointer points to something in the code segment, it's probably a function
-                if (*addr >= code.size && *addr <= code.end) {
+                if (*addr >= code.start && *addr <= code.end) {
                     htInsert(functrackers, uintptr, *addr, int32, 1);
                 }
             }

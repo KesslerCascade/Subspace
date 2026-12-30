@@ -1,5 +1,7 @@
 #include "control/controlclient.h"
+#include "feature/seededruns.h"
 #include "feature/tweaks.h"
+#include "ftl/filehelper.h"
 #include "ftl/worldmanager.h"
 #include "proto.h"
 
@@ -24,7 +26,13 @@ void subspace_WorldManager_SaveGame_post(WorldManager* self)
     if (Tweaks_feature.enabled && !gs.autoSaveInProgress)
         tweaksFinalizeSave();
 
-    return;
+    if (!gs.practiceMode) {
+        basic_string sfile;
+        basic_string_reset(&sfile);
+        saveFilePath(&sfile);
+        seededRunSave((strref)sfile.buf);
+        basic_string_destroy(&sfile);
+    }
 }
 
 // ---- Patch ----------------
@@ -40,5 +48,5 @@ static bool apply(addr_t base, Patch* p, PatchState* ps)
 Patch patch_WorldManager_SaveGame = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
-    .requiredSymbols = { &SYM(WorldManager_SaveGame), 0 }
+    .requiredSymbols = { &SYM(WorldManager_SaveGame), &SYM(FileHelper_getSaveFile), 0 }
 };

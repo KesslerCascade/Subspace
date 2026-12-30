@@ -1,3 +1,4 @@
+#include "combat/combat.h"
 #include "control/runlog.h"
 #include "feature/feature.h"
 #include "feature/screenshot.h"
@@ -9,6 +10,7 @@
 #include "ftl/starmap.h"
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
+#include "inventory/crew.h"
 #include "patch/patchlist.h"
 
 // ---- Hooks ----------------
@@ -17,6 +19,10 @@ int subspace_GameOver_SetVictory_pre(GameOver* self, bool victory, basic_string*
                                      void* crew)
 {
     if (RunTracker_feature.enabled) {
+        // whoever died last does so before the run ends
+        crewScan();
+        combatGameOver(victory);
+
         if (victory) {
             runLogSend(&Log_Victory);
         } else {
@@ -32,6 +38,7 @@ int subspace_GameOver_SetVictory_pre(GameOver* self, bool victory, basic_string*
                     reason = "Destroyed";
                 } else if (CompleteShip_DeadCrew(ship)) {
                     reason = "CrewDead";
+                    crewAllDied();
                 } else if (StarMap_CheckGameOver(map)) {
                     reason = "BaseDestroyed";
                 }

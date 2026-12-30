@@ -3,6 +3,7 @@
 #include "hook/module.h"
 #include "hook/string.h"
 #include "hook/symbol.h"
+#include "hook/vtable.h"
 #include "log/gamelog.h"
 #include "disasm.h"
 
@@ -146,7 +147,8 @@ static bool checkCandidate(addr_t base, DisasmTrace* trace, addr_t start)
 
         // pseudo-ops are done, we're disassembling something!
 
-        ulong isize = Disasm((uint8_t*)dts.p,
+        disasm.command = NULL;
+        ulong isize    = Disasm((uint8_t*)dts.p,
                              min(MAXCMDSIZE, code.end - dts.p),
                              dts.p,
                              &disasm,
@@ -325,7 +327,8 @@ static bool checkCandidate(addr_t base, DisasmTrace* trace, addr_t start)
 
         if (skip) {
             // if we're skipping, try to follow control flow if requested
-            uchar cmdtype  = disasm.command->type & C_TYPEMASK;
+            // (there is no command if it's an instruction that the disassembler doesn't know)
+            uchar cmdtype  = disasm.command ? disasm.command->type & C_TYPEMASK : C_BAD;
             bool instmatch = false;
 
             if (dts.flow == DT_FLOW_JMP_ALL || dts.flow == DT_FLOW_JMP_BOTH)
@@ -417,9 +420,12 @@ bool disasmTrace(addr_t base, DisasmTrace* trace)
     case DTRACE_FUNCS:
         addList(&tocheck, &mi->funclist);
         break;
+    case DTRACE_VTABLE:
+        vtableFunctions(base, trace->cstr, &tocheck);
+        break;
     }
 
-    for (i = 0; i < saSize(tocheck); i++) {
+    for (i = 0; i < saSize(tocheck) && !success; i++) {
         addr_t checkaddr = 0;
         if (trace->mod == DTRACE_MOD_FUNCSTART) {
             // this trace wants to look at the start of the function containing the reference
@@ -430,10 +436,10 @@ bool disasmTrace(addr_t base, DisasmTrace* trace)
             checkaddr = tocheck.a[i];
         }
 
-        if (checkaddr && checkCandidate(base, trace, checkaddr))
-            return true;
+        if (checkaddr)
+            success = checkCandidate(base, trace, checkaddr);
     }
     saDestroy(&tocheck);
 
-    return false;
+    return success;
 }

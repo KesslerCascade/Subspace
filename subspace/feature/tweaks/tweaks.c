@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "feature/tweaks/tweakspage.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed Tweaks* Tweaks_create(Subspace* ss)
 {
@@ -33,6 +34,8 @@ void Tweaks_applyDefaultSettings(_In_ Tweaks* self)
     {
         if (!ssdPtr(self->settings, _S"targetfps"))
             ssdSet(self->settings, _S"targetfps", false, stvar(int32, 60));
+        if (!ssdPtr(self->settings, _S"fixedstep"))
+            ssdSet(self->settings, _S"fixedstep", false, stvar(bool, false));
         if (!ssdPtr(self->settings, _S"preserveload"))
             ssdSet(self->settings, _S"preserveload", false, stvar(bool, true));
         if (!ssdPtr(self->settings, _S"savecompat"))

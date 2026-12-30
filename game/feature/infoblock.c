@@ -4,6 +4,7 @@
 
 #include "feature/feature.h"
 #include "feature/screenshot.h"
+#include "feature/seededruns.h"
 #include "feature/timewarp.h"
 #include "ftl/capp.h"
 #include "ftl/globals.h"
@@ -37,7 +38,7 @@ void infoBlockRender(void)
 
     CSurface_GL_SetColor(COLOR_WHITE);
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         if (settings->ssver == i) {
 #ifdef _DEBUG
             snprintf(buf, sizeof(buf), "Subspace %s (DEBUG BUILD)", subspace_version_str);
@@ -107,6 +108,22 @@ void infoBlockRender(void)
             basic_string_destroy(&tmp);
         }
 
+        if (settings->seed == i) {
+            StarMap* map = WorldManager_starMap(CApp_world(theApp));
+            snprintf(buf,
+                     sizeof(buf),
+                     "Seed: %s%d",
+                     seededRunActive() ? "S-" : "",
+                     StarMap_sectorMapSeed(map));
+            basic_string_set(&tmp, buf);
+            sz   = easy_measurePrintLines(INFOBLOCK_FONT, 0, 0, 999, &tmp);
+            colw = max(colw, sz.x);
+            sz   = easy_printRightAlign(INFOBLOCK_FONT, x, y, &tmp);
+            y    = sz.y;
+            nrows++;
+            basic_string_destroy(&tmp);
+        }
+
         if (nrows % 3 == 0) {
             // only 3 rows can fit above the target box; if we have more, need to spill over into a
             // new column
@@ -130,6 +147,7 @@ FeatureSettingsSpec InfoBlock_spec = {
              { .name = _S"ftlver", .type = CF_INT, .off = offsetof(InfoBlockSettings, ftlver) },
              { .name = _S"fps", .type = CF_INT, .off = offsetof(InfoBlockSettings, fps) },
              { .name = _S"sector", .type = CF_INT, .off = offsetof(InfoBlockSettings, sector) },
+             { .name = _S"seed", .type = CF_INT, .off = offsetof(InfoBlockSettings, seed) },
              { 0 } },
 };
 
@@ -148,5 +166,6 @@ SubspaceFeature InfoBlock_feature = {
                         &SYM(WorldManager_starMap_worldLevel_offset),
                         &SYM(Sector_description_shortName_offset),
                         &SYM(StarMap_currentSector_offset),
+                        &SYM(StarMap_sectorMapSeed_offset),
                         0 }
 };

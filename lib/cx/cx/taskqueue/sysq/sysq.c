@@ -1,7 +1,9 @@
 #include "sysq.h"
 #include <cx/utils/lazyinit.h>
 
-static TaskQueue *sysq;
+STR_CONST(kSysQueueName, "CX System");
+
+static TaskQueue* sysq;
 
 static void sysqExit(void)
 {
@@ -10,13 +12,14 @@ static void sysqExit(void)
 }
 
 static LazyInitState sysqInitState;
-static void sysqInitFunc(void *dummy)
+static void sysqInitFunc(void* dummy)
 {
     TaskQueueConfig conf;
     tqPresetBalanced(&conf);
-    conf.pool.wIdle = 1;        // use only 1 thread for idle
-    sysq                 = tqCreate(_S"CX System", &conf);
+    conf.pool.wIdle = 1;   // use only 1 thread for idle
+    sysq            = tqCreate(kSysQueueName, &conf);
     relAssertMsg(sysq, "Failed to create system queue");
+    relAssertMsg(tqStart(sysq), "Failed to start system queue");
     atexit(sysqExit);
 }
 
@@ -47,8 +50,8 @@ bool _sysqDefer(ComplexTask* task)
 }
 
 _Use_decl_annotations_
-bool sysqCall(UserTaskCB func, void* userdata)
+bool sysqCall(closure cls)
 {
     sysqInit();
-    return tqCall(sysq, func, userdata);
+    return tqCall(sysq, cls);
 }

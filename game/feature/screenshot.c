@@ -20,7 +20,9 @@
 #include "util/lcg.h"
 #include "osdep.h"
 #include "ospatchlist.h"
+#include "quantumslipstream.h"
 #include "screenshot.h"
+#include "screenshotsound.h"
 
 static bool currentScreenshotAuto;
 static Mutex soundlock;
@@ -44,6 +46,7 @@ typedef struct SSInfo {
     int sector;
     int beacon;
     int seed;
+    bool stable;
     bool automatic;
 } SSInfo;
 
@@ -79,6 +82,7 @@ static int ss_write_thread(void* data)
     cfieldSet(msg, _S"sectortype", strref, (strref)ss->sectortype);
     cfieldSet(msg, _S"beacon", int32, ss->beacon);
     cfieldSet(msg, _S"seed", uint32, ss->seed);
+    cfieldSet(msg, _S"stable", bool, ss->stable);
     cfieldSet(msg, _S"difficulty", int32, ss->difficulty);
     cfieldSet(msg, _S"major", int32, g_version_major);
     cfieldSet(msg, _S"minor", int32, g_version_minor);
@@ -145,6 +149,7 @@ static void screenshotMetadata(SSInfo* ss)
         ss->sector     = StarMap_worldLevel(map);
         ss->beacon     = stats[1].current;
         ss->seed       = StarMap_sectorMapSeed(map);
+        ss->stable     = seededRunActive();
     } else {
         ss->shiptype      = xa_malloc(1);
         ss->shiptype[0]   = 0;
@@ -156,6 +161,7 @@ static void screenshotMetadata(SSInfo* ss)
         ss->sector        = 0;
         ss->beacon        = 0;
         ss->seed          = 0;
+        ss->stable        = false;
     }
 }
 
@@ -222,6 +228,14 @@ void renderScreenshot(CApp* app, bool automatic)
     gs.renderingScreenshot = false;
 }
 
+static void playSound(const char* name)
+{
+    basic_string temp;
+    basic_string_set(&temp, name);
+    SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
+    basic_string_destroy(&temp);
+}
+
 void screenshotCheckSound(void)
 {
     ScreenshotSettings* settings = Screenshot_feature.settings;
@@ -237,16 +251,13 @@ void screenshotCheckSound(void)
     mutexRelease(&soundlock);
 
     if (playsound && settings->sound) {
-        // use a unique mix of 2 select sounds
-
-        basic_string temp;
-        basic_string_set(&temp, "hoverBeep");
-        SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
-        basic_string_destroy(&temp);
-
-        basic_string_set(&temp, "powerUpFail");
-        SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
-        basic_string_destroy(&temp);
+        if (quantumSlipstreamHasScreenshotSound()) {
+            playSound(SCREENSHOT_SOUND_NAME);
+        } else {
+            // FTL doesn't have ours without an overlay, so use a unique mix of 2 select sounds
+            playSound("hoverBeep");
+            playSound("powerUpFail");
+        }
     }
 }
 

@@ -1,6 +1,16 @@
 #include "string_private.h"
-#include "strnum_fppowers.h"
+#include "cx/debug/error.h"
 #include "cx/utils/compare.h"
+#include "cx/utils/lazyinit.h"
+#include "strnum_fppowers.h"
+
+#include <locale.h>
+#if defined(_PLATFORM_MACOS) || defined(_PLATFORM_FBSD)
+#include <xlocale.h>
+#endif
+
+STR_CONST(kInf, "inf");
+STR_CONST(kNan, "nan");
 
 // Modified version of night-shift's fpconv implementation of Fabian Loitsch's Grisu2
 // algorithm. Adapted for 32-bit single precision floats in addition to 64-bit
@@ -48,19 +58,32 @@ DEALINGS IN THE SOFTWARE. */
 #define absv(n) ((n) < 0 ? -(n) : (n))
 
 static uint64_t tens[] = {
-    10000000000000000000U, 1000000000000000000U, 100000000000000000U,
-    10000000000000000U, 1000000000000000U, 100000000000000U,
-    10000000000000U, 1000000000000U, 100000000000U,
-    10000000000U, 1000000000U, 100000000U,
-    10000000U, 1000000U, 100000U,
-    10000U, 1000U, 100U,
-    10U, 1U
+    10000000000000000000U,
+    1000000000000000000U,
+    100000000000000000U,
+    10000000000000000U,
+    1000000000000000U,
+    100000000000000U,
+    10000000000000U,
+    1000000000000U,
+    100000000000U,
+    10000000000U,
+    1000000000U,
+    100000000U,
+    10000000U,
+    1000000U,
+    100000U,
+    10000U,
+    1000U,
+    100U,
+    10U,
+    1U
 };
 
 static _Pure inline uint64_t get_dbits(double d)
 {
     union {
-        double   dbl;
+        double dbl;
         uint64_t i;
     } dbl_bits = { d };
 
@@ -73,7 +96,7 @@ static _Pure Fp build_fp_64(double d)
 
     Fp fp;
     fp.frac = bits & fracmask_64;
-    fp.exp = (bits & expmask_64) >> 52;
+    fp.exp  = (bits & expmask_64) >> 52;
 
     if (fp.exp) {
         fp.frac += hiddenbit_64;
@@ -88,7 +111,7 @@ static _Pure Fp build_fp_64(double d)
 static _Pure inline uint32_t get_fbits(float f)
 {
     union {
-        float    flt;
+        float flt;
         uint32_t i;
     } float_bits = { f };
 
@@ -101,7 +124,7 @@ static _Pure Fp build_fp_32(float f)
 
     Fp fp;
     fp.frac = bits & fracmask_32;
-    fp.exp = (bits & expmask_32) >> 23;
+    fp.exp  = (bits & expmask_32) >> 23;
 
     if (fp.exp) {
         fp.frac += hiddenbit_32;
@@ -140,7 +163,7 @@ static void normalize_32(Fp* _Nonnull fp)
 static void get_normalized_boundaries_64(Fp* _Nonnull fp, Fp* _Nonnull lower, Fp* _Nonnull upper)
 {
     upper->frac = (fp->frac << 1) + 1;
-    upper->exp = fp->exp - 1;
+    upper->exp  = fp->exp - 1;
 
     while ((upper->frac & (hiddenbit_64 << 1)) == 0) {
         upper->frac <<= 1;
@@ -152,20 +175,19 @@ static void get_normalized_boundaries_64(Fp* _Nonnull fp, Fp* _Nonnull lower, Fp
     upper->frac <<= u_shift;
     upper->exp = upper->exp - u_shift;
 
-
     int l_shift = fp->frac == hiddenbit_64 ? 2 : 1;
 
     lower->frac = (fp->frac << l_shift) - 1;
-    lower->exp = fp->exp - l_shift;
+    lower->exp  = fp->exp - l_shift;
 
     lower->frac = lower->frac << (lower->exp - upper->exp);
-    lower->exp = upper->exp;
+    lower->exp  = upper->exp;
 }
 
 static void get_normalized_boundaries_32(Fp* _Nonnull fp, Fp* _Nonnull lower, Fp* _Nonnull upper)
 {
     upper->frac = (fp->frac << 1) + 1;
-    upper->exp = fp->exp - 1;
+    upper->exp  = fp->exp - 1;
 
     while ((upper->frac & (hiddenbit_32 << 1)) == 0) {
         upper->frac <<= 1;
@@ -177,56 +199,52 @@ static void get_normalized_boundaries_32(Fp* _Nonnull fp, Fp* _Nonnull lower, Fp
     upper->frac <<= u_shift;
     upper->exp = upper->exp - u_shift;
 
-
     int l_shift = fp->frac == hiddenbit_32 ? 2 : 1;
 
     lower->frac = (fp->frac << l_shift) - 1;
-    lower->exp = fp->exp - l_shift;
-
+    lower->exp  = fp->exp - l_shift;
 
     lower->frac = lower->frac << (lower->exp - upper->exp);
-    lower->exp = upper->exp;
+    lower->exp  = upper->exp;
 }
 
 static Fp multiply(Fp* _Nonnull a, Fp* _Nonnull b)
 {
     const uint64_t lomask = 0x00000000FFFFFFFF;
 
-    uint64_t ah_bl = (a->frac >> 32)    * (b->frac & lomask);
+    uint64_t ah_bl = (a->frac >> 32) * (b->frac & lomask);
     uint64_t al_bh = (a->frac & lomask) * (b->frac >> 32);
     uint64_t al_bl = (a->frac & lomask) * (b->frac & lomask);
-    uint64_t ah_bh = (a->frac >> 32)    * (b->frac >> 32);
+    uint64_t ah_bh = (a->frac >> 32) * (b->frac >> 32);
 
     uint64_t tmp = (ah_bl & lomask) + (al_bh & lomask) + (al_bl >> 32);
     /* round up */
     tmp += 1U << 31;
 
-    Fp fp = {
-        ah_bh + (ah_bl >> 32) + (al_bh >> 32) + (tmp >> 32),
-        a->exp + b->exp + 64
-    };
+    Fp fp = { ah_bh + (ah_bl >> 32) + (al_bh >> 32) + (tmp >> 32), a->exp + b->exp + 64 };
 
     return fp;
 }
 
-static void round_digit(uint8* _Nonnull digits, int ndigits, uint64_t delta, uint64_t rem, uint64_t kappa, uint64_t frac)
+static void round_digit(uint8* _Nonnull digits, int ndigits, uint64_t delta, uint64_t rem,
+                        uint64_t kappa, uint64_t frac)
 {
     while (ndigits > 0 && rem < frac && delta - rem >= kappa &&
-        (rem + kappa < frac || frac - rem > rem + kappa - frac)) {
-
+           (rem + kappa < frac || frac - rem > rem + kappa - frac)) {
         digits[ndigits - 1]--;
         rem += kappa;
     }
 }
 
-static int generate_digits(Fp* _Nonnull fp, Fp* _Nonnull upper, Fp* _Nonnull lower, uint8* _Nonnull digits, int* _Nonnull K)
+static int generate_digits(Fp* _Nonnull fp, Fp* _Nonnull upper, Fp* _Nonnull lower,
+                           uint8* _Nonnull digits, int* _Nonnull K)
 {
     uint64_t wfrac = upper->frac - fp->frac;
     uint64_t delta = upper->frac - lower->frac;
 
     Fp one;
     one.frac = 1ULL << -upper->exp;
-    one.exp = upper->exp;
+    one.exp  = upper->exp;
 
     uint64_t part1 = upper->frac >> -one.exp;
     uint64_t part2 = upper->frac & (one.frac - 1);
@@ -235,7 +253,7 @@ static int generate_digits(Fp* _Nonnull fp, Fp* _Nonnull upper, Fp* _Nonnull low
     uint64_t* divp;
     /* 1000000000 */
     for (divp = tens + 10; kappa > 0; divp++) {
-        uint64_t div = *divp;
+        uint64_t div   = *divp;
         unsigned digit = (unsigned)(part1 / div);
 
         if (digit || idx) {
@@ -279,7 +297,8 @@ static int generate_digits(Fp* _Nonnull fp, Fp* _Nonnull upper, Fp* _Nonnull low
     }
 }
 
-int32 _strnum_grisu2_64(float64 d, _Out_writes_(18) uint8* _Nonnull digits, _Inout_ int32* _Nonnull K)
+int32 _strnum_grisu2_64(float64 d, _Out_writes_(18) uint8* _Nonnull digits,
+                        _Inout_ int32* _Nonnull K)
 {
     Fp w = build_fp_64(d);
 
@@ -291,7 +310,7 @@ int32 _strnum_grisu2_64(float64 d, _Out_writes_(18) uint8* _Nonnull digits, _Ino
     int k;
     Fp cp = find_cachedpow10(upper.exp, &k);
 
-    w = multiply(&w, &cp);
+    w     = multiply(&w, &cp);
     upper = multiply(&upper, &cp);
     lower = multiply(&lower, &cp);
 
@@ -303,7 +322,8 @@ int32 _strnum_grisu2_64(float64 d, _Out_writes_(18) uint8* _Nonnull digits, _Ino
     return generate_digits(&w, &upper, &lower, digits, K);
 }
 
-int32 _strnum_grisu2_32(float32 f, _Out_writes_(18) uint8* _Nonnull digits, _Inout_ int32* _Nonnull K)
+int32 _strnum_grisu2_32(float32 f, _Out_writes_(18) uint8* _Nonnull digits,
+                        _Inout_ int32* _Nonnull K)
 {
     Fp w = build_fp_32(f);
 
@@ -315,7 +335,7 @@ int32 _strnum_grisu2_32(float32 f, _Out_writes_(18) uint8* _Nonnull digits, _Ino
     int k;
     Fp cp = find_cachedpow10(upper.exp, &k);
 
-    w = multiply(&w, &cp);
+    w     = multiply(&w, &cp);
     upper = multiply(&upper, &cp);
     lower = multiply(&lower, &cp);
 
@@ -344,7 +364,7 @@ static int emit_digits(uint8* digits, int ndigits, uint8* dest, int32 K, bool ne
         int offset = ndigits - absv(K);
         /* fp < 1.0 -> write leading zero */
         if (offset <= 0) {
-            offset = -offset;
+            offset  = -offset;
             dest[0] = '0';
             dest[1] = '.';
             memset(dest + 2, '0', offset);
@@ -352,7 +372,7 @@ static int emit_digits(uint8* digits, int ndigits, uint8* dest, int32 K, bool ne
 
             return ndigits + 2 + offset;
 
-        /* fp > 1.0 */
+            /* fp > 1.0 */
         } else {
             memcpy(dest, digits, offset);
             dest[offset] = '.';
@@ -365,7 +385,7 @@ static int emit_digits(uint8* digits, int ndigits, uint8* dest, int32 K, bool ne
     /* write decimal w/ scientific notation */
     ndigits = min(ndigits, 18 - neg);
 
-    int idx = 0;
+    int idx     = 0;
     dest[idx++] = digits[0];
 
     if (ndigits > 1) {
@@ -376,18 +396,18 @@ static int emit_digits(uint8* digits, int ndigits, uint8* dest, int32 K, bool ne
 
     dest[idx++] = 'e';
 
-    char sign = K + ndigits - 1 < 0 ? '-' : '+';
+    char sign   = K + ndigits - 1 < 0 ? '-' : '+';
     dest[idx++] = sign;
 
     int cent = 0;
 
     if (exp > 99) {
-        cent = exp / 100;
+        cent        = exp / 100;
         dest[idx++] = cent + '0';
         exp -= cent * 100;
     }
     if (exp > 9) {
-        int dec = exp / 10;
+        int dec     = exp / 10;
         dest[idx++] = dec + '0';
         exp -= dec * 10;
 
@@ -416,10 +436,14 @@ static int filter_special_64(double fp, uint8* dest)
     }
 
     if (bits & fracmask_64) {
-        dest[0] = 'n'; dest[1] = 'a'; dest[2] = 'n';
+        dest[0] = 'n';
+        dest[1] = 'a';
+        dest[2] = 'n';
 
     } else {
-        dest[0] = 'i'; dest[1] = 'n'; dest[2] = 'f';
+        dest[0] = 'i';
+        dest[1] = 'n';
+        dest[2] = 'f';
     }
 
     return 3;
@@ -441,10 +465,14 @@ static int filter_special_32(float fp, uint8* dest)
     }
 
     if (bits & fracmask_32) {
-        dest[0] = 'n'; dest[1] = 'a'; dest[2] = 'n';
+        dest[0] = 'n';
+        dest[1] = 'a';
+        dest[2] = 'n';
 
     } else {
-        dest[0] = 'i'; dest[1] = 'n'; dest[2] = 'f';
+        dest[0] = 'i';
+        dest[1] = 'n';
+        dest[2] = 'f';
     }
 
     return 3;
@@ -455,7 +483,7 @@ uint32 _strnum_f64toa(float64 d, _Out_writes_(STRNUM_FPBUF) uint8 dest[STRNUM_FP
     uint8 digits[18];
 
     uint32 str_len = 0;
-    bool neg = false;
+    bool neg       = false;
 
     if (get_dbits(d) & signmask_64) {
         dest[0] = '-';
@@ -469,8 +497,8 @@ uint32 _strnum_f64toa(float64 d, _Out_writes_(STRNUM_FPBUF) uint8 dest[STRNUM_FP
         return str_len + spec;
     }
 
-    digits[0] = '0';
-    int32 K = 0;
+    digits[0]     = '0';
+    int32 K       = 0;
     int32 ndigits = _strnum_grisu2_64(d, digits, &K);
 
     str_len += emit_digits(digits, ndigits, dest + str_len, K, neg);
@@ -484,7 +512,7 @@ uint32 _strnum_f32toa(float32 f, _Out_writes_(STRNUM_FPBUF) uint8 dest[STRNUM_FP
     uint8 digits[18];
 
     uint32 str_len = 0;
-    bool neg = false;
+    bool neg       = false;
 
     if (get_fbits(f) & signmask_32) {
         dest[0] = '-';
@@ -498,7 +526,7 @@ uint32 _strnum_f32toa(float32 f, _Out_writes_(STRNUM_FPBUF) uint8 dest[STRNUM_FP
         return str_len + spec;
     }
 
-    int32 K = 0;
+    int32 K       = 0;
     int32 ndigits = _strnum_grisu2_32(f, digits, &K);
 
     str_len += emit_digits(digits, ndigits, dest + str_len, K, neg);
@@ -508,38 +536,249 @@ uint32 _strnum_f32toa(float32 f, _Out_writes_(STRNUM_FPBUF) uint8 dest[STRNUM_FP
     return str_len;
 }
 
-bool strFromFloat32(_Inout_ string *out, float32 f)
+bool strFromFloat32(_Inout_ string* out, float32 f)
 {
     uint8 buf[STRNUM_FPBUF];
     uint32 buflen;
 
     buflen = _strnum_f32toa(f, buf);
 
-    strClear(out);
-
-    if (buflen == 0)
+    if (buflen == 0) {
+        strClear(out);
         return false;
+    }
 
-    uint8 *obuf = strBuffer(out, buflen);
-    memcpy(obuf, buf, buflen);
-
-    return true;
+    return strFromBytes(out, buf, buflen);
 }
 
-bool strFromFloat64(_Inout_ string *out, float64 d)
+bool strFromFloat64(_Inout_ string* out, float64 d)
 {
     uint8 buf[STRNUM_FPBUF];
     uint32 buflen;
 
     buflen = _strnum_f64toa(d, buf);
 
-    strClear(out);
+    if (buflen == 0) {
+        strClear(out);
+        return false;
+    }
 
-    if (buflen == 0)
+    return strFromBytes(out, buf, buflen);
+}
+
+// string to float parsing -------------------------------------------------------------
+
+// The C library does the decimal conversion for correct rounding, but strtod/strtof follow
+// LC_NUMERIC, so they're called with a private "C" locale to keep '.' as the decimal point.
+// musl (wasm) never localizes the decimal point.
+#if defined(_PLATFORM_WIN)
+static LazyInitState fpLocaleInit;
+static _locale_t fpLocale;
+
+static void initFpLocale(void* unused)
+{
+    unused_noeval(unused);
+    fpLocale = _create_locale(LC_ALL, "C");
+    relAssert(fpLocale);
+}
+
+static double fpParse64(const char* cstr, char** endptr)
+{
+    lazyInit(&fpLocaleInit, initFpLocale, NULL);
+    return _strtod_l(cstr, endptr, fpLocale);
+}
+
+static float fpParse32(const char* cstr, char** endptr)
+{
+    lazyInit(&fpLocaleInit, initFpLocale, NULL);
+    return _strtof_l(cstr, endptr, fpLocale);
+}
+#elif defined(_PLATFORM_WASM)
+static double fpParse64(const char* cstr, char** endptr)
+{
+    return strtod(cstr, endptr);
+}
+
+static float fpParse32(const char* cstr, char** endptr)
+{
+    return strtof(cstr, endptr);
+}
+#else
+static LazyInitState fpLocaleInit;
+static locale_t fpLocale;
+
+static void initFpLocale(void* unused)
+{
+    unused_noeval(unused);
+    fpLocale = newlocale(LC_ALL_MASK, "C", (locale_t)0);
+    relAssert(fpLocale);
+}
+
+static double fpParse64(const char* cstr, char** endptr)
+{
+    lazyInit(&fpLocaleInit, initFpLocale, NULL);
+    return strtod_l(cstr, endptr, fpLocale);
+}
+
+static float fpParse32(const char* cstr, char** endptr)
+{
+    lazyInit(&fpLocaleInit, initFpLocale, NULL);
+    return strtof_l(cstr, endptr, fpLocale);
+}
+#endif
+
+// Apply the restrictions that have to be checked before the text reaches strtod/strtof,
+// which accept leading whitespace, a sign and a hex-float prefix unconditionally. Returns
+// the first character of the number, or NULL if one of the restrictions was violated.
+static const char* fpRestrict(const char* cstr, flags_t flags)
+{
+    if ((flags & STRNUM_NoWS) && isspace((uint8)*cstr))
+        return NULL;
+    while (isspace((uint8)*cstr)) cstr++;
+
+    const char* digits = cstr;
+    if (*digits == '-' || *digits == '+') {
+        if (flags & STRNUM_NoSign)
+            return NULL;
+        digits++;
+    }
+
+    if ((flags & STRNUM_NoPrefix) && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X'))
+        return NULL;
+
+    return cstr;
+}
+
+_Use_decl_annotations_
+bool strToFloat64(float64* out, strref s, flags_t flags)
+{
+    if (!s || strEmpty(s))
         return false;
 
-    uint8 *obuf = strBuffer(out, buflen);
-    memcpy(obuf, buf, buflen);
+    // Need C string for calling strtod later
+    const char* cstr  = strC(s);
+    const char* start = cstr;
 
+    cstr = fpRestrict(cstr, flags);
+    if (!cstr) {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    if (*cstr == '\0') {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    // Check for special values (inf, nan) - case insensitive
+    // strtod may not handle these consistently across platforms
+    uint32 offset = (uint32)(cstr - start);
+    if (strRangeEqi(s, kInf, offset, 3)) {
+        union {
+            double d;
+            uint64_t i;
+        } inf    = { 0 };
+        inf.i    = expmask_64;
+        bool neg = (cstr > start && *(cstr - 1) == '-');
+        *out     = neg ? -inf.d : inf.d;
+        return true;
+    }
+
+    if (strRangeEqi(s, kNan, offset, 3)) {
+        union {
+            double d;
+            uint64_t i;
+        } nan = { 0 };
+        nan.i = expmask_64 | 1;
+        *out  = nan.d;
+        return true;
+    }
+
+    char* endptr;
+    double result = fpParse64(cstr, &endptr);
+
+    // Check if parsing succeeded
+    if (endptr == cstr) {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    // ensure entire string was consumed (except trailing whitespace)
+    if (flags & STRNUM_NoTrailing) {
+        while (isspace((uint8)*endptr)) endptr++;
+        if (*endptr != '\0') {
+            cxerr = CX_InvalidArgument;
+            return false;
+        }
+    }
+
+    *out = result;
+    return true;
+}
+
+_Use_decl_annotations_
+bool strToFloat32(float32* out, strref s, flags_t flags)
+{
+    if (!s || strEmpty(s))
+        return false;
+
+    // Need C string for calling strtof later
+    const char* cstr  = strC(s);
+    const char* start = cstr;
+
+    cstr = fpRestrict(cstr, flags);
+    if (!cstr) {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    if (*cstr == '\0') {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    // Check for special values (inf, nan) - case insensitive
+    // strtof may not handle these consistently across platforms
+    uint32 offset = (uint32)(cstr - start);
+    if (strRangeEqi(s, kInf, offset, 3)) {
+        union {
+            float f;
+            uint32_t i;
+        } inf    = { 0 };
+        inf.i    = expmask_32;
+        bool neg = (cstr > start && *(cstr - 1) == '-');
+        *out     = neg ? -inf.f : inf.f;
+        return true;
+    }
+
+    if (strRangeEqi(s, kNan, offset, 3)) {
+        union {
+            float f;
+            uint32_t i;
+        } nan = { 0 };
+        nan.i = expmask_32 | 1;
+        *out  = nan.f;
+        return true;
+    }
+
+    char* endptr;
+    float result = fpParse32(cstr, &endptr);
+
+    // Check if parsing succeeded
+    if (endptr == cstr) {
+        cxerr = CX_InvalidArgument;
+        return false;
+    }
+
+    // ensure entire string was consumed (except trailing whitespace)
+    if (flags & STRNUM_NoTrailing) {
+        while (isspace((uint8)*endptr)) endptr++;
+        if (*endptr != '\0') {
+            cxerr = CX_InvalidArgument;
+            return false;
+        }
+    }
+
+    *out = result;
     return true;
 }

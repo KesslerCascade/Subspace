@@ -26,7 +26,7 @@ TQThreadPoolRunner_create(_In_ TaskQueueThreadPoolConfig* config)
 
 _objinit_guaranteed bool TQThreadPoolRunner_init(_In_ TQThreadPoolRunner* self)
 {
-    self->needsUIEvent = self->conf.ui;
+    self->needsUIEvent = self->conf.ui != NULL;
     // Autogen begins -----
     rwlockInit(&self->workerlock);
     saInit(&self->workers, object, 1);
@@ -35,7 +35,8 @@ _objinit_guaranteed bool TQThreadPoolRunner_init(_In_ TQThreadPoolRunner* self)
     // Autogen ends -------
 }
 
-_objfactory_guaranteed TQThreadWorker* TQThreadPoolRunner_createWorker(_In_ TQThreadPoolRunner* self, int32 num)
+_objfactory_guaranteed TQThreadWorker*
+TQThreadPoolRunner_createWorker(_In_ TQThreadPoolRunner* self, int32 num)
 {
     return tqthreadworkerCreate(num);
 }

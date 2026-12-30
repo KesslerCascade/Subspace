@@ -1,0 +1,35 @@
+#include "subspace.h"
+
+// What FTL's data says about an item, a system, a race or a ship. Never changes once loaded.
+class Blueprint {
+    string title;
+    string titleid;         // key of the title in the game's texts, if it has one
+    string shorttitle;
+    string shortid;
+    string kind;            // of a drone, such as DEFENSE
+    string image;           // weaponArt of a weapon, droneImage of a drone that flies, img of a ship
+    int32 cost;
+    int32 health;           // hull of a ship
+    int32 maxlevel;         // of a system
+
+    factory create();
+}
+
+// Where the frames of an animation are
+class AnimSheet {
+    string path;            // in the game's img
+    int32 height;
+    int32 framewidth;
+    int32 frameheight;
+
+    factory create();
+}
+
+// The first frame of an animation, or the one of a weapon that is ready to fire
+class AnimFrame {
+    object[AnimSheet] sheet;
+    int32 column;
+    int32 row;              // from the bottom
+
+    factory create(AnimSheet* sheet);
+}

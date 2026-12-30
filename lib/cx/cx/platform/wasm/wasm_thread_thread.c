@@ -8,6 +8,10 @@
 #include <sched.h>
 #include "cx/platform/wasm/wasm_thread_threadobj.h"
 
+#include "cx/thread/tlscleanup_private.h"
+
+STR_CONST(kMainThreadName, "Main");
+
 static UnixThread* mainthread;
 static _Thread_local UnixThread* curthread;
 
@@ -23,7 +27,7 @@ static void platformThreadInit(void* dummy)
     mainthread = _unixthrobjCreate();
 
     mainthread->pthr = pthread_self();
-    strDup(&mainthread->name, _S"Main");
+    strDup(&mainthread->name, kMainThreadName);
     atomicStore(bool, &mainthread->running, true, Relaxed);
 
     curthread = mainthread;
@@ -70,11 +74,16 @@ bool _thrPlatformStart(Thread* thread)
     if (!thr || thr->pthr)
         return 0;
 
+    // Temporarily increment the reference count of the thread object. This is to work around a race
+    // condition that can happen if the thread terminates and releases the only reference (e.g. in
+    // the thrRun case) before we can call _thrPlatformSetPriority below.
+    objAcquire(thr);
     bool ret = !pthread_create(&thr->pthr, NULL, _thrEntryPoint, thr);
     // pthreads has annoying limitations so it may be necessary to adjust
     // thready priority even for "Normal" threads as a result...
     if (ret)
         _thrPlatformSetPriority(thread, THREAD_Normal);
+    objRelease(&thr);
     return ret;
 }
 

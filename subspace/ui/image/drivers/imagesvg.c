@@ -16,7 +16,7 @@ bool imageDriverSvg(ImageLoad* self)
     if (self->srcfile && !self->srcbuf) {
         self->srcbuf = xaAlloc((size_t)self->srcfilesz + 1);
         size_t didread;
-        vfsRead(self->srcfile, self->srcbuf, (size_t)self->srcfilesz, &didread);
+        fileRead(self->srcfile, self->srcbuf, (size_t)self->srcfilesz, &didread);
         self->srcbuf[didread] = 0;
     }
 

@@ -17,7 +17,7 @@ void cmdAutoSave(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtab
 
     // can't do anything without a run in progress
     if (!run || !featureIsEnabled(sm) || !runinfoIsRecording(run)) {
-        vfsDelete(inst->ss->rootfs, fn);
+        savemanagerDeleteTemp(sm, fn);
         goto out;
     }
 

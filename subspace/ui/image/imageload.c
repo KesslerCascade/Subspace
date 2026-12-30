@@ -111,7 +111,7 @@ uint32 ImageLoad_loadPhase(_In_ ImageLoad* self, TaskQueue* tq, TQWorker* worker
         self->srcbufsz               = 0;
     }
     if (self->srcfile) {
-        vfsClose(self->srcfile);
+        fileClose(&self->srcfile);
         self->srcfile   = NULL;
         self->srcfilesz = 0;
     }
@@ -135,7 +135,7 @@ uint32 ImageLoad_finishPhase(_In_ ImageLoad* self, TaskQueue* tq, TQWorker* work
 
 void ImageLoad_destroy(_In_ ImageLoad* self)
 {
-    vfsClose(self->srcfile);
+    fileClose(&self->srcfile);
     xaFree(self->srcbuf);
     // Autogen begins -----
     objRelease(&self->image);

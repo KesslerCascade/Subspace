@@ -1,8 +1,8 @@
 #include <cx/fs/vfsprovider.cxh>
 #include <cx/fs/vfsobj.cxh>
 
-class VFSVFS implements VFSProvider {
-    object:VFS vfs;
+class VFSVFS implements VFSProvider implements VFSWatchable {
+    object[VFS] vfs;
     string root;
 
     factory create(VFS *vfs, strref rootpath);

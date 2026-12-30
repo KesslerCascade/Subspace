@@ -20,14 +20,17 @@ static void gameloginit(void* unused)
     saInit(&deferred, ptr, 32);
 }
 
-static void gamelogMsg(int level, _In_opt_ LogCategory* cat, int64 timestamp, _In_opt_ strref msg,
-                       uint32 batchid, _In_opt_ void* userdata)
+static void gamelogMsg(_In_ const LogRecord* rec, _In_opt_ void* userdata)
 {
+    string msg = 0;
+    logRecordRender(&msg, rec);
+
     ControlMsg* cmsg = controlMsgCreate(_S"LogMsg");
-    cfieldSet(cmsg, _S"level", int32, level);
-    cfieldSet(cmsg, _S"timestamp", int64, timestamp);
-    cfieldSet(cmsg, _S"msg", strref, (strref)msg);
-    cfieldSet(cmsg, _S"batchid", uint32, batchid);
+    cfieldSet(cmsg, _S"level", int32, rec->level);
+    cfieldSet(cmsg, _S"timestamp", int64, rec->timestamp);
+    cfieldSet(cmsg, _S"msg", string, msg);
+    cfieldSet(cmsg, _S"batchid", uint32, rec->batchid);
+    strDestroy(&msg);
 
     if (atomicLoad(bool, &useclient, Acquire)) {
         controlClientQueue(cmsg);

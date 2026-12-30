@@ -1,0 +1,11 @@
+#include "ui/page/settingspage.cxh"
+#include "ui/summaryimage/summaryimage.cxh"
+
+// Chooses what is in the picture of a run
+class SummaryImagePage extends SettingsPage {
+    CxUiCheck *checks[SIP_Count];   // these belong to h
+
+    factory create(SubspaceUI *ui);
+    override make;
+    override update;
+}

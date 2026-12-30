@@ -11,6 +11,7 @@
 // ==================== Auto-generated section ends ======================
 
 #include "feature/savemanager/savemanager.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed SaveManagerPage* SaveManagerPage_create(SaveManager* feature, SubspaceUI* ui)
 {
@@ -24,66 +25,36 @@ _objfactory_guaranteed SaveManagerPage* SaveManagerPage_create(SaveManager* feat
 
     self->name = _S"savemanager";
     strDup(&self->title, langGet(self->ss, _S"feature_savemanager"));
-    strDup(&self->imgname, _S"IMAGE_SAVEMANAGER");
+    strDup(&self->imgname, _S"save");
 
     objInstInit(self);
     return self;
 }
 
-static int savenametextchange(Ihandle* ih, int c, char* new_value)
+static CxUiResult onText(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    SaveManagerPage* sp = iupGetParentObj(SaveManagerPage, ih);
-    if (!sp)
-        return IUP_IGNORE;
+    SaveManagerPage* self = stvlNextPtr(cvars);
+    strref text = cxuiTextFieldText(self->savenametext);
 
-    string savename = 0;
-    strCopy(&savename, (strref)new_value);
-    if (strEmpty(savename))
-        strDup(&savename, SAVENAME_DEFAULT);
-
-    ssdSet(sp->feature->settings, _S"savename", true, stvar(string, savename));
-    strDestroy(&savename);
-
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings,
+           _S"savename",
+           true,
+           stvar(strref, strEmpty(text) ? SAVENAME_DEFAULT : text));
+    return CXUI_Handled;
 }
 
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool SaveManagerPage_make(_In_ SaveManagerPage* self, Ihandle* list)
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool SaveManagerPage_make(_In_ SaveManagerPage* self)
 {
-    Ihandle* savenamelabel = IupLabel(langGetC(self->ss, "settings_savenamefmt"));
+    CxUiBox* box = pageColumn();
 
-        IupSetAttribute(savenamelabel, "FONT", "Helvetica, Bold 10");
-    Ihandle* savenamelonglabel = IupLabel(langGetC(self->ss, "settings_savenamefmt_long"));
-    IupSetAttribute(savenamelonglabel, "SIZE", "1x22");
-    IupSetAttribute(savenamelonglabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(savenamelonglabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(savenamelonglabel, "WORDWRAP", "YES");
+    pageTitle(box, langGet(self->ss, _S"settings_savenamefmt"));
+    pageText(box, langGet(self->ss, _S"settings_savenamefmt_long"), 41);
+    self->savenametext = pageTextField(box, 0, onText, self);
+    pageText(box, langGet(self->ss, _S"settings_savenamevar_list"), 0);
 
-    self->savenametext = IupText(NULL);
-    IupSetAttribute(self->savenametext, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->savenametext, ObjNone, self, self->ui);
-    IupSetCallback(self->savenametext, "ACTION", (Icallback)savenametextchange);
-
-    Ihandle* savenamevarlistlabel = IupLabel(langGetC(self->ss, "settings_savenamevar_list"));
-    IupSetAttribute(savenamevarlistlabel, "SIZE", "1x24");
-    IupSetAttribute(savenamevarlistlabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(savenamevarlistlabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(savenamevarlistlabel, "WORDWRAP", "YES");
-
-    Ihandle* vbox = IupVbox(savenamelabel,
-                            savenamelonglabel,
-                            self->savenametext,
-                            savenamevarlistlabel,
-                            IupFill(),
-                            NULL);
-    IupSetAttribute(vbox, "CMARGIN", "6x6");
-    IupSetAttribute(vbox, "CGAP", "4");
-
-    self->h = IupBackgroundBox(vbox);
-
-    iupLoadImage(self->ss, _S"IMAGE_SAVEMANAGER", _S"svg", _S"subspace:/save.svg", list);
-
+    self->h = CxUiWidget(box);
     return true;
 }
 
@@ -93,10 +64,11 @@ bool SaveManagerPage_update(_In_ SaveManagerPage* self)
 {
     string temp = 0;
     ssdStringOutD(self->feature->settings, _S"savename", &temp, SAVENAME_DEFAULT);
-    IupSetStrAttribute(self->savenametext, "VALUE", strC(temp));
+    pageSetText(self->savenametext, temp);
 
     strDestroy(&temp);
-    return true;}
+    return true;
+}
 
 // Autogen begins -----
 // clang-format off

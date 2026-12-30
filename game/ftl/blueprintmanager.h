@@ -20,5 +20,27 @@ typedef ShipBlueprint* (*FUNCTYPE(BlueprintManager_GetShipBlueprint))(BlueprintM
                                                                       int sector);
 DECLFUNC(BlueprintManager_GetShipBlueprint);
 
+typedef AugmentBlueprint* (*FUNCTYPE(BlueprintManager_GetAugmentBlueprint))(BlueprintManager* self,
+                                                                            basic_string* name);
+DECLFUNC(BlueprintManager_GetAugmentBlueprint);
+#define BlueprintManager_GetAugmentBlueprint(self, name) \
+    FCALL(ftlbase, BlueprintManager_GetAugmentBlueprint, self, name)
+
+DECLSYM(WeaponBlueprint_missiles_offset);
+#define WeaponBlueprint_missiles(bprint) MEMBER(ftlbase, WeaponBlueprint, bprint, int, missiles)
+
+DECLSYM(WeaponBlueprint_chargeLevels_offset);
+#define WeaponBlueprint_chargeLevels(bprint) \
+    MEMBER(ftlbase, WeaponBlueprint, bprint, int, chargeLevels)
+
+DECLSYM(Blueprint_cost_offset);
+#define Blueprint_cost(bprint) MEMBER(ftlbase, Blueprint, bprint, int, cost)
+
 // fixed offset that is the same across all versions
 #define Blueprint_name(bprint) (&MEMBER_FIXED(ftlbase, Blueprint, bprint, basic_string, 4))
+
+// Returns out
+typedef basic_string* (*FUNCTYPE(BlueprintManager_GetUnusedCrewName))(basic_string* out,
+                                                                      BlueprintManager* self,
+                                                                      bool* isMale);
+DECLFUNC(BlueprintManager_GetUnusedCrewName);

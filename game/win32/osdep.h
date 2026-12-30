@@ -11,6 +11,8 @@ extern void osWriteDbg(const char* str);
 
 void osShowError(const char* str);
 
+// true if a program that wants the file for itself alone, as FTL does with saves, can read it
+bool osCanReadExclusive(const char* fn);
 bool osWriteFile(const char* fn, uint8_t* buf, size_t sz);
 
 typedef int (*threadfunc_t)(void* data);

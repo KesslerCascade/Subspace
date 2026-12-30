@@ -1,0 +1,279 @@
+#include <cxhttp/http_shared.h>
+
+class HttpServerConn;
+
+/// @addtogroup http_server
+/// @{
+/// One request received by a server, and the response being built for it.
+///
+/// The received half is read directly off the object -- method, path, query, headers and body are
+/// plain fields. The response half is built through the methods below and sent by respond().
+///
+/// @code
+///   static void onRequest(HttpServerEvent* ev)
+///   {
+///       HttpServerRequest* r = ev->request;
+///
+///       if (!strEq(r->path, _SL("/hello"))) {
+///           httpsrvreqRespondStatus(r, HTTP_NotFound);
+///           return;
+///       }
+///
+///       httpsrvreqSetHeader(r, _SL("Cache-Control"), _SL("no-store"));
+///       httpsrvreqRespond(r, _SL("hello\r\n"), _SL("text/plain"));
+///   }
+/// @endcode
+///
+/// The object is reference counted, so an application may hold onto one past the end of its
+/// handler and answer later -- see respond() for the rule about which thread may do that.
+
+/// @brief A received request and the response being built for it
+[methodprefix httpsrvreq] class HttpServerRequest
+{
+    /// @brief Connection this arrived on, when it arrived over HTTP/1.1
+    ///
+    /// Weak, because the connection holds the request: the two would otherwise keep each other
+    /// alive forever. A request held past its connection's death resolves this to NULL, which is
+    /// how respond() knows there is nobody left to answer.
+    weak[HttpServerConn] conn;
+
+    // The connection this arrived on when it arrived over HTTP/3, weak for the same reason.
+    // Exactly one of `conn` and `h3conn` is ever set, and the handful of places that care branch
+    // on which -- there are two protocols and the branches are local, so a shared base class under
+    // both connection types would cost more than it saves.
+    //
+    // Typed as ObjInst rather than as the HTTP/3 connection class, which is what keeps that class
+    // out of the public headers: only the HTTP/3 sources ever resolve this, and they do it with
+    // objAcquireFromWeakDyn().
+    weak[ObjInst] h3conn;
+
+    // The QUIC stream carrying this request, held strongly so that a response composed on another
+    // thread still has something to hand back to a worker even after the stream has ended.
+    object[NetFlow] h3flow;
+
+    // Which worker is dispatching on this request. Under HTTP/1.1 the connection owns this,
+    // because it carries one request at a time; under HTTP/3 each request is a stream with a
+    // worker of its own, so it lives here instead.
+    HttpDispatch dispatch;
+
+    // --- what was received ------------------------------------------------------------------
+
+    HttpMethod method;      ///< Method, or HTTP_MethodOther for an extension verb
+    string methodName;      ///< Method exactly as sent, always populated
+    string target;          ///< Request target exactly as sent, before any decoding
+
+    /// @brief Decoded path, with `.` and `..` segments removed
+    ///
+    /// `"*"` for an `OPTIONS *` request, which is the one target that is not a path.
+    string path;
+
+    string query;           ///< Query string, without the '?'; still percent-encoded
+    HttpVersion version;    ///< Version the client sent
+    HttpHeaders headers;    ///< Request headers, in the order they arrived
+
+    /// @brief Request body, bounded by the server's `maxBodyBytes`
+    ///
+    /// Empty for a request that carried none, and empty when the body went to a sink or a `data`
+    /// handler instead of being accumulated here.
+    string body;
+
+    /// @brief Where the request body is being streamed, or NULL to buffer it on `body`
+    ///
+    /// Set by setSink() from the head handler. cxhttp is the *producer* into this buffer.
+    StreamBuffer *sink;
+
+    /// @brief The client announced `Expect: 100-continue` and is waiting for permission
+    bool expectContinue;
+
+    /// @brief A `100 Continue` has already gone out for this request
+    bool continueSent;
+
+    // --- the response being built ------------------------------------------------------------
+
+    uint16 status;             ///< Status to send; 200 unless set otherwise
+    string reason;             ///< Reason phrase; a standard one for `status` when left empty
+    HttpHeaders respHeaders;   ///< Headers the application has set
+    string respBody;           ///< Body the application has set
+
+    /// @brief Response body being streamed out, or NULL when `respBody` carries it
+    ///
+    /// Set by respondStream(). cxhttp is the *consumer* of this buffer.
+    StreamBuffer *respStream;
+
+    /// @brief Length promised for `respStream`; negative means chunked
+    int64 respStreamLen;
+
+    /// @brief respond() has been called; the answer is written or on its way
+    bool responded;
+
+    /// @brief Bytes between HTTPSRVEV_Progress events, or 0 for one per slice written or read
+    ///
+    /// 64 KB by default, because a per-slice event on a large body is thousands of callbacks that
+    /// no progress bar can use. A final event still fires when a body ends, whatever this is set
+    /// to, so the count always reaches its total.
+    size_t progressInterval;
+
+    // Progress counters, and the counts as of the last event delivered for each direction. Written
+    // only on the flow's worker; the accessors read them with a relaxed load, so polling one from
+    // another thread never touches the body's StreamBuffer.
+    //
+    // Pointer-width rather than 64-bit because 32-bit targets have no 64-bit atomic, so a body past
+    // 4 GB wraps there. The accessors answer in 64 bits regardless.
+    atomic[uint64] progSent;
+    atomic[uint64] progRecv;
+    atomic[int64] progSendTotal;
+    atomic[int64] progRecvTotal;
+    uint64 progSentSeen;
+    uint64 progRecvSeen;
+
+    // Created by HttpServerConn once a request has been fully received; an application never
+    // constructs one.
+    factory create();
+    init();
+    destroy();
+
+    /// Set the response status
+    ///
+    /// @param status Status code to send
+    /// @return true if it was accepted; false once the request has been answered
+    bool setStatus(uint16 status);
+
+    /// Set the reason phrase
+    ///
+    /// Rarely needed: leaving it empty sends the standard phrase for the status. Control characters
+    /// are refused, because a reason phrase goes on the status line.
+    ///
+    /// @param reason Reason phrase to send
+    /// @return true if it was accepted
+    bool setReason(strref reason);
+
+    /// Set a response header, replacing any existing field of the same name
+    ///
+    /// @param name Field name
+    /// @param value Field value
+    /// @return true if it was accepted; false once the request has been answered
+    bool setHeader(strref name, strref value);
+
+    /// Add a response header, keeping any existing field of the same name
+    ///
+    /// What `Set-Cookie` needs -- several of them may travel in one response and must not be folded
+    /// together.
+    ///
+    /// @param name Field name
+    /// @param value Field value
+    /// @return true if it was accepted; false once the request has been answered
+    bool addHeader(strref name, strref value);
+
+    /// Send the response
+    ///
+    /// Ends the exchange. The framing headers are written from the body given here, so an
+    /// application never has to set `Content-Length` and cannot set a wrong one.
+    ///
+    /// Call this once. A second call does nothing and returns false.
+    ///
+    /// May be called from any thread. Called from somewhere other than this request's own worker,
+    /// the response is composed here and written by a worker moments later, so it still returns
+    /// true.
+    ///
+    /// @param body Response body, or empty for none
+    /// @param contentType Value for Content-Type; ignored when the body is empty
+    /// @return true if the response was written
+    bool respond(strref body, strref contentType);
+
+    /// Stream the response body from a StreamBuffer
+    ///
+    /// For a body too big to hold in memory, or one still being produced. Ends the exchange the
+    /// same way respond() does; the connection carries nothing else until the buffer finishes.
+    ///
+    /// Register the *producer* side of the buffer before calling this; cxhttp takes the consumer
+    /// side. In pull mode that means it drives the buffer and registers nothing; in push mode it
+    /// registers a notify callback. Either way the request acquires a reference of its own, so
+    /// release yours with sbufRelease() whenever you are done with it.
+    ///
+    /// @param sb Buffer the body is read from; a reference is held until the response finishes
+    /// @param len Body length in bytes, or a negative value to send it chunked with no length
+    ///            known up front
+    /// @param contentType Value for Content-Type, or empty to set none
+    /// @return true if the response head was written and the body is being sent
+    bool respondStream([in] StreamBuffer *sb, int64 len, strref contentType);
+
+    /// Stream the request body into a StreamBuffer instead of buffering it
+    ///
+    /// Only meaningful from the head handler: by the time a request is delivered its body has
+    /// already gone wherever it was going. Register the *consumer* side of the buffer first; a
+    /// push producer registers nothing, so cxhttp simply writes into it.
+    ///
+    /// The stream is ended when the body ends, and put into an error state first if the request
+    /// dies half-read, so a consumer waiting on it is always released. The request acquires its own
+    /// reference, so release yours when you are done.
+    ///
+    /// @param sb Buffer the body is written into; a reference is held until the body ends
+    /// @return true if the sink was accepted
+    bool setSink([in] StreamBuffer *sb);
+
+    /// Tell a waiting client to send its body
+    ///
+    /// Only does anything for a request that announced `Expect: 100-continue`, and only once. The
+    /// server sends this by itself unless HttpServer::autoContinue was turned off, so an
+    /// application only calls it when it took over the decision.
+    ///
+    /// @return true if a `100 Continue` was written
+    bool sendContinue();
+
+    /// Send a response with no body
+    ///
+    /// The short form for a status that carries nothing -- 204, 304, or an error the application is
+    /// not explaining.
+    ///
+    /// @param status Status code to send
+    /// @return true if the response was written
+    bool respondStatus(uint16 status);
+
+    /// Response body bytes handed to the socket so far
+    ///
+    /// "Handed to the socket" is as much as HTTP/1.1 can tell you: the protocol has no
+    /// acknowledgement, and over TLS even leaving the machine happens to different bytes. It does
+    /// not mean the client received them.
+    ///
+    /// Safe to call from any thread.
+    ///
+    /// @return Bytes of response body written
+    uint64 sentBytes();
+
+    /// Request body bytes received so far
+    ///
+    /// Safe to call from any thread.
+    ///
+    /// @return Bytes of request body received
+    uint64 recvBytes();
+
+    /// How large the response body is
+    ///
+    /// @return Bytes the body will be, or -1 when it is being sent chunked with no length known up
+    ///         front. Zero until the response has been given to respond() or respondStream().
+    int64 sentTotal();
+
+    /// How large the request body is
+    ///
+    /// @return Bytes the body will be, or -1 when the client sent it chunked with no length
+    ///         announced
+    int64 recvTotal();
+
+    /// Whether the client asked for the connection to stay open
+    ///
+    /// Informational: the server handles connection reuse itself. Answering a 1.1 request with
+    /// `Connection: close` set through setHeader() is how an application overrides it.
+    ///
+    /// @return true if another request may follow on this connection
+    bool keepAlive();
+
+    // -----------------------------------------------------------------------------------------
+    // PRIVATE IMPLEMENTATION DETAILS
+    // -----------------------------------------------------------------------------------------
+
+    // Build the status line and header block for the response as it currently stands. `close` asks
+    // for a Connection: close, which the connection decides rather than the request.
+    [extern] unbound void _buildHead([inout] string *out, bool close);
+}
+
+/// @}

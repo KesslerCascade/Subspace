@@ -1,37 +1,27 @@
 #include "ui/page/settingspage.cxh"
 #include "feature/screenshot/screenshot.cxh"
 
+#define SCREENSHOT_NTOGGLES 5
+#define SCREENSHOT_NEVENTS 9
+
 class Screenshot;
 class ScreenshotPage extends SettingsPage {
     Screenshot* feature;
 
-    Ihandle *fmtpng;
-    Ihandle *fmtjpg;
-    Ihandle *fmtradio;
-    Ihandle *jpgqval;
-    Ihandle *jpgqvalnum;
-    Ihandle *namefmttext;
-    Ihandle *nameextlabel;
+    // these belong to h
+    CxUiRadioGroup *format;
+    CxUiSlider *quality;
+    CxUiTextField *qualitynum;
+    CxUiTextField *filename;
+    CxUiLabel *filenameext;
+    CxUiLabel *manual;          // the heading, which names the key
 
-    Ihandle *manlbl;
-    object:SSLocControls mloc;
-    object:SSLocControls aloc;
+    // in the order of the lists of settings and events
+    CxUiCheck *toggles[SCREENSHOT_NTOGGLES];
+    CxUiCheck *events[SCREENSHOT_NEVENTS];
 
-    Ihandle *sound;
-    Ihandle *hidemouse;
-    Ihandle *hidepause;
-    Ihandle *hideinfoblock;
-    Ihandle *metadata;
-
-    Ihandle *autoach;
-    Ihandle *autorfs1;
-    Ihandle *autorfs2;
-    Ihandle *autorfs3;
-    Ihandle *autowinfight;
-    Ihandle *autodestroyed;
-    Ihandle *autogameover;
-    Ihandle *autovictory;
-    Ihandle *autocredits;
+    object[SSLocControls] mloc;
+    object[SSLocControls] aloc;
 
     factory create(Screenshot* feature, SubspaceUI* ui);
     override make;
@@ -41,22 +31,22 @@ class ScreenshotPage extends SettingsPage {
     void updateFormatActive(strref fmt);
 }
 
+// The choice of where screenshots go
 class SSLocControls
 {
     ScreenshotPage *page;
     Subspace *ss;
     bool isauto;
 
-    Ihandle *h;
-    Ihandle *global;
-    Ihandle *globalopen;
-    Ihandle *rundir;
-    Ihandle *custom;
-    Ihandle *ctext;
-    Ihandle *cbrowse;
+    // these belong to the page
+    CxUiRadioGroup *group;      // in the order of SSLOC_*
+    CxUiButton *globalopen;
+    CxUiRadio *rundir;
+    CxUiTextField *ctext;
+    CxUiButton *cbrowse;
 
     factory create(ScreenshotPage *page, bool isauto);
-    bool make();
+    void make(CxUiBox *box);
     void updateButtons(int32 loc);
     bool update();
 }

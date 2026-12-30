@@ -17,4 +17,7 @@ void timeWarpEnd();
 void timeWarpRender();
 
 float timeWarpAdjustSpeedFactor(float orig);
+bool timeWarpNextStep();
+// The speed factor in real time while drawing, for what shouldn't go by the time warp
+float timeWarpRealSpeedFactor();
 void timeWarpBeginFrame(CommandGui* gui);

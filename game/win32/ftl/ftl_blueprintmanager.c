@@ -1,7 +1,9 @@
 #include "ftl/blueprintmanager.h"
 #include "ftl/misc.h"
+#include "ftl/projectilefactory.h"
 #include "ftl/shipmanager.h"
 #include "ftl/struct.h"
+#include "ftl/weaponsystem.h"
 #include "ftl/worldmanager.h"
 #include "hook/disasmtrace.h"
 
@@ -102,5 +104,51 @@ FuncInfo FUNCINFO(BlueprintManager_GetShipBlueprint) = {
     .nargs   = 3,
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_INT, 0, true } },
+    .rettype = RET_PTR
+};
+
+Symbol SYM(WeaponBlueprint_missiles_offset) = {
+    SYMNAME("WeaponBlueprint->missiles"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WeaponSystem_PowerWeapon_trace }, { 0 } }
+};
+
+Symbol SYM(WeaponBlueprint_chargeLevels_offset) = {
+    SYMNAME("WeaponBlueprint->chargeLevels"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &ProjectileFactory_ClearAiming_trace }, { 0 } }
+};
+
+// Any call that passes Blueprints on the stack, for a string to return
+DisasmTrace BlueprintManager_GetUnusedCrewName_trace = {
+    .c    = DTRACE_REFS,
+    .csym = &SYM(BlueprintManager_Blueprints),
+    .ops  = { { I_MOV, .argf = { ARG_REG }, .args = { { REG_ESP } } },
+             { DT_OP(SKIP), .imin = 0, .imax = 5 },
+             { DT_OP(LABEL), .val = 1 },
+             { DT_OP(CALL) },
+             { DT_OP(SKIP), .imin = 8, .imax = 22 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 1 }, { .addr = 0 } } },   // the string is empty
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_MOV,
+                .argf = { ARG_PTRSIZE, ARG_ADDR },
+                .args = { { .ptrsize = 4 }, { .addr = 21 } } },   // tries left
+              { DT_OP(GOTO), .val = 1 },
+             { I_CALL, .argout = { DT_OUT_SYM1 } },   // CALL BlueprintManager::GetUnusedCrewName
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(BlueprintManager_GetUnusedCrewName) }
+};
+
+Symbol SYM(BlueprintManager_GetUnusedCrewName) = {
+    SYMNAME("BlueprintManager::GetUnusedCrewName"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &BlueprintManager_GetUnusedCrewName_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name = "_ZN16BlueprintManager17GetUnusedCrewNameB5cxx11EPb" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(BlueprintManager_GetUnusedCrewName) = {
+    .nargs   = 3,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true }, { 4, ARG_PTR, 0, true } },
     .rettype = RET_PTR
 };

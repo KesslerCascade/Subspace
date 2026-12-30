@@ -17,7 +17,7 @@ void _cxml__open_stream(_cxml_stream *stream, VFS *vfs, strref fn, size_t chunk_
         //cxml_error("Could not open file (%s): <Error: %s>\n", strC(fn), cxErrMsg(cxerr));
         return;
     }
-    vfsSeek(vfsfile, 0, FS_Set);
+    fileSeek(vfsfile, 0, FS_Set);
     stream->_vfsfile = vfsfile;
     char* buff = CALLOCR(char, chunk_size, "Not enough memory to read file (%s)\n", strC(fn));
     stream->_stream_buff = buff;
@@ -44,7 +44,7 @@ void _cxml__close_stream(_cxml_stream *stream) {
     stream->_is_open = 0;
     stream->_chunk_curr_size ? FREE(stream->_stream_buff) : (void)0;
     if (stream->_vfsfile) {
-        vfsClose(stream->_vfsfile);
+        fileClose(&stream->_vfsfile);
         strDestroy(&stream->file_name);
         stream->_vfsfile = NULL;
     }

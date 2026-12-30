@@ -46,6 +46,7 @@ Symbol SYM(Globals_Library) = {
     SYMNAME("Globals::Library"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v1_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v2_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v3_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7Globals7LibraryE" },
              { 0 } }
 };
@@ -54,6 +55,7 @@ Symbol SYM(Globals_Library_currentLanguage) = {
     SYMNAME("Globals::Library.currentLanguage"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v2_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v1_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnInit_v3_trace },
              { 0 } }
 };
 

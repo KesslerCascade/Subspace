@@ -13,6 +13,12 @@ enum ParseContext {
     Context_ClassPre,
     Context_Class,
     Context_ParamList,
+    Context_StructPre,
+    Context_Struct,
+    Context_StructSetPre,
+    Context_StructSet,
+    Context_ClassSetPre,
+    Context_ClassSet,
 };
 
 typedef struct ParseState {
@@ -28,7 +34,9 @@ typedef struct ParseState {
     bool ptemptyok;
 
     sa_string comments;
+    sa_string docs;
     sa_string* curlinecomments;
+    sa_string* curlinedocs;
     sa_sarray_string annotations;
     sa_string tokstack;
     int context;
@@ -36,6 +44,9 @@ typedef struct ParseState {
 
     Interface* curif;
     Class* curcls;
+    StructDef* curstruct;
+    StructSetDef* curstructset;
+    ClassSetDef* curclassset;
     Method* curmethod;
     Param* curparam;
 
@@ -44,11 +55,19 @@ typedef struct ParseState {
 
 static bool parseEnd(ParseState* ps, bool retval)
 {
-    if (ps->fp)
-        fsClose(ps->fp);
+    // capture any trailing docs
+    if (!ps->included && saSize(globaldocs_end) == 0 && saSize(ps->docs) > 0) {
+        foreach (sarray, idx, string, docln, ps->docs) {
+            saPush(&globaldocs_end, string, docln);
+        }
+        saClear(&ps->docs);
+    }
+
+    fileClose(&ps->fp);
     strDestroy(&ps->fname);
     saDestroy(&ps->tokstack);
     saDestroy(&ps->comments);
+    saDestroy(&ps->docs);
     saDestroy(&ps->annotations);
     saDestroy(&ps->includepath);
     if (ps->curif) {
@@ -56,6 +75,15 @@ static bool parseEnd(ParseState* ps, bool retval)
     }
     if (ps->curcls) {
         objRelease(&ps->curcls);
+    }
+    if (ps->curstruct) {
+        objRelease(&ps->curstruct);
+    }
+    if (ps->curstructset) {
+        objRelease(&ps->curstructset);
+    }
+    if (ps->curclassset) {
+        objRelease(&ps->curclassset);
     }
     if (ps->curmethod) {
         objRelease(&ps->curmethod);
@@ -129,15 +157,47 @@ static bool nextTok(ParseState* ps, string* tok)
     for (;;) {
         if (ps->bpos == ps->blen) {
             ps->bpos = 0;
-            if (!fsRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
+            if (!fileRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
                 return false;   // eof or error
         }
 
         ch[0] = ps->buf[ps->bpos++];
         strAppend(&ps->rawtok, (string)ch);
 
-        if (ch[0] == '\n')
+        if (ch[0] == '\n') {
             ps->curlinecomments = NULL;
+            ps->curlinedocs     = NULL;
+
+            // special case, if we're at the global level and encounter an empty
+            // line after a documentation block, either immediately store it as
+            // global or add it to a passthrough block
+            if (ps->context == Context_Global && strEmpty(*tok)) {
+                if (!ps->included && saSize(ps->docs) > 0) {
+                    if (saSize(globaldocs) == 0) {
+                        foreach (sarray, idx, string, docln, ps->docs) {
+                            saPush(&globaldocs, string, docln);
+                        }
+                        saClear(&ps->docs);
+                    } else {
+                        foreach (sarray, idx, string, docln, ps->docs) {
+                            strAppend(&cpassthrough, _S"/// ");
+                            strAppend(&cpassthrough, docln);
+#ifdef _PLATFORM_WIN
+                            strAppend(&cpassthrough, _S"\r\n");
+#else
+                            strAppend(&cpassthrough, _S"\n");
+#endif
+                        }
+                        saClear(&ps->docs);
+                    }
+#ifdef _PLATFORM_WIN
+                    strAppend(&cpassthrough, _S"\r\n");
+#else
+                    strAppend(&cpassthrough, _S"\n");
+#endif
+                }
+            }
+        }
         if (!quote && isspace(ch[0])) {
             if (strEmpty(*tok))
                 continue;
@@ -173,7 +233,7 @@ static bool nextCustomTok(ParseState* ps, string* tok, char ends, const char* ig
     for (;;) {
         if (ps->bpos == ps->blen) {
             ps->bpos = 0;
-            if (!fsRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
+            if (!fileRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
                 return false;   // eof or error
         }
         ch[0]        = ps->buf[ps->bpos++];
@@ -205,7 +265,7 @@ static bool nextCustomTok2(ParseState *ps, string *tok, string ends)
     for (;;) {
         if (ps->bpos == ps->blen) {
             ps->bpos = 0;
-            if (!fsRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
+            if (!fileRead(ps->fp, ps->buf, sizeof(ps->buf), &ps->blen) || ps->blen == 0)
                 return false;           // eof or error
         }
         ch[0] = ps->buf[ps->bpos++];
@@ -285,6 +345,7 @@ bool parseGlobal(ParseState* ps, string* tok)
     if (strEq(*tok, _S"interface")) {
         ps->ptemptyok = false;
         saClear(&ps->comments);
+        saClear(&ps->docs);
         saClear(&ps->annotations);
         ps->curif           = interfaceCreate();
         ps->context         = Context_InterfacePre;
@@ -299,9 +360,44 @@ bool parseGlobal(ParseState* ps, string* tok)
         ps->context             = Context_ClassPre;
         ps->curcls->included    = ps->included;
         ps->curcls->annotations = ps->annotations;
+        ps->curcls->docs        = ps->docs;
+        saInit(&ps->docs, string, 4);
         saInit(&ps->annotations, sarray, 4);
         return true;
+    } else if (strEq(*tok, _S"struct")) {
+        ps->ptemptyok = false;
+        saClear(&ps->comments);
+        ps->curstruct              = structdefCreate();
+        ps->context                = Context_StructPre;
+        ps->curstruct->included    = ps->included;
+        ps->curstruct->annotations = ps->annotations;
+        ps->curstruct->docs        = ps->docs;
+        saInit(&ps->docs, string, 4);
+        saInit(&ps->annotations, sarray, 4);
+        return true;
+    } else if (strEq(*tok, _S"structset")) {
+        ps->ptemptyok = false;
+        saClear(&ps->comments);
+        ps->curstructset           = structsetdefCreate();
+        ps->context                = Context_StructSetPre;
+        ps->curstructset->included = ps->included;
+        return true;
+    } else if (strEq(*tok, _S"classset")) {
+        ps->ptemptyok = false;
+        saClear(&ps->comments);
+        ps->curclassset           = classsetdefCreate();
+        ps->context               = Context_ClassSetPre;
+        ps->curclassset->included = ps->included;
+        return true;
     } else if (strEq(*tok, _S"#include")) {
+        // any docs BEFORE the first #include become global docs
+        if (!ps->included && saSize(globaldocs) == 0 && saSize(ps->docs) > 0) {
+            foreach (sarray, idx, string, docln, ps->docs) {
+                saPush(&globaldocs, string, docln);
+            }
+            saClear(&ps->docs);
+        }
+
         string fname  = 0;
         bool brackets = false;
         nextTok(ps, &fname);
@@ -350,16 +446,6 @@ bool parseGlobal(ParseState* ps, string* tok)
             strDestroy(&fname);
         strDestroy(&ext);
         return ret;
-    } else if (strEq(*tok, _S"struct")) {
-        ps->ptemptyok = false;
-        nextTok(ps, tok);
-        saPush(&structs, string, *tok, SA_Unique);
-        nextTok(ps, tok);
-        if (!strEq(*tok, _S";")) {
-            fprintf(stderr, "parse error in structure forward declaration\n");
-            return false;
-        }
-        return true;
     }
 
     // anything not explicitly parsed at the global level gets passed through
@@ -381,6 +467,28 @@ bool parseGlobal(ParseState* ps, string* tok)
             }
             ps->ptemptyok = true;
         }
+
+        // if we have any accumulated comments or docs, add them into cpassthrough
+        foreach (sarray, idx, string, cline, ps->comments) {
+            strAppend(&cpassthrough, _S"// ");
+            strAppend(&cpassthrough, cline);
+#ifdef _PLATFORM_WIN
+            strAppend(&cpassthrough, _S"\r\n");
+#else
+            strAppend(&cpassthrough, _S"\n");
+#endif
+        }
+        saClear(&ps->comments);
+        foreach (sarray, idx, string, docln, ps->docs) {
+            strAppend(&cpassthrough, _S"/// ");
+            strAppend(&cpassthrough, docln);
+#ifdef _PLATFORM_WIN
+            strAppend(&cpassthrough, _S"\r\n");
+#else
+            strAppend(&cpassthrough, _S"\n");
+#endif
+        }
+        saClear(&ps->docs);
 
         strAppend(&cpassthrough, ps->rawtok);
     }
@@ -472,6 +580,9 @@ bool parseInterface(ParseState* ps, string* tok)
         ps->curmethod->comments = ps->comments;
         ps->curlinecomments     = &ps->curmethod->comments;
         saInit(&ps->comments, string, 4);
+        ps->curmethod->docs = ps->docs;
+        ps->curlinedocs     = &ps->curmethod->docs;
+        saInit(&ps->docs, string, 4);
         ps->curmethod->annotations = ps->annotations;
         ps->curmethod->srcif       = ps->curif;
         strDup(&ps->curmethod->srcfile, ps->fname);
@@ -526,12 +637,25 @@ bool parseParamList(ParseState* ps, string* tok)
         saPushC(&ps->curmethod->params, object, &ps->curparam);
         ps->allowannotations = true;
         return true;
-    } else if (!ps->curparam) {
+    } else if (strEq(*tok, _S"const")) {
+        // const qualifier on the parameter's base type -- accepted before or after the type
+        // name (west or east const), but not after a '*', since that would declare a const
+        // pointer rather than a pointer to const
+        if (ps->curparam && (!strEmpty(ps->curparam->predecr) || ps->curparam->name)) {
+            fprintf(stderr, "'const' must precede any '*' in a parameter\n");
+            return false;
+        }
+        if (!ps->curparam)
+            ps->curparam = paramCreate();
+        ps->curparam->isconst = true;
+        return true;
+    } else if (!ps->curparam || strEmpty(ps->curparam->type)) {
         if (!isvalidname(*tok)) {
             fprintf(stderr, "Invalid parameter type '%s'\n", strC(*tok));
             return false;
         }
-        ps->curparam = paramCreate();
+        if (!ps->curparam)
+            ps->curparam = paramCreate();
         strDup(&ps->curparam->type, *tok);
         return true;
     } else if (!ps->curparam->name && onlyspecial(*tok)) {
@@ -640,6 +764,100 @@ bool parseClassPre(ParseState* ps, string* tok)
     return false;
 }
 
+// Parses a type expression from tokstack starting at *idx.
+// Advances *idx past all consumed tokens.
+// Returns a new TypeNode (caller owns the reference).
+static TypeNode* parseMemberType(sa_string* tokstack, int* idx)
+{
+    if (*idx >= saSize(*tokstack))
+        return NULL;
+
+    TypeNode* node = typenodeCreate();
+    strDup(&node->name, tokstack->a[*idx]);
+    (*idx)++;
+
+    // Check for bracket-delimited params: name[p1,p2,...]
+    if (*idx < saSize(*tokstack) && strEq(tokstack->a[*idx], _S"[")) {
+        (*idx)++;   // consume '['
+        while (*idx < saSize(*tokstack) && !strEq(tokstack->a[*idx], _S"]")) {
+            if (strEq(tokstack->a[*idx], _S",")) {
+                (*idx)++;   // skip comma separator
+                continue;
+            }
+            TypeNode* param = parseMemberType(tokstack, idx);
+            if (param)
+                saPushC(&node->params, object, &param);
+        }
+        if (*idx < saSize(*tokstack))
+            (*idx)++;   // consume ']'
+    }
+
+    return node;
+}
+
+// Rejects parameter lists that the generated code would silently mishandle.
+static bool checkMemberType(TypeNode* node)
+{
+    int nparams = saSize(node->params);
+    if (strEq(node->name, _S"hashtable") && nparams != 0 && nparams != 2) {
+        fprintf(stderr, "hashtable takes a key type and a value type, got %d type(s)\n", nparams);
+        return false;
+    }
+    for (int i = 0; i < nparams; i++) {
+        if (!checkMemberType(node->params.a[i]))
+            return false;
+    }
+    return true;
+}
+
+// Common type-processing block used by both class and struct member parsing.
+// Parses the type expression from ps->tokstack starting at idx=0, sets nmem->vartype
+// and nmem->typenode, and returns the index of the first non-type token, or -1 if the type
+// is invalid.
+static int parseMemberTypeToMember(ParseState* ps, Member* nmem)
+{
+    int typeIdx = 0;
+    TypeNode* typenode = parseMemberType(&ps->tokstack, &typeIdx);
+    if (typenode && !checkMemberType(typenode)) {
+        objRelease(&typenode);
+        return -1;
+    }
+    if (typenode && saSize(typenode->params) > 0) {
+        if (strEq(typenode->name, _S"hashtable")) {
+            strDup(&nmem->vartype, typenode->name);
+        } else if (strEq(typenode->name, _S"sarray")) {
+            if (saSize(typenode->params) >= 1 && strEq(typenode->params.a[0]->name, _S"structp") &&
+                saSize(typenode->params.a[0]->params) >= 1) {
+                // hacky special case for array of structps, which need a special type
+                strNConcat(&nmem->vartype, _S"sa_",
+                           typenode->params.a[0]->params.a[0]->name, _S"_ptr");
+            } else {
+                string typesub = 0;
+                buildSArrayTypeName(&typesub, typenode->params.a[0]);
+                strNConcat(&nmem->vartype, _S"sa_", typesub);
+                strDestroy(&typesub);
+                collectNestedSArrayDecls(typenode, ps->included);
+            }
+        } else if (strEq(typenode->name, _S"atomic")) {
+            TypeNode* inner = typenode->params.a[saSize(typenode->params) - 1];
+            strNConcat(&nmem->vartype, _S"atomic(", inner->name, _S")");
+        } else if (strEq(typenode->name, _S"weak")) {
+            TypeNode* inner = typenode->params.a[saSize(typenode->params) - 1];
+            strNConcat(&nmem->vartype, _S"Weak(", inner->name, _S")");
+        } else {
+            TypeNode* inner = typenode->params.a[saSize(typenode->params) - 1];
+            strDup(&nmem->vartype, inner->name);
+        }
+        nmem->typenode = typenode;
+    } else {
+        if (typenode) {
+            strDup(&nmem->vartype, typenode->name);
+            objRelease(&typenode);
+        }
+    }
+    return typeIdx;
+}
+
 bool parseClass(ParseState* ps, string* tok)
 {
     if (strEq(*tok, _S"}")) {
@@ -674,78 +892,16 @@ bool parseClass(ParseState* ps, string* tok)
             nmem->comments      = ps->comments;
             ps->curlinecomments = &nmem->comments;
             saInit(&ps->comments, string, 4);
+            nmem->docs      = ps->docs;
+            ps->curlinedocs = &nmem->docs;
+            saInit(&ps->docs, string, 4);
 
-            sa_string vartype;
-            saInit(&vartype, string, 8);
-            if (strSplit(&vartype, ps->tokstack.a[0], _S":", false) >= 2) {
-                // special case for a couple things
-                if (strEq(vartype.a[0], _S"hashtable")) {
-                    strDup(&nmem->vartype, vartype.a[0]);   // hashtable is the actual type
-                } else if (strEq(vartype.a[0], _S"sarray")) {
-                    sa_string artl;
-                    saInit(&artl, string, 4);
-                    for (int i = 1; i < saSize(vartype); i++) {
-                        // objects declare their array types as pointers already
-                        if (!strEq(vartype.a[i], _S"object") && !strEq(vartype.a[i], _S"weak")) {
-                            saPush(&artl, strref, vartype.a[i]);
-                        }
-                    }
-
-                    if (saSize(artl) == 1) {
-                        strNConcat(&nmem->vartype, _S"sa_", artl.a[0]);
-                    } else {
-                        // build up a complex array type
-                        string lasttname = 0;
-                        for (int i = saSize(artl) - 2; i >= 0; --i) {
-                            if (!strEq(artl.a[i], _S"sarray"))
-                                continue;
-
-                            ComplexArrayType* cat = complexarraytypeCreate();
-                            sa_string artypessub1;
-                            sa_string artypessub2;
-                            saInit(&artypessub1, string, 4);
-                            saInit(&artypessub2, string, 4);
-                            for (int j = i; j < saSize(artl); j++) {
-                                saPush(&artypessub1, string, artl.a[j]);
-                                if (j > i) {
-                                    saPush(&artypessub2, string, artl.a[j]);
-                                }
-                                if (!strEq(artl.a[j], _S"sarray"))
-                                    break;
-                            }
-
-                            strJoin(&cat->tname, artypessub1, _S"_");
-                            strJoin(&cat->tsubtype, artypessub2, _S"_");
-
-                            if (!ps->included && !htHasKey(knownartypes, string, cat->tname))
-                                saPush(&artypes, object, cat);
-
-                            strDup(&lasttname, cat->tname);
-                            htInsert(&knownartypes, string, cat->tname, bool, true);
-
-                            objRelease(&cat);
-                            saDestroy(&artypessub1);
-                            saDestroy(&artypessub2);
-                        }
-
-                        strNConcat(&nmem->vartype, _S"sa_", lasttname);
-                    }
-                    saDestroy(&artl);
-                } else if (strEq(vartype.a[0], _S"atomic")) {
-                    strNConcat(&nmem->vartype, _S, _S"atomic(", vartype.a[saSize(vartype) - 1], _S")");
-                } else if (strEq(vartype.a[0], _S"weak")) {
-                    strNConcat(&nmem->vartype, _S, _S"Weak(", vartype.a[saSize(vartype) - 1], _S")");
-                } else {
-                    strDup(&nmem->vartype, vartype.a[saSize(vartype) - 1]);
-                }
-
-                nmem->fulltype = vartype;
-                vartype.a      = NULL;
-            } else {
-                strDup(&nmem->vartype, ps->tokstack.a[0]);
+            int typeIdx = parseMemberTypeToMember(ps, nmem);
+            if (typeIdx < 0) {
+                objRelease(&nmem);
+                return false;
             }
-            saDestroy(&vartype);
-            for (int32 i = 1; i < saSize(ps->tokstack); i++) {
+            for (int32 i = typeIdx; i < saSize(ps->tokstack); i++) {
                 if (!nmem->name && onlyspecial(ps->tokstack.a[i])) {
                     strAppend(&nmem->predecr, ps->tokstack.a[i]);
                 } else if (!nmem->name && isvalidname(ps->tokstack.a[i])) {
@@ -808,6 +964,9 @@ bool parseClass(ParseState* ps, string* tok)
         ps->curmethod->comments = ps->comments;
         ps->curlinecomments     = &ps->curmethod->comments;
         saInit(&ps->comments, string, 4);
+        ps->curmethod->docs = ps->docs;
+        ps->curlinedocs     = &ps->curmethod->docs;
+        saInit(&ps->docs, string, 4);
         ps->curmethod->annotations = ps->annotations;
         saInit(&ps->annotations, sarray, 4);
         ps->curmethod->srcclass = ps->curcls;
@@ -896,12 +1055,212 @@ bool parseClass(ParseState* ps, string* tok)
     return true;
 }
 
+bool parseStructPre(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"{")) {
+        if (strEmpty(ps->curstruct->name)) {
+            fprintf(stderr, "Struct missing a name!\n");
+            return false;
+        }
+        saClear(&ps->annotations);
+        ps->context = Context_Struct;
+        return true;
+    } else if (strEq(*tok, _S";")) {
+        // this is actually a forward declaration
+        if (strEmpty(ps->curstruct->name)) {
+            fprintf(stderr, "Struct forward declaration missing a name!\n");
+            return false;
+        }
+        saPush(&fwdstruct, string, ps->curstruct->name);
+        objRelease(&ps->curstruct);
+        saClear(&ps->annotations);
+        ps->context = Context_Global;
+        return true;
+    } else if (!ps->curstruct->name && isvalidname(*tok)) {
+        strDup(&ps->curstruct->name, *tok);
+        return true;
+    }
+
+    fprintf(stderr, "Invalid token '%s' in pre-struct context\n", strC(*tok));
+    return false;
+}
+
+bool parseStruct(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"}")) {
+        if (saSize(ps->tokstack) > 0) {
+            fprintf(stderr, "Extra junk in struct definition\n");
+            return false;
+        }
+        // htInsert(&clsidx, string, ps->curcls->name, object, ps->curcls);
+
+        saPushC(&structs, object, &ps->curstruct);
+        saClear(&ps->annotations);
+        ps->allowannotations = true;
+        ps->context          = Context_Global;
+        return true;
+    } else if (strEq(*tok, _S";")) {
+        if (saSize(ps->tokstack) >= 2) {
+            // this must be a struct member
+            if (!isvalidname(ps->tokstack.a[0])) {
+                fprintf(stderr, "Invalid member type '%s'\n", strC(ps->tokstack.a[0]));
+                return false;
+            }
+            Member* nmem      = memberCreate();
+            nmem->annotations = ps->annotations;
+            saInit(&ps->annotations, sarray, 4);
+            nmem->comments      = ps->comments;
+            ps->curlinecomments = &nmem->comments;
+            saInit(&ps->comments, string, 4);
+            nmem->docs      = ps->docs;
+            ps->curlinedocs = &nmem->docs;
+            saInit(&ps->docs, string, 4);
+
+            int typeIdx = parseMemberTypeToMember(ps, nmem);
+            if (typeIdx < 0) {
+                objRelease(&nmem);
+                return false;
+            }
+            for (int32 i = typeIdx; i < saSize(ps->tokstack); i++) {
+                if (!nmem->name && onlyspecial(ps->tokstack.a[i])) {
+                    strAppend(&nmem->predecr, ps->tokstack.a[i]);
+                } else if (!nmem->name && isvalidname(ps->tokstack.a[i])) {
+                    strDup(&nmem->name, ps->tokstack.a[i]);
+                } else if (nmem->name) {
+                    strAppend(&nmem->postdecr, ps->tokstack.a[i]);
+                } else {
+                    fprintf(stderr, "Parse error in struct member definition\n");
+                    objRelease(&nmem);
+                    return false;
+                }
+            }
+            if (strEmpty(nmem->name)) {
+                fprintf(stderr, "Incomplete struct member definition\n");
+                objRelease(&nmem);
+                return false;
+            }
+            saPushC(&ps->curstruct->members, object, &nmem);
+        }
+        saClear(&ps->tokstack);
+        saClear(&ps->annotations);
+        ps->allowannotations = true;
+        return true;
+    } else if (strEq(*tok, _S"(")) {
+        if (saSize(ps->tokstack) == 1) {
+            if (strEq(ps->tokstack.a[0], _S"destroy")) {
+                ps->curstruct->hasdestroy = true;
+                string dummy              = 0;
+                nextTok(ps, &dummy);
+                if (!strEq(dummy, _S")")) {
+                    fprintf(stderr, "destructor cannot take parameters!\n");
+                    return false;
+                }
+                strDestroy(&dummy);
+                return true;
+            } else if (strEq(ps->tokstack.a[0], _S"init")) {
+                ps->curstruct->hasinit = true;
+                if (getAnnotation(NULL, ps->annotations, _S"canfail"))
+                    ps->curcls->initcanfail = true;
+                saClear(&ps->annotations);
+                string dummy = 0;
+                nextTok(ps, &dummy);
+                if (!strEq(dummy, _S")")) {
+                    fprintf(stderr, "init cannot take parameters!\n");
+                    return false;
+                }
+                strDestroy(&dummy);
+                return true;
+            }
+        }
+        fprintf(stderr, "Structs may not contain methods\n");
+        return false;
+    }
+
+    // we don't know what this is yet, so save it until more context is available
+    saPush(&ps->tokstack, string, *tok);
+    ps->allowannotations = false;   // consistency with class parsing
+
+    return true;
+}
+
+bool parseStructSetPre(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"{")) {
+        if (strEmpty(ps->curstructset->name)) {
+            fprintf(stderr, "Structset missing a name!\n");
+            return false;
+        }
+        ps->context = Context_StructSet;
+        return true;
+    } else if (!ps->curstructset->name && isvalidname(*tok)) {
+        strDup(&ps->curstructset->name, *tok);
+        return true;
+    }
+
+    fprintf(stderr, "Invalid token '%s' in pre-structset context\n", strC(*tok));
+    return false;
+}
+
+bool parseStructSet(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"}")) {
+        saPushC(&structsets, object, &ps->curstructset);
+        ps->context = Context_Global;
+        return true;
+    } else if (strEq(*tok, _S",") || strEmpty(*tok)) {
+        // separator — no-op
+        return true;
+    } else if (isvalidname(*tok)) {
+        saPush(&ps->curstructset->members, string, *tok);
+        return true;
+    }
+
+    fprintf(stderr, "Invalid token '%s' in structset definition\n", strC(*tok));
+    return false;
+}
+
+bool parseClassSetPre(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"{")) {
+        if (strEmpty(ps->curclassset->name)) {
+            fprintf(stderr, "Classset missing a name!\n");
+            return false;
+        }
+        ps->context = Context_ClassSet;
+        return true;
+    } else if (!ps->curclassset->name && isvalidname(*tok)) {
+        strDup(&ps->curclassset->name, *tok);
+        return true;
+    }
+
+    fprintf(stderr, "Invalid token '%s' in pre-classset context\n", strC(*tok));
+    return false;
+}
+
+bool parseClassSet(ParseState* ps, string* tok)
+{
+    if (strEq(*tok, _S"}")) {
+        saPushC(&classsets, object, &ps->curclassset);
+        ps->context = Context_Global;
+        return true;
+    } else if (strEq(*tok, _S",") || strEmpty(*tok)) {
+        // separator -- no-op
+        return true;
+    } else if (isvalidname(*tok)) {
+        saPush(&ps->curclassset->members, string, *tok);
+        return true;
+    }
+
+    fprintf(stderr, "Invalid token '%s' in classset definition\n", strC(*tok));
+    return false;
+}
+
 bool parseFile(strref fname, string* realfn, string srcpath, sa_string searchpath, bool included,
                bool required)
 {
     ParseState ps = { 0 };
 
-    string fpath = 0;
+    string fpath  = 0;
     string tfname = 0;
     strDup(&ps.fname, fname);
     if (!strEmpty(srcpath)) {
@@ -954,6 +1313,7 @@ bool parseFile(strref fname, string* realfn, string srcpath, sa_string searchpat
     ps.context = Context_Global;
     saInit(&ps.tokstack, string, 8);
     saInit(&ps.comments, string, 4);
+    saInit(&ps.docs, string, 4);
     saInit(&ps.annotations, sarray, 4);
     ps.included         = included;
     ps.allowannotations = true;
@@ -961,6 +1321,16 @@ bool parseFile(strref fname, string* realfn, string srcpath, sa_string searchpat
     string tok = 0;
     while ((nextTok(&ps, &tok))) {
         if (strEq(tok, _S"//")) {
+            // speical case: any docs in the global context before the first comment become
+            // global docs
+            if (ps.context == Context_Global && !ps.included && saSize(globaldocs) == 0 &&
+                saSize(ps.docs) > 0) {
+                foreach (sarray, idx, string, docln, ps.docs) {
+                    saPush(&globaldocs, string, docln);
+                }
+                saClear(&ps.docs);
+            }
+
             nextCustomTok(&ps, &tok, '\n', "\r");
             if (ps.curlinecomments) {
                 // If this is a comment on the same line as something (method declaration, etc),
@@ -969,6 +1339,32 @@ bool parseFile(strref fname, string* realfn, string srcpath, sa_string searchpat
                 ps.curlinecomments = NULL;
             } else {
                 saPush(&ps.comments, string, tok);
+            }
+            continue;
+        }
+        if (strEq(tok, _S"///")) {
+            if (!ps.included)
+                usedocs = true;
+
+            // handle empty doc lines
+            if (strGetChar(ps.rawtok, -1) == '\n') {
+                saPush(&ps.docs, string, _S"");
+            } else {
+                nextCustomTok(&ps, &tok, '\n', "\r");
+                saPush(&ps.docs, string, tok);
+            }
+            continue;
+        }
+        if (strEq(tok, _S"///<")) {
+            if (!ps.included)
+                usedocs = true;
+            nextCustomTok(&ps, &tok, '\n', "\r");
+            if (ps.curlinedocs) {
+                // If this is documentation on the same line as something (method declaration,
+                // etc), add it to that list instead of the pending one for the next item. ONLY
+                // add it there, since ///< is doxygen syntax for member documentation
+                saPush(ps.curlinedocs, string, tok);
+                ps.curlinedocs = NULL;
             }
             continue;
         }
@@ -1002,6 +1398,30 @@ bool parseFile(strref fname, string* realfn, string srcpath, sa_string searchpat
             break;
         case Context_Class:
             if (!parseClass(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_StructPre:
+            if (!parseStructPre(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_Struct:
+            if (!parseStruct(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_StructSetPre:
+            if (!parseStructSetPre(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_StructSet:
+            if (!parseStructSet(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_ClassSetPre:
+            if (!parseClassSetPre(&ps, &tok))
+                return parseEnd(&ps, false);
+            break;
+        case Context_ClassSet:
+            if (!parseClassSet(&ps, &tok))
                 return parseEnd(&ps, false);
             break;
         }

@@ -9,7 +9,40 @@
 #include "ui/panel/runsummary/runsummarypanel.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include <cx/format.h>
+#include "gamedata/gamedata.h"
+#include "run/runinfo.h"
+#include "ui/panel/runsummary/summarytext.h"
+#include "ui/panel/runsummary/upgradestrip.h"
 #include "ui/subspaceui.h"
+#include "ui/widget/colors.h"
+#include "ui/widget/uitext.h"
+
+// Sizes are in 96 DPI pixels
+#define WIDTH_WIDE 440     // from here on, a bar has one line
+#define WIDTH_NARROW 250   // below this, only what is most important
+
+#define BAR_LINE 18
+#define BAR_PAD 2
+#define BAR_ICON 16
+#define LINE_HEIGHT 20
+#define ICON_COLUMN 40
+#define ICON_COLUMN_NARROW 28
+#define ICON_PAD 3
+#define ICON_HEIGHT 18
+#define FATE_COLUMN 34
+#define PRICE_COLUMN 40
+#define COUNT_COLUMN 30
+#define SCROLL_LINES 3
+#define SCROLL_WIDTH 17    // about what the scroll bar takes
+
+static const CxUiColor colorBar       = CXUI_HEX(0x000080);
+static const CxUiColor colorBarStart  = CXUI_HEX(0x3a3a5e);
+static const CxUiColor colorBarNumber = CXUI_HEX(0xa8b4ff);
+static const CxUiColor colorLineHover = CXUI_HEX(0x2a2a3c);
+static const CxUiColor colorLineEdge  = CXUI_HEX(0x2c2c2c);
+static const CxUiColor colorPrice     = CXUI_HEX(0xa0a0a0);
+typedef enum SummaryWidth { WIDTH_Narrow, WIDTH_Normal, WIDTH_Wide } SummaryWidth;
 
 _objfactory_guaranteed RunSummaryPanel* RunSummaryPanel_create(SubspaceUI* ui)
 {
@@ -19,20 +52,549 @@ _objfactory_guaranteed RunSummaryPanel* RunSummaryPanel_create(SubspaceUI* ui)
     self->ss = ui->ss;
     self->ui = ui;
     strDup(&self->title, langGet(self->ss, _S"panel_runsummary"));
-    self->name = _S"runsummary";
+    self->name  = _S"runsummary";
+    self->hover = -1;
 
     objInstInit(self);
     return self;
+}
+
+_objinit_guaranteed bool RunSummaryPanel_init(_In_ RunSummaryPanel* self)
+{
+    // Autogen begins -----
+    saInit(&self->rows, object, 1);
+    saInit(&self->folded, int64, 1, SA_Sorted);
+    return true;
+    // Autogen ends -------
+}
+
+static void addRow(RunSummaryPanel* self, SummaryRow* row)
+{
+    saPushC(&self->rows, object, &row);
+}
+
+static bool isFolded(RunSummaryPanel* self, int64 sectorpoint)
+{
+    return saFind(self->folded, int64, sectorpoint) >= 0;
+}
+
+static void addRows(RunSummaryPanel* self, GameData* data, RunInfo* run, SummaryTracker* summary)
+{
+    // Of what the ship started with, only what didn't last
+    bool have = false;
+    foreach (sarray, idx, SummaryLine*, line, summary->start) {
+        have = have || line->fate >= SUMFATE_Sold;
+    }
+    if (have) {
+        SummaryRow* row = summaryrowCreate(true);
+        strDup(&row->name, langGet(self->ss, _S"summary_start"));
+        strDup(&row->shortname, langGet(self->ss, _S"summary_start_short"));
+        strDup(&row->tip, langGet(self->ss, _S"summary_start_tip"));
+        saPushC(&self->rows, object, &row);
+
+        if (!isFolded(self, 0)) {
+            foreach (sarray, idx, SummaryLine*, line, summary->start) {
+                if (line->fate >= SUMFATE_Sold)
+                    addRow(self, summaryrowCreateLine(self->ss, data, line));
+            }
+        }
+    }
+
+    foreach (sarray, idx, SummarySector*, sec, summary->sectors) {
+        addRow(self, summaryrowCreateSector(self->ss, data, run, sec));
+        if (isFolded(self, sec->sectorpoint))
+            continue;
+        SummaryRow* upgrades = summaryrowCreateUpgrades(self->ss, data, sec);
+        if (upgrades)
+            addRow(self, upgrades);
+        foreach (sarray, lidx, SummaryLine*, line, sec->lines) {
+            addRow(self, summaryrowCreateLine(self->ss, data, line));
+        }
+    }
+}
+
+// -------- Where they are
+
+// Goes by the whole panel. If it went by the part beside the scroll bar, then a bar that takes less
+// room could make the scroll bar go away, and then need it again.
+static SummaryWidth panelWidth(RunSummaryPanel* self)
+{
+    int32 w = uiWidgetRect(CxUiWidget(self->box)).w;
+    if (w >= cxuiPx(self->canvas, WIDTH_WIDE))
+        return WIDTH_Wide;
+    return w < cxuiPx(self->canvas, WIDTH_NARROW) ? WIDTH_Narrow : WIDTH_Normal;
+}
+
+// What there is for the upgrades whether the scroll bar is there or not, for the same reason
+static int32 stripWidth(RunSummaryPanel* self)
+{
+    return uiWidgetRect(CxUiWidget(self->box)).w - cxuiPx(self->canvas, SCROLL_WIDTH);
+}
+
+static float32 stripScale(RunSummaryPanel* self)
+{
+    return cxuiPx(self->canvas, 96) / 96.0f;
+}
+
+static int32 rowHeight(RunSummaryPanel* self, SummaryRow* row, SummaryWidth width)
+{
+    if (saSize(row->upgrades) > 0)
+        return upgradeStripHeight(row, stripWidth(self), stripScale(self));
+    if (!row->bar)
+        return cxuiPx(self->canvas, LINE_HEIGHT);
+
+    // the last pixel keeps bars apart
+    int32 lines = width == WIDTH_Wide || row->sectorpoint == 0 ? 1 : 2;
+    return cxuiPx(self->canvas, BAR_LINE) * lines + cxuiPx(self->canvas, BAR_PAD) * 2 +
+        cxuiPx(self->canvas, 1);
+}
+
+static void updateScroll(RunSummaryPanel* self)
+{
+    CxUiSize sz = { 0 };
+    if (!cxuiCanvasSize(self->canvas, &sz) || sz.h <= 0)
+        return;
+
+    int32 all          = 0;
+    SummaryWidth width = panelWidth(self);
+    foreach (sarray, idx, SummaryRow*, row, self->rows) {
+        all += rowHeight(self, row, width);
+    }
+    cxuiDScrollBarSetRange(self->scroll, all, sz.h);
+    if (self->follow)
+        cxuiDScrollBarSetPos(self->scroll, all);
+}
+
+// Remembers if the end is in view after the user has scrolled
+static void scrolled(RunSummaryPanel* self)
+{
+    int64 pos = cxuiDScrollBarPos(self->scroll);
+    cxuiDScrollBarSetPos(self->scroll, INT32_MAX);
+    self->follow = pos == cxuiDScrollBarPos(self->scroll);
+    cxuiDScrollBarSetPos(self->scroll, pos);
+    cxuiCanvasInvalidateAll(self->canvas);
+}
+
+static int32 rowAt(RunSummaryPanel* self, int32 y)
+{
+    int32 top          = -(int32)cxuiDScrollBarPos(self->scroll);
+    SummaryWidth width = panelWidth(self);
+    foreach (sarray, idx, SummaryRow*, row, self->rows) {
+        int32 h = rowHeight(self, row, width);
+        if (y >= top && y < top + h)
+            return idx;
+        top += h;
+    }
+    return -1;
+}
+
+static void setHover(RunSummaryPanel* self, int32 row)
+{
+    SummaryRow* at = row >= 0 && row < saSize(self->rows) ? self->rows.a[row] : NULL;
+    self->hover    = at ? row : -1;
+    cxuiWidgetSetTip(self->canvas, at ? at->tip : NULL);
+    cxuiCanvasSetCursor(self->canvas, at && at->bar ? CXUI_CURSOR_Hand : CXUI_CURSOR_Arrow);
+    cxuiCanvasInvalidateAll(self->canvas);
+}
+
+static void rebuild(RunSummaryPanel* self)
+{
+    saClear(&self->rows);
+
+    RunInfo* run            = subspaceRun(self->ss);
+    GameData* data          = subspaceData(self->ss);
+    SummaryTracker* summary = run ? runinfoGetSummary(run) : NULL;
+    if (run && (run->runid != self->runid || run->startTime != self->runstart)) {
+        self->runid    = run->runid;
+        self->runstart = run->startTime;
+        saClear(&self->folded);
+        // the newest of a run in progress is at the end, and one that is over starts at the top
+        self->follow = runinfoIsRecording(run);
+        cxuiDScrollBarSetPos(self->scroll, 0);
+    }
+    // without the game's files the names in the log have to do
+    if (!data)
+        data = gamedataCreate();
+    if (summary) {
+        withReadLock (&summary->lock) {
+            addRows(self, data, run, summary);
+        }
+    }
+    objRelease(&summary);
+    objRelease(&data);
+    objRelease(&run);
+
+    updateScroll(self);
+    setHover(self, self->hover);
+}
+
+// -------- Drawing
+
+// Draws a picture that has the right size already, and returns its width
+static int32 drawImageAt(CxUiDraw* d, CxUiImage* img, int32 x, int32 y, int32 h)
+{
+    if (!img)
+        return 0;
+
+    CxUiSize sz = cxuiImageSize(img);
+    cxuiDrawImage(d, img, NULL, (CxUiRect){ x, y + (h - sz.h) / 2, sz.w, sz.h });
+    return sz.w;
+}
+
+typedef struct BarCell {
+    strref game;    // picture of the game's
+    strref image;   // or ours
+    string text;
+    CxUiColor color;
+    int32 weight;   // how much of the width it gets
+} BarCell;
+
+static CxUiImage* cellImage(RunSummaryPanel* self, BarCell* cell, float32 scale)
+{
+    int32 icon = cxuiPx(self->canvas, BAR_ICON);
+    return cell->game ?
+        ssuiGameImage(self->ui, _S"Resource", cell->game, scale, icon * 2, icon) :
+        ssuiImage(self->ui, cell->image, scale);
+}
+
+static void drawCell(RunSummaryPanel* self, CxUiDraw* d, BarCell* cell, CxUiRect box)
+{
+    int32 w = drawImageAt(d, cellImage(self, cell, cxuiDrawScale(d)), box.x, box.y, box.h);
+    w += cxuiPx(self->canvas, 3);
+    cxuiDrawTextBox(d,
+                    cxuiWidgetFont(self->canvas),
+                    (CxUiRect){ box.x + w, box.y, box.w - w, box.h },
+                    cell->text,
+                    CXUI_TEXT_Left | CXUI_TEXT_Middle,
+                    cell->color);
+}
+
+static int32 cellWidth(RunSummaryPanel* self, BarCell* cell, float32 scale)
+{
+    int32 ret      = cxuiFontAdvance(cxuiWidgetFont(self->canvas), cell->text);
+    CxUiImage* img = cellImage(self, cell, scale);
+    if (img)
+        ret += cxuiImageSize(img).w + cxuiPx(self->canvas, 3);
+    return ret;
+}
+
+static void drawCells(RunSummaryPanel* self, CxUiDraw* d, SummaryTotals* tot, bool narrow,
+                      CxUiRect box)
+{
+    BarCell cells[4] = { 0 };
+    int32 n = 0, weights = 0;
+
+    if (tot->haveresources) {
+        cells[n]   = (BarCell){ .game = _S"fuel", .color = colorText, .weight = 22 };
+        summaryFormatChange(&cells[n++].text, tot->fuel.end - tot->fuel.start);
+        cells[n]   = (BarCell){ .game = _S"missiles", .color = colorText, .weight = 26 };
+        summaryFormatChange(&cells[n++].text, tot->missiles.end - tot->missiles.start);
+        cells[n]   = (BarCell){ .game = _S"drones", .color = colorText, .weight = 21 };
+        summaryFormatChange(&cells[n++].text, tot->drones.end - tot->drones.start);
+    }
+    if (tot->havehull && (!narrow || !tot->haveresources)) {
+        cells[n]       = (BarCell){ .image = _S"hull", .weight = 15 };
+        cells[n].color = summaryHullColor(tot->hull);
+        strFromInt32(&cells[n++].text, tot->hull, 10);
+    }
+
+    // leave out the last ones when there isn't enough room for all
+    bool fits = false;
+    while (n > 0 && !fits) {
+        fits    = true;
+        weights = 0;
+        for (int32 i = 0; i < n; i++) weights += cells[i].weight;
+        for (int32 i = 0; i < n; i++)
+            fits = fits && cellWidth(self, &cells[i], cxuiDrawScale(d)) <=
+                    box.w * cells[i].weight / weights;
+        if (!fits)
+            strDestroy(&cells[--n].text);
+    }
+
+    int32 x = 0;
+    for (int32 i = 0; i < n; i++) {
+        int32 left = box.w * x / weights, right = box.w * (x + cells[i].weight) / weights;
+        drawCell(self, d, &cells[i], (CxUiRect){ box.x + left, box.y, right - left, box.h });
+        x += cells[i].weight;
+        strDestroy(&cells[i].text);
+    }
+}
+
+// Draws a number at the right end of a box, and returns what is left of the box
+static CxUiRect drawCount(RunSummaryPanel* self, CxUiDraw* d, strref image, int32 count,
+                          CxUiRect box)
+{
+    BarCell cell = { .image = image, .color = colorText };
+    strFromInt32(&cell.text, count, 10);
+    int32 w = max(cxuiPx(self->canvas, COUNT_COLUMN), cellWidth(self, &cell, cxuiDrawScale(d)));
+    drawCell(self, d, &cell, (CxUiRect){ box.x + box.w - w, box.y, w, box.h });
+    strDestroy(&cell.text);
+    box.w -= w + cxuiPx(self->canvas, 4);
+    return box;
+}
+
+static void drawBar(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, SummaryWidth width,
+                    CxUiRect box)
+{
+    CxUiCanvas* cv = self->canvas;
+    CxUiFont* font = uiFontFor(&self->barfont, CxUiWidget(cv), UI_FONT_SANS, 9, CXUI_FONT_Bold);
+    int32 pad = cxuiPx(cv, 5), gap = cxuiPx(cv, 4), h = cxuiPx(cv, BAR_LINE);
+    int32 x = box.x + pad, y = box.y + cxuiPx(cv, BAR_PAD), right = box.x + box.w - pad;
+    strref name = width == WIDTH_Narrow ? row->shortname : row->name;
+    flags_t how = CXUI_TEXT_Left | CXUI_TEXT_Middle;
+
+    cxuiDrawFill(d,
+                 box.x,
+                 box.y,
+                 box.w,
+                 box.h - cxuiPx(cv, 1),
+                 row->sectorpoint ? colorBar : colorBarStart);
+
+    if (row->sectorpoint == 0) {
+        uiTextDrawFit(d, font, (CxUiRect){ x, y, right - x, h }, name, how, colorText);
+        return;
+    }
+
+    int32 numw = max(cxuiFontAdvance(font, row->number), cxuiPx(cv, 14)) + gap;
+    cxuiDrawTextBox(d, font, (CxUiRect){ x, y, numw, h }, row->number, how, colorBarNumber);
+
+    // stores and beacons are always at the right; the name goes before the stores if it's narrow
+    CxUiRect rest = { x + numw, y, right - x - numw, h };
+    if (row->beacons > 0)
+        rest = drawCount(self, d, _S"beacon", row->beacons, rest);
+    if (row->totals.havestores &&
+        (width != WIDTH_Narrow ||
+         cxuiFontAdvance(font, name) + cxuiPx(cv, COUNT_COLUMN) + gap <= rest.w))
+        rest = drawCount(self, d, _S"store", row->totals.stores, rest);
+
+    if (width == WIDTH_Wide) {
+        int32 namew = rest.w * 2 / 5;
+        uiTextDrawFit(d, font, (CxUiRect){ rest.x, y, namew, h }, name, how, colorText);
+        drawCells(self,
+                  d,
+                  &row->totals,
+                  false,
+                  (CxUiRect){ rest.x + namew + gap, y, rest.w - namew - gap, h });
+    } else {
+        uiTextDrawFit(d, font, rest, name, how, colorText);
+        drawCells(self,
+                  d,
+                  &row->totals,
+                  width == WIDTH_Narrow,
+                  (CxUiRect){ x, y + h, box.w - pad * 2, h });
+    }
+}
+
+static void drawLine(RunSummaryPanel* self, CxUiDraw* d, SummaryRow* row, SummaryWidth width,
+                     CxUiRect box, bool hover)
+{
+    CxUiCanvas* cv = self->canvas;
+    CxUiFont* font = cxuiWidgetFont(cv);
+    float32 scale  = cxuiDrawScale(d);
+    int32 edge = max(cxuiPx(cv, 1), 1), h = box.h - edge;
+    flags_t middle = CXUI_TEXT_Middle;
+
+    if (hover)
+        cxuiDrawFill(d, box.x, box.y, box.w, h, colorLineHover);
+    cxuiDrawFill(d, box.x, box.y + h, box.w, edge, colorLineEdge);
+
+    // the picture goes in the middle of its column
+    int32 column   = cxuiPx(cv, width == WIDTH_Narrow ? ICON_COLUMN_NARROW : ICON_COLUMN);
+    CxUiImage* img = row->icontype ? ssuiGameImage(self->ui,
+                                                   row->icontype,
+                                                   row->iconname,
+                                                   scale,
+                                                   column - cxuiPx(cv, ICON_PAD),
+                                                   cxuiPx(cv, ICON_HEIGHT)) :
+                                     ssuiImage(self->ui, row->image, scale);
+    if (img)
+        drawImageAt(d,
+                    img,
+                    box.x + cxuiPx(cv, 2) + (column - cxuiImageSize(img).w) / 2,
+                    box.y,
+                    h);
+
+    int32 x = box.x + column + cxuiPx(cv, 5), right = box.x + box.w - cxuiPx(cv, 2);
+
+    // a name may have that column in a narrow panel if nothing is there
+    if (row->fateimage || width != WIDTH_Narrow)
+        right -= cxuiPx(cv, FATE_COLUMN);
+    if (row->fateimage) {
+        int32 w = drawImageAt(d, ssuiImage(self->ui, row->fateimage, scale), right, box.y, h) +
+            cxuiPx(cv, 4);
+        cxuiDrawTextBox(d,
+                        font,
+                        (CxUiRect){ right + w, box.y, cxuiPx(cv, FATE_COLUMN) - w, h },
+                        row->fatesector,
+                        CXUI_TEXT_Left | middle,
+                        row->fatecolor);
+    }
+
+    if (width != WIDTH_Narrow && !strEmpty(row->price)) {
+        int32 w = cxuiFontAdvance(font, row->price), gap = cxuiPx(cv, 6);
+        cxuiDrawTextBox(d,
+                        font,
+                        (CxUiRect){ right - gap - w, box.y, w, h },
+                        row->price,
+                        CXUI_TEXT_Right | middle,
+                        colorPrice);
+        right -= w + gap * 2;
+    }
+
+    uiTextDrawFit(d,
+                  font,
+                  (CxUiRect){ x, box.y, right - x, h },
+                  row->name,
+                  CXUI_TEXT_Left | middle,
+                  row->color);
+}
+
+static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
+{
+    RunSummaryPanel* self = stvlNextPtr(cvars);
+    CxUiSize sz           = cxuiDrawSize(ev->draw);
+    SummaryWidth width    = panelWidth(self);
+
+    cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorPanel);
+
+    int32 y = -(int32)cxuiDScrollBarPos(self->scroll);
+    foreach (sarray, idx, SummaryRow*, row, self->rows) {
+        CxUiRect box = { 0, y, sz.w, rowHeight(self, row, width) };
+        y += box.h;
+        if (y <= 0)
+            continue;
+        if (box.y >= sz.h)
+            break;
+        if (row->bar)
+            drawBar(self, ev->draw, row, width, box);
+        else if (saSize(row->upgrades) > 0)
+            upgradeStripDraw(self->ui,
+                             ev->draw,
+                             cxuiWidgetFont(self->canvas),
+                             row,
+                             box,
+                             stripWidth(self),
+                             stripScale(self));
+        else
+            drawLine(self, ev->draw, row, width, box, idx == self->hover);
+    }
+
+    return CXUI_Handled;
+}
+
+// -------- Events
+
+static bool postedScroll(stvlist* cvars, stvlist* args)
+{
+    RunSummaryPanel* self = stvlAtObj(cvars, 0, RunSummaryPanel);
+    updateScroll(self);
+    cxuiCanvasInvalidateAll(self->canvas);
+    return true;
+}
+
+static CxUiResult onResize(stvlist* cvars, CxUiResizeEvent* ev)
+{
+    RunSummaryPanel* self = stvlNextPtr(cvars);
+    // the scroll bar can't be shown while the window is being laid out
+    cxuiPost(closureCreate(postedScroll, stvar(object, self)));
+    cxuiCanvasInvalidateAll(self->canvas);
+    return CXUI_Default;
+}
+
+static CxUiResult onScroll(stvlist* cvars, CxUiScrollEvent* ev)
+{
+    scrolled(stvlNextPtr(cvars));
+    return CXUI_Handled;
+}
+
+static CxUiResult onWheel(stvlist* cvars, CxUiWheelEvent* ev)
+{
+    RunSummaryPanel* self = stvlNextPtr(cvars);
+    cxuiDScrollBarSetPos(self->scroll,
+                         cxuiDScrollBarPos(self->scroll) +
+                             (int32)(ev->dy * SCROLL_LINES * cxuiPx(self->canvas, LINE_HEIGHT)));
+    scrolled(self);
+    setHover(self, rowAt(self, ev->y));
+    return CXUI_Handled;
+}
+
+static CxUiResult onMouse(stvlist* cvars, CxUiMouseEvent* ev)
+{
+    RunSummaryPanel* self = stvlNextPtr(cvars);
+    int32 row             = ev->action == CXUI_MOUSE_Leave ? -1 : rowAt(self, ev->y);
+
+    if (row != self->hover)
+        setHover(self, row);
+
+    // a bar folds away the lines of its sector
+    if (ev->button == CXUI_BTN_Left &&
+        (ev->action == CXUI_MOUSE_Down || ev->action == CXUI_MOUSE_DoubleClick) && row >= 0 &&
+        self->rows.a[row]->bar) {
+        int64 sectorpoint = self->rows.a[row]->sectorpoint;
+        if (!saFindRemove(&self->folded, int64, sectorpoint))
+            saPush(&self->folded, int64, sectorpoint);
+        self->follow = false;
+        rebuild(self);
+    }
+    return CXUI_Handled;
+}
+
+void RunSummaryPanel_onUpdate(_In_ RunSummaryPanel* self, _In_opt_ strref event, stvlist* params)
+{
+    rebuild(self);
+}
+
+extern bool Panel_update(_In_ Panel* self);   // parent
+#define parent_update() Panel_update((Panel*)(self))
+bool RunSummaryPanel_update(_In_ RunSummaryPanel* self)
+{
+    rebuild(self);
+    return true;
 }
 
 extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool RunSummaryPanel_make(_In_ RunSummaryPanel* self)
 {
-    self->h = IupBackgroundBox(IupVbox(IupHbox(IupFill(), NULL), IupFill(), NULL));
-    IupSetAttribute(self->h, "BGCOLOR", panelbg);
+    self->canvas = cxuiCanvasCreate(NULL);
+    cxuiWidgetSetExpand(self->canvas, CXUI_EXPAND_Both);
+    cxuiOnPaint(self->canvas, onPaint, stvar(ptr, self));
+    cxuiOnResize(self->canvas, onResize, stvar(ptr, self));
+    cxuiOnWheel(self->canvas, onWheel, stvar(ptr, self));
+    cxuiOnMouse(self->canvas, onMouse, stvar(ptr, self));
 
+    self->scroll = cxuiDScrollBarCreate(
+        &(CxUiDScrollBarDesc){ .orient = CXUI_ORIENT_V, .autoHide = true });
+    CxUiPalette* dark = cxuiPaletteDark();
+    CxUiPalette* pal  = cxuiPaletteClone(dark);
+    cxuiPaletteSetColor(pal, CXUI_PAL_ScrollTrack, colorPanel);
+    cxuiWidgetSetPalette(self->scroll, pal);
+    objRelease(&pal);
+    objRelease(&dark);
+    cxuiOnScroll(self->scroll, onScroll, stvar(ptr, self));
+
+    self->box = cxuiBoxCreate(NULL);
+    cxuiWidgetSetExpand(self->box, CXUI_EXPAND_Both);
+    cxuiContainerAppend(self->box, self->canvas);
+    cxuiContainerAppend(self->box, self->scroll);
+    self->h = objAcquire(CxUiWidget(self->box));
+
+    ssuiListen(self->ui, self, RunSummaryPanel_onUpdate, _S"Summary_Update");
+
+    rebuild(self);
     return parent_make();
+}
+
+void RunSummaryPanel_destroy(_In_ RunSummaryPanel* self)
+{
+    // Autogen begins -----
+    objRelease(&self->box);
+    objRelease(&self->canvas);
+    objRelease(&self->scroll);
+    objRelease(&self->barfont);
+    saDestroy(&self->rows);
+    saDestroy(&self->folded);
+    // Autogen ends -------
 }
 
 // Autogen begins -----

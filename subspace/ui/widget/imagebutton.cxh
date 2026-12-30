@@ -1,0 +1,25 @@
+#include "ui/subspaceui.cxh"
+
+typedef void (*uiActionFn)(SubspaceUI *ui);
+
+class CxUiCanvas;
+
+// A button that is only an image, with others for when it is under the mouse or disabled
+class ImageButton {
+    SubspaceUI *ui;
+    object[CxUiCanvas] canvas;
+    uiActionFn action;
+
+    string image;
+    string hoverimage;
+    string disabledimage;
+
+    bool hover;
+    bool pressed;
+    bool focus;         // by the keyboard
+    CxUiPoint at;       // where the last click was, the middle for a key
+
+    factory create(SubspaceUI *ui, strref tip, uiActionFn action);
+    void setImages(strref image, strref hover, strref disabled);
+    void setEnabled(bool enabled);
+}

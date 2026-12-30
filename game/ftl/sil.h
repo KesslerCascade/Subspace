@@ -1,11 +1,14 @@
 #pragma once
 
 #include "ftl/ftl.h"
+#include "ftl/struct.h"
 #include "ftl/sil_osdep.h"
 #include "hook/function.h"
 
 typedef struct IDArray IDArray;
 typedef struct UserDataParams UserDataParams;
+typedef struct PackageModuleInfo PackageModuleInfo;
+typedef struct SysFile SysFile;
 
 // global SIL functions
 typedef void* (*FUNCTYPE(texture_lock_readonly))(int texture_id);
@@ -50,3 +53,30 @@ typedef int (*FUNCTYPE(sys_graphics_read_pixels))(int x, int y, int w, int h, in
 DECLFUNC(sys_graphics_read_pixels);
 #define sys_graphics_read_pixels(x, y, w, h, stride, buffer) \
     FCALL(ftlbase, sys_graphics_read_pixels, x, y, w, h, stride, buffer);
+
+// Packages, such as ftl.dat. Each has a set of functions that find its files.
+typedef int (*PackageInitFunc)(PackageModuleInfo* module);
+typedef void (*PackageListStartFunc)(PackageModuleInfo* module);
+typedef const char* (*PackageListNextFunc)(PackageModuleInfo* module);
+typedef int (*PackageFileInfoFunc)(PackageModuleInfo* module, const char* path, SysFile** file_ret,
+                                   int64_t* pos_ret, int* len_ret, int* comp_ret, int* size_ret);
+
+typedef PackageModuleInfo* (*FUNCTYPE(pkg_create_instance))(const char* path, const char* prefix);
+DECLFUNC(pkg_create_instance);
+#define pkg_create_instance(path, prefix) FCALL(ftlbase, pkg_create_instance, path, prefix)
+
+typedef int (*FUNCTYPE(resource_register_package))(PackageModuleInfo* module);
+DECLFUNC(resource_register_package);
+
+DECLSYM(PackageModuleInfo_init_offset);
+#define PackageModuleInfo_init(module) \
+    (MEMBER(ftlbase, PackageModuleInfo, module, PackageInitFunc, init))
+DECLSYM(PackageModuleInfo_list_files_start_offset);
+#define PackageModuleInfo_list_files_start(module) \
+    (MEMBER(ftlbase, PackageModuleInfo, module, PackageListStartFunc, list_files_start))
+DECLSYM(PackageModuleInfo_list_files_next_offset);
+#define PackageModuleInfo_list_files_next(module) \
+    (MEMBER(ftlbase, PackageModuleInfo, module, PackageListNextFunc, list_files_next))
+DECLSYM(PackageModuleInfo_file_info_offset);
+#define PackageModuleInfo_file_info(module) \
+    (MEMBER(ftlbase, PackageModuleInfo, module, PackageFileInfoFunc, file_info))

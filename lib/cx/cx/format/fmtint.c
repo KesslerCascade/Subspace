@@ -1,40 +1,49 @@
+#include "cx/string/string_private.h"
 #include "format_private.h"
 #include "cx/utils/compare.h"
-#include "cx/string/string_private.h"
+
+// string constants that are used in parsing
+STR_CONST(kFmtOptPrefix, "prefix");
+STR_CONST(kFmtOptUtfChar, "utfchar");
+STR_CONST(kFmtOptHex, "hex");
+STR_CONST(kFmtOptOctal, "octal");
+STR_CONST(kFmtOptBinary, "binary");
+STR_CONST(kFmtOptBase, "base:");
+STR_CONST(kFmtOptMin, "min:");
 
 enum IntOpts {
-    FMT_IntMin      = 0x00010000,
-    FMT_IntPrefix   = 0x00020000,
-    FMT_IntUtfChar  = 0x00040000,
+    FMT_IntMin     = 0x00010000,
+    FMT_IntPrefix  = 0x00020000,
+    FMT_IntUtfChar = 0x00040000,
 };
 
 _Use_decl_annotations_
-bool _fmtParseIntOpt(FMTVar *v, strref opt)
+bool _fmtParseIntOpt(FMTVar* v, strref opt)
 {
     uint32 val;
-    if (strEq(opt, _S"prefix")) {
+    if (strEq(opt, kFmtOptPrefix)) {
         v->flags |= FMT_IntPrefix;
         return true;
-    } else if (strEq(opt, _S"utfchar")) {
+    } else if (strEq(opt, kFmtOptUtfChar)) {
         v->flags |= FMT_IntUtfChar;
         return true;
-    } else if (strEq(opt, _S"hex")) {
+    } else if (strEq(opt, kFmtOptHex)) {
         v->fmtdata[0] = 16;
         return true;
-    } else if (strEq(opt, _S"octal")) {
+    } else if (strEq(opt, kFmtOptOctal)) {
         v->fmtdata[0] = 8;
         return true;
-    } else if (strEq(opt, _S"binary")) {
+    } else if (strEq(opt, kFmtOptBinary)) {
         v->fmtdata[0] = 2;
         return true;
-    } else if (strBeginsWith(opt, _S"base:")) {
+    } else if (strBeginsWith(opt, kFmtOptBase)) {
         strSubStr(&v->tmp, opt, 5, strEnd);
-        if (strToUInt32(&val, v->tmp, 10, true) && val >= 2 && val <= 36)
+        if (strToUInt32(&val, v->tmp, 10, STRNUM_NoTrailing) && val >= 2 && val <= 36)
             v->fmtdata[0] = val;
         return true;
-    } else if (strBeginsWith(opt, _S"min:")) {
+    } else if (strBeginsWith(opt, kFmtOptMin)) {
         strSubStr(&v->tmp, opt, 4, strEnd);
-        if (strToUInt32(&val, v->tmp, 10, true)) {
+        if (strToUInt32(&val, v->tmp, 10, STRNUM_NoTrailing)) {
             v->flags |= FMT_IntMin;
             v->fmtdata[1] = val;
         }
@@ -44,7 +53,7 @@ bool _fmtParseIntOpt(FMTVar *v, strref opt)
 }
 
 _Use_decl_annotations_
-bool _fmtParseIntFinalize(FMTVar *v)
+bool _fmtParseIntFinalize(FMTVar* v)
 {
     // default to base 10
     if (v->fmtdata[0] == 0)
@@ -63,37 +72,37 @@ bool _fmtParseIntFinalize(FMTVar *v)
 }
 
 _Use_decl_annotations_
-bool _fmtInt(FMTVar *v, string *out)
+bool _fmtInt(FMTVar* v, string* out)
 {
     uint64 val = 0;
-    bool neg = false;
+    bool neg   = false;
     // explicitly use two's complement to make unsigned/positive and handle the edge case
     // see also strnum_int.c
-    switch (stGetId(v->type)) {
+    switch (v->type->id) {
     case stTypeId(int8):
         neg = *(int8*)v->data < 0;
-        val = neg ? ((uint8)~*(uint8*)v->data + 1) : *(uint8*)v->data;
+        val = neg ? ((uint8) ~*(uint8*)v->data + 1) : *(uint8*)v->data;
         break;
     case stTypeId(uint8):
         val = *(uint8*)v->data;
         break;
     case stTypeId(int16):
         neg = *(int16*)v->data < 0;
-        val = neg ? ((uint16)~*(uint16*)v->data + 1) : *(uint16*)v->data;
+        val = neg ? ((uint16) ~*(uint16*)v->data + 1) : *(uint16*)v->data;
         break;
     case stTypeId(uint16):
         val = *(uint16*)v->data;
         break;
     case stTypeId(int32):
         neg = *(int32*)v->data < 0;
-        val = neg ? ((uint32)~*(uint32*)v->data + 1) : *(uint32*)v->data;
+        val = neg ? ((uint32) ~*(uint32*)v->data + 1) : *(uint32*)v->data;
         break;
     case stTypeId(uint32):
         val = *(uint32*)v->data;
         break;
     case stTypeId(int64):
         neg = *(int64*)v->data < 0;
-        val = neg ? ((uint64)~*(uint64*)v->data + 1) : *(uint64*)v->data;
+        val = neg ? ((uint64) ~*(uint64*)v->data + 1) : *(uint64*)v->data;
         break;
     case stTypeId(uint64):
         val = *(uint64*)v->data;
@@ -112,17 +121,22 @@ bool _fmtInt(FMTVar *v, string *out)
     }
 
     uint8 buf[STRNUM_INTBUF];
-    char sign = 0;
+    char sign      = 0;
     char prefix[2] = { 0 };
     uint32 buflen, pfxlen = 0;
-    uint8 *p;
+    uint8* p;
     // we always pass positive unsigned values to strFromNum because extra leading zeros
     // may need to be added after the sign
-    p = _strnum_u64toa(buf, &buflen, val, (uint16)v->fmtdata[0], (v->flags & FMT_IntMin) ? (uint32)v->fmtdata[1] : 0,
-                   false, v->flags & FMTVar_Upper);
+    p = _strnum_u64toa(buf,
+                       &buflen,
+                       val,
+                       (uint16)v->fmtdata[0],
+                       (v->flags & FMT_IntMin) ? (uint32)v->fmtdata[1] : 0,
+                       false,
+                       v->flags & FMTVar_Upper);
 
     if (neg)
-        sign = '-';         // TODO: localization
+        sign = '-';   // TODO: localization
     else if (v->flags & FMTVar_SignAlways)
         sign = '+';
     else if (v->flags & FMTVar_SignPrefix)
@@ -131,20 +145,20 @@ bool _fmtInt(FMTVar *v, string *out)
     if (v->flags & FMT_IntPrefix) {
         if (v->fmtdata[0] == 8 && p[0] != '0') {
             prefix[0] = '0';
-            pfxlen = 1;
+            pfxlen    = 1;
         } else if (v->fmtdata[0] == 16) {
             prefix[0] = '0';
             prefix[1] = 'x';
-            pfxlen = 2;
+            pfxlen    = 2;
         }
     }
 
     strClear(out);
     uint32 totallen = buflen + pfxlen + (sign ? 1 : 0);
-    uint32 width = clamplow(v->width, 0);
-    uint32 diff = width - totallen;
-    uint8 *obuf = strBuffer(out, max(totallen, width));
-    uint8 *start = obuf;
+    uint32 width    = clamplow(v->width, 0);
+    uint32 diff     = width - totallen;
+    uint8* obuf     = strBuffer(out, max(totallen, width));
+    uint8* start    = obuf;
 
     // integers never truncate to width, only expand
     if (totallen < width) {
@@ -166,8 +180,7 @@ bool _fmtInt(FMTVar *v, string *out)
 
     if (sign != 0)
         *start++ = sign;
-    for (uint32 i = 0; i < pfxlen; i++)
-        *start++ = prefix[i];
+    for (uint32 i = 0; i < pfxlen; i++) *start++ = prefix[i];
 
     if (totallen < width && (v->flags & FMTVar_LeadingZeros)) {
         // finally do this after the sign/prefix

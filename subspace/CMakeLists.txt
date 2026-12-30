@@ -1,4 +1,4 @@
-cmake_minimum_required (VERSION 3.21)
+cmake_minimum_required (VERSION 3.24)
 
 include (../lib/cx/cmake/organize_targets.cmake)
 
@@ -32,22 +32,30 @@ set(SUBSPACE_AUTOGEN
     db/dbstmt.cxh
     feature/feature.cxh
     feature/featureregistry.cxh
+    feature/combatlog/combatlog.cxh
     feature/frameadv/frameadv.cxh
     feature/infoblock/infoblock.cxh
     feature/infoblock/infoblockpage.cxh
     feature/numerichull/numerichull.cxh
     feature/practicemode/practicemode.cxh
+    feature/quantumslipstream/modbuild.cxh
+    feature/quantumslipstream/quantumslipstream.cxh
+    feature/quantumslipstream/quantumslipstreampage.cxh
     feature/runtracker/runtracker.cxh
     feature/runtracker/runtrackerpage.cxh
     feature/savemanager/savemanager.cxh
     feature/savemanager/savemanagerpage.cxh
     feature/screenshot/screenshot.cxh
     feature/screenshot/screenshotpage.cxh
+    feature/seededruns/seededruns.cxh
     feature/timewarp/timewarp.cxh
     feature/timewarp/timewarppage.cxh
     feature/tweaks/tweaks.cxh
     feature/tweaks/tweakspage.cxh
+    feature/weapontraining/weapontraining.cxh
+    gamedata/blueprint.cxh
     gamedata/gamedata.cxh
+    gamedata/loadblueprints.cxh
     gamedata/loadtext.cxh
     gamemgr/gameinst.cxh
     gamemgr/gamemgr.cxh
@@ -55,12 +63,15 @@ set(SUBSPACE_AUTOGEN
     kbmgr/keybind.cxh
     lang/langdb.cxh
     run/hulltracker.cxh
+    run/livelog.cxh
     run/logent.cxh
     run/logrelay.cxh
     run/runinfo.cxh
     run/scraptracker.cxh
     run/sectorinfo.cxh
+    run/summarytracker.cxh
     ui/subspaceui.cxh
+    update/updater.cxh
     ui/image/image.cxh
     ui/image/imageload.cxh
     ui/image/imageresample.cxh
@@ -68,21 +79,28 @@ set(SUBSPACE_AUTOGEN
     ui/page/features/featurespage.cxh
     ui/page/keybinds/keybindspage.cxh
     ui/page/setup/setuppage.cxh
+    ui/page/summaryimage/summaryimagepage.cxh
     ui/panel/panel.cxh
     ui/panel/gameinfo/gameinfopanel.cxh
     ui/panel/gameinfo/statlayoutinfo.cxh
     ui/panel/hullgraph/hullgraphpanel.cxh
     ui/panel/runsummary/runsummarypanel.cxh
+    ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
+    ui/panel/welcome/gamecard.cxh
     ui/panel/welcome/welcomepanel.cxh
-    ui/util/iupattrdispatch.cxh
-    ui/util/iuprefreshdispatch.cxh
-    ui/util/iupsetimagedispatch.cxh
+    ui/summaryimage/summaryimage.cxh
     ui/util/uiupdatedispatch.cxh
+    ui/widget/barchart.cxh
+    ui/widget/card.cxh
+    ui/widget/dock.cxh
+    ui/widget/flowtext.cxh
+    ui/widget/imagebutton.cxh
     ui/win/mainwin.cxh
     ui/win/runhistory.cxh
     ui/win/settingswin.cxh
+    ui/win/updatebar.cxh
     )
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
@@ -94,6 +112,7 @@ add_executable(subspace
     control/controltask.c
     control/cmds/cmdautosave.c
     control/cmds/cmdbeacon.c
+    control/cmds/cmdcombatlog.c
     control/cmds/cmdfeaturestate.c
     control/cmds/cmdgameready.c
     control/cmds/cmdgamestart.c
@@ -115,11 +134,15 @@ add_executable(subspace
     feature/feature.c
     feature/features.c
     feature/featureregistry.c
+    feature/combatlog/combatlog.c
     feature/frameadv/frameadv.c
     feature/infoblock/infoblock.c
     feature/infoblock/infoblockpage.c
     feature/numerichull/numerichull.c
     feature/practicemode/practicemode.c
+    feature/quantumslipstream/modbuild.c
+    feature/quantumslipstream/quantumslipstream.c
+    feature/quantumslipstream/quantumslipstreampage.c
     feature/runtracker/runtracker.c
     feature/runtracker/runtrackerpage.c
     feature/savemanager/savemanager.c
@@ -130,11 +153,15 @@ add_executable(subspace
     feature/screenshot/screenshotpage.c
     feature/screenshot/screenshotpng.c
     feature/screenshot/screenshotxmp.c
+    feature/seededruns/seededruns.c
     feature/timewarp/timewarp.c
     feature/timewarp/timewarppage.c
     feature/tweaks/tweaks.c
     feature/tweaks/tweakspage.c
+    feature/weapontraining/weapontraining.c
+    gamedata/blueprint.c
     gamedata/gamedata.c
+    gamedata/loadblueprints.c
     gamedata/loadtext.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
@@ -143,51 +170,79 @@ add_executable(subspace
     kbmgr/keymap.c
     lang/lang.c
     lang/langdb.c
+    run/combatdb.c
     run/hulltracker.c
+    run/livelog.c
     run/logent.c
+    run/logexport.c
+    run/logformat.c
+    run/logspec.c
     run/logrelay.c
     run/rundb.c
     run/runinfo.c
     run/runinforundir.c
     run/scraptracker.c
     run/sectorinfo.c
+    run/summarytracker.c
     ui/subspaceui.c
+    ui/image/gameimage.c
     ui/image/image.c
     ui/image/imageload.c
     ui/image/imageresample.c
     ui/image/resample.c
     ui/image/drivers/imagepng.c
     ui/image/drivers/imagesvg.c
+    ui/page/pageform.c
     ui/page/settingspage.c
     ui/page/features/featurespage.c
     ui/page/keybinds/keybindspage.c
     ui/page/setup/setuppage.c
+    ui/page/summaryimage/summaryimagepage.c
     ui/panel/panel.c
     ui/panel/gameinfo/gameinfopanel.c
     ui/panel/gameinfo/statlayoutinfo.c
     ui/panel/hullgraph/hullgraphpanel.c
+    ui/panel/hullgraph/hullseries.c
     ui/panel/runsummary/runsummarypanel.c
+    ui/panel/runsummary/summaryrow.c
+    ui/panel/runsummary/upgradestrip.c
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/sectordetail/sectordetailpanel.c
+    ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
-    ui/util/iupattrdispatch.c
-    ui/util/iuploadimage.c
-    ui/util/iuprefreshdispatch.c
-    ui/util/iupsetimagedispatch.c
-    ui/util/settip.c
+    ui/summaryimage/summaryimage.c
+    ui/util/runtext.c
     ui/util/uiupdatedispatch.c
+    ui/widget/barchart.c
+    ui/widget/bars.c
+    ui/widget/card.c
+    ui/widget/dock.c
+    ui/widget/flowtext.c
+    ui/widget/imagebutton.c
+    ui/widget/uitext.c
     ui/win/about.c
     ui/win/mainwin.c
     ui/win/mainwinlayout.c
     ui/win/mainwinmenu.c
     ui/win/quitconfirm.c
     ui/win/runhistory.c
+    ui/win/exportdialog.c
+    ui/win/seeddialog.c
     ui/win/settingswin.c
+    ui/win/updatebar.c
+    update/updatefetch.c
+    update/updateinfo.c
+    update/updater.c
     util/pathfilter.c
     util/pathsubst.c
+    win32/certtrust.c
+    win32/gamefinder.c
+    win32/keychar.c
     win32/process.c
     win32/subspace.manifest
     win32/subspace.rc
+    win32/uimenu.c
+    win32/updaterun.c
     win32/win32.c
     filesys.c
     log.c
@@ -201,7 +256,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx iupcontrols iupplot sqlite nanosvg nanosvgrast png_static libjpeg libexif libpkg cxml)
+target_link_libraries(subspace cx cxui cxhttp cxtls sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod cxml)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)
@@ -209,4 +264,5 @@ if(WIN32)
     target_compile_definitions(subspace PRIVATE SUBSYSTEM_WINDOWS _UNICODE UNICODE)
     target_compile_options(subspace PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
+    target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
 endif()

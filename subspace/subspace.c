@@ -4,24 +4,29 @@
 #include "control/controlserver.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
+#include "feature/quantumslipstream/quantumslipstream.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
+#include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
+#include "update/updater.h"
 
 #include <cx/debug.h>
+#include <cx/format.h>
 #include <cx/log.h>
 #include <cx/settings.h>
 #include <cx/sys.h>
+#include <cxui/entry.h>
 
-DEFINE_ENTRY_POINT
+CXUI_DEFINE_ENTRY_POINT;
 
 VFS* filesys;
 Subspace subspace = { .listenaddr = 0x7f000001 };
 
-#define SETTINGS_VER 1
+#define SETTINGS_VER 2
 
 static void parseArgs(Subspace* ss, VFS* vfs)
 {
@@ -46,6 +51,14 @@ static void parseArgs(Subspace* ss, VFS* vfs)
             int nport = 0;
             if (strToInt32(&nport, cmdArgs.a[i], 10, true))
                 ss->port = nport;
+        }
+        if (strEqi(cmdArgs.a[i], _S"-updateurl") && i < nargs - 1) {
+            i++;
+            strDup(&ss->updateurl, cmdArgs.a[i]);
+        }
+        if (strEqi(cmdArgs.a[i], _S"-updatekey") && i < nargs - 1) {
+            i++;
+            strDup(&ss->updatekey, cmdArgs.a[i]);
         }
     }
 }
@@ -174,7 +187,14 @@ bool subspaceLoadData(Subspace* ss, strref ftldir)
     bool ret        = false;
     GameData* ndata = gamedataCreate();
 
-    ret = gamedataLoad(ndata, ss, ss->rootfs, ftldir);
+    string ftldat = 0, overlay = 0;
+    QuantumSlipstream* qs = fregGet(QuantumSlipstream, ss->freg);
+    pathJoin(&ftldat, ftldir, FTLDAT_FILENAME);
+    if (qs)
+        quantumslipstreamOverlayFor(qs, &overlay, ftldat);
+    ret = gamedataLoad(ndata, ss, ss->rootfs, ftldir, overlay);
+    strDestroy(&ftldat);
+    strDestroy(&overlay);
 
     if (ret) {
         withWriteLock (&ss->lock) {
@@ -193,7 +213,7 @@ void subspaceUpdateUI(Subspace* ss)
     ssuiUpdate(ss->ui);
 }
 
-static upgradeSettings(SSDNode* settings)
+static void upgradeSettings(SSDNode* settings)
 {
     int curver    = ssdVal(int32, settings, _S"configver", 0);
     string tmpstr = 0;
@@ -202,14 +222,50 @@ static upgradeSettings(SSDNode* settings)
         // update user save override
         ssdStringOut(settings, _S"ftl/saveoverride", &tmpstr);
         if (strEq(tmpstr, _S"user/"))
-            ssdSet(settings, _S"ftl/saveoverride", false, stvar(string, _S"[User]"));
+            ssdSet(settings, _S"ftl/saveoverride", false, stvar(string, SAVEOVERRIDE_USER));
+    }
+
+    if (curver < 2) {
+        // The window size was in quarters of a character's 6 pixels of width and eighths of its 15
+        // of height, frame included. Now it's the inside, in device-independent pixels.
+        int32 width  = ssdVal(int32, settings, _S"ui/size/width", 0);
+        int32 height = ssdVal(int32, settings, _S"ui/size/height", 0);
+        if (width > 0 && height > 0) {
+            ssdSet(settings, _S"ui/size/width", false, stvar(int32, width * 6 / 4 - 16));
+            ssdSet(settings, _S"ui/size/height", false, stvar(int32, height * 15 / 8 - 39));
+        }
     }
 
     ssdSet(settings, _S"configver", false, stvar(int32, SETTINGS_VER));
     strDestroy(&tmpstr);
 }
 
-static void subspaceStartup(LogDest** pdeferredlogs)
+// Explains why something in Subspace's own folder can't be used, and exits
+static void folderError(strref fmt)
+{
+    string dir = 0, msg = 0;
+    pathToPlatform(&dir, subspace.basedir);
+    strFormat(&msg, fmt, stvar(string, dir));
+    fatalError(msg, false);
+}
+
+static void openDatabase(void)
+{
+    DbStatus status = dbOpen(subspace.db) ? dbCheck(subspace.db) : DB_Error;
+
+    if (status == DB_TooNew)
+        folderError(
+            _S
+            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}\\db");
+    if (status == DB_NoBackup)
+        folderError(
+            _S
+            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}\\db");
+    if (status != DB_Ready)
+        fatalError(_S"Failed to open database.", false);
+}
+
+static void subspaceStartup(void)
 {
     // Basic prerequisites
     rwlockInit(&subspace.lock);
@@ -237,11 +293,16 @@ static void subspaceStartup(LogDest** pdeferredlogs)
     upgradeSettings(subspace.settings);
 
     // 05 -------- Log file setup
-    if (!logOpen(subspace.fs, LOG_FILENAME, pdeferredlogs)) {
-        fatalError(
-            _S"Could not open log file. Please ensure there is only one copy of Subspace running.",
-            false);
+    if (!logOpen(subspace.fs, LOG_FILENAME)) {
+        string logpath = 0;
+        strConcat(&logpath, subspace.basedir, LOG_FILENAME);
+        if (fileInUse(logpath))
+            fatalError(_S"Subspace is already running.", false);
+        folderError(
+            _S
+            "Subspace can't write to its folder:\n\n${string}\n\nPlease move somewhere writable, such as your Documents folder or the desktop. Not under Program Files.");
     }
+    logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
     logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.basedir));
     if (subspace.devmode)
@@ -274,12 +335,11 @@ static void subspaceStartup(LogDest** pdeferredlogs)
 
     // 10 -------- Database
     subspace.db = dbCreate(&subspace);
-    if (!dbOpen(subspace.db) || !dbCheck(subspace.db)) {
-        fatalError(_S"Failed to open database.", false);
-    }
+    openDatabase();
 
-    // 11 -------- Log relay
-    subspace.runlog = logrelayCreate(&subspace);
+    // 11 -------- Log relay and live log
+    subspace.runlog  = logrelayCreate(&subspace);
+    subspace.livelog = livelogCreate(&subspace);
 
     // 12 -------- UI setup
     subspace.ui = ssuiCreate(&subspace);
@@ -293,29 +353,40 @@ static void subspaceStartup(LogDest** pdeferredlogs)
         fatalError(_S"Failed to start control server.", false);
     }
 
-    // 14 -------- Game data
+    // 14 -------- Updates
+    subspace.updater = updaterCreate(&subspace);
+
+    // 15 -------- Game data
     string ftldir = 0;
     ssdStringOut(subspace.settings, _S"ftl/exe", &ftldir);
     if (!strEmpty(ftldir)) {
+        // making an overlay takes a moment, so the data is loaded without one first
+        QuantumSlipstream* qs = fregGet(QuantumSlipstream, subspace.freg);
+        if (qs && !quantumslipstreamPrepare(qs, true))
+            quantumslipstreamChanged(qs);
+
         pathParent(&ftldir, ftldir);
         subspaceLoadData(&subspace, ftldir);
     }
     strDestroy(&ftldir);
 
     // Misc extra - startup validation
-    gmgrCheckStartupValidate(subspace.gmgr);
+    gmgrCheckGame(subspace.gmgr);
 }
 
 static void subspaceShutdown()
 {
-    // 15 -------- Running state
+    // 16 -------- Running state
     withWriteLock (&subspace.lock) {
         objRelease(&subspace.game);
         objRelease(&subspace.run);
     }
 
-    // 14 -------- Game data
+    // 15 -------- Game data
     objRelease(&subspace.data);
+
+    // 14 -------- Updates
+    updaterStop(subspace.updater);
 
     // 13 -------- Control Server shutdown
     cserverStop(subspace.svr);
@@ -323,7 +394,8 @@ static void subspaceShutdown()
     // 12 -------- UI teardown
     ssuiShutdown(subspace.ui);
 
-    // 11 -------- Log relay
+    // 11 -------- Log relay and live log
+    livelogStop(subspace.livelog);
     objRelease(&subspace.runlog);
 
     // 10 -------- Database shutdown
@@ -360,7 +432,9 @@ static void subspaceShutdown()
     eventDestroy(&subspace.notify);
 
     // Release some objects that were kept avialable during shutdown
+    objRelease(&subspace.updater);
     objRelease(&subspace.svr);
+    objRelease(&subspace.livelog);
     objRelease(&subspace.workq);
 
     // Final cleanup
@@ -372,9 +446,8 @@ int entryPoint()
     // do memory logging for crash dumps
     dbgLogEnable(LOG_Info);
 
-    // create defer buffer to capture any early log messages
-    LogDeferData* dd  = logDeferCreate();
-    LogDest* deferbuf = logDeferRegister(LOG_Debug, NULL, dd);
+    // capture early log messages for the log file, however long it takes to open it
+    logBootWindowBegin(LOG_Debug, 0, 0, -1);
 
     filesys = vfsCreateFromFS();
     if (!filesys)
@@ -395,13 +468,14 @@ int entryPoint()
         }
     }
 
-    subspaceStartup(&deferbuf);
+    subspaceStartup();
 
     do {
         subspace.reloadui = false;
         ssuiStart(subspace.ui);
         do {
             eventWaitTimeout(&subspace.notify, timeS(10));
+            updaterTick(subspace.updater);
         } while (!(subspace.exit || subspace.reloadui));
         ssuiStop(subspace.ui);
     } while (subspace.reloadui);

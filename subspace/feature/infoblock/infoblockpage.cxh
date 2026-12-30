@@ -5,19 +5,21 @@ class InfoBlock;
 class InfoBlockPage extends SettingsPage {
     InfoBlock *feature;
 
-    sa_string order;
-    sa_string orderdisabled;
+    sarray[string] order;
+    sarray[string] orderdisabled;
 
-    Ihandle *enabledlist;
-    Ihandle *disabledlist;
-    Ihandle *addbtn;
-    Ihandle *upbtn;
-    Ihandle *downbtn;
-    Ihandle *removebtn;
+    // these belong to h
+    CxUiList *enabledlist;
+    CxUiList *disabledlist;
+    CxUiButton *addbtn;
+    CxUiButton *upbtn;
+    CxUiButton *downbtn;
+    CxUiButton *removebtn;
 
     unbound void save();
 
     factory create(InfoBlock *feature, SubspaceUI *ui);
+    init();
     override make;
     override update;
 }

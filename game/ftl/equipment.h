@@ -18,6 +18,11 @@ typedef void (*FUNCTYPE(Equipment_AddDrone))(Equipment* self, DroneBlueprint* dr
                                              bool free, bool forceCargo);
 DECLFUNC(Equipment_AddDrone);
 
+typedef void (*FUNCTYPE(Equipment_MouseUp))(Equipment* self, int x, int y);
+DECLFUNC(Equipment_MouseUp);
+
+DECLSYM(EquipmentBox_GetItemValue);
+
 DECLSYM(Equipment_overcapacityBox_offset);
 DECLSYM(Equipment_overAugBox_offset);
 DECLSYM(Equipment_bOverCapacity_offset);

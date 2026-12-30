@@ -6,6 +6,8 @@
 #include <cx/string.h>
 #include "settings.h"
 
+STR_CONST(kSettingsSep, "/");
+
 SSDNode* setsOpen(VFS* vfs, strref path, int64 flush_interval)
 {
     SettingsTree* tree = settingstreeCreate();
@@ -27,6 +29,7 @@ SSDNode* setsOpen(VFS* vfs, strref path, int64 flush_interval)
     if (!sbufFilePRegisterPull(sb, file, false))
         goto out;
     ret = jsonParseTreeCustom(sb, SSDTree(tree));
+    sbufClose(sb);
 
     // Sanity check, for settings we require the root to be a hashtable using our derived class.
     // If it's not, because somebody replaced the json with one that has an array at the root or
@@ -48,13 +51,13 @@ out:
     _setsThreadCheck();
     _setsThreadWatch(ret);
 
-    vfsClose(file);
+    fileClose(&file);
     objRelease(&tree);
 
     return ret;
 }
 
-bool setsBind(SSDNode* sets, SetsBindSpec* bindings, void* base)
+bool setsBind(SSDNode* sets, const SetsBindSpec* bindings, void* base)
 {
     if (!sets || !bindings)
         return false;
@@ -65,9 +68,9 @@ bool setsBind(SSDNode* sets, SetsBindSpec* bindings, void* base)
 
     ssdLockedTransaction(sets)
     {
-        for (SetsBindSpec* cur = bindings; cur->name; cur++) {
+        for (const SetsBindSpec* cur = bindings; cur->name; cur++) {
             SSDNode* parent;
-            int32 slash = strFindR(cur->name, strEnd, _S"/");
+            int32 slash = strFindR(cur->name, strEnd, kSettingsSep);
             if (slash != -1) {
                 strSubStr(&pname, cur->name, 0, slash);
                 strSubStr(&sname, cur->name, slash + 1, strEnd);
@@ -84,7 +87,7 @@ bool setsBind(SSDNode* sets, SetsBindSpec* bindings, void* base)
             if (shn)
                 ret &= settingshashnodeBind(shn,
                                             sname,
-                                            cur->deftyp.type,
+                                            stvarType(&cur->deftyp),
                                             ((uint8*)base) + cur->offset,
                                             cur->deftyp.data,
                                             _ssdCurrentLockState);
@@ -113,11 +116,11 @@ void setsUnbindAll(SSDNode* sets)
 }
 
 // TODO: loads and saves settings into a variable without actually binding it
-bool setsImport(SSDNode* sets, SetsBindSpec* bindings, void* base)
+bool setsImport(SSDNode* sets, const SetsBindSpec* bindings, void* base)
 {
     return false;
 }
-bool setsExport(SSDNode* sets, SetsBindSpec* bindings, void* base)
+bool setsExport(SSDNode* sets, const SetsBindSpec* bindings, void* base)
 {
     return false;
 }

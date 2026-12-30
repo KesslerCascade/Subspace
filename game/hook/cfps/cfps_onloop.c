@@ -12,6 +12,9 @@ void subspace_CFPS_OnLoop_post(CFPS* self)
     if (gs.tweaksOverrideFPS)
         tweaksSetFrameTime();
 
+    if (tweaksUseFixedStep())
+        CFPS_SpeedFactor(self) = tweaksFixedSpeedFactor();
+
     if (TimeWarp_feature.enabled && gs.timeWarpActive) {
         CFPS_SpeedFactor(self) = timeWarpAdjustSpeedFactor(CFPS_SpeedFactor(self));
     }

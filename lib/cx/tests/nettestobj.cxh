@@ -1,0 +1,60 @@
+#include <cx/net/queue.cxh>
+#include <cx/net/socket.cxh>
+#include <cx/net/flow.cxh>
+
+// Synthetic NetQueue backend for testing the backend-independent core.
+//
+// It moves no bytes and touches no OS handle. Packets are injected directly through
+// netqueue_ingestDatagram(), which is the same entry point a real backend uses once a completion
+// arrives, so the flow demultiplexing, claim protocol, and lifecycle logic under test are exactly
+// the production paths. This is the only way to deterministically stress the requeue race and the
+// reclaim/resurrect race, which depend on interleavings a real network will not reproduce on
+// demand.
+
+class NetSocketTest extends NetSocket
+{
+    // Send-path bookkeeping, so a test can assert on it without a real socket.
+    size_t sentBytes;
+    uint32 sentCount;
+
+    // Record sends instead of touching an OS handle: the synthetic socket has no real handle, so
+    // the base send path cannot run. Lets a test assert that bytes reached "the wire".
+    //
+    // Note that overriding send() means everything the base implementation does is skipped -- flow
+    // resolution and the filter chain included. A test that needs the filtered send path either
+    // drives the seams in socket.c directly (see the filter_* subtests) or uses a real loopback
+    // socket, which is what filter_dgram_send does.
+    override send;
+
+    factory create(NetSocketType type);
+}
+
+class NetQueueTest extends NetQueue
+{
+    factory create(NetQueueConfig *conf);
+}
+
+// Context for the fake datagram route hook in the quic_route test. A route hook's context is held
+// weakly, so it has to be an object; the fields are what the hook records about each packet.
+class NetRouteTestCtx
+{
+    uint32 calls;         // times the hook was invoked
+    NetAddr lastPeer;     // peer of the most recent packet
+    uint8 lastByte;       // its first payload byte
+    NetSocket *lastSock;  // borrowed
+    NetFlow *target;      // flow to submit to, or NULL to drop the packet; borrowed
+    NetQueue *queue;      // borrowed
+
+    factory create(NetQueue *queue);
+}
+
+// A NetFlow subclass, standing in for the QuicStream cxquic registers on a QUIC socket. It exists
+// to prove that netqueue_admitFlowObj() puts a caller-constructed subclass instance in the flow
+// table and drives it through the normal lifecycle -- open event, dispatch, terminal event -- with
+// no special handling for the fact that it is not a plain NetFlow.
+class NetFlowTest extends NetFlow
+{
+    uint32 stamp;   // set by the test, read back after a round trip through the flow table
+
+    factory create(NetSocket *socket, const NetAddr *peer, uint64 key, uint32 stamp);
+}

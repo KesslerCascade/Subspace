@@ -17,6 +17,7 @@ extern DisasmTrace ShipManager_GetDroneTotal_trace;
 extern DisasmTrace ShipManager_ModifyDroneCount_trace;
 extern DisasmTrace ShipManager_PowerDrone_trace;
 extern DisasmTrace ShipManager_DePowerDrone_trace;
+extern DisasmTrace ShipManager_ExportShip_trace;
 
 typedef bool (*FUNCTYPE(ShipManager_OnInit))(ShipManager* ship, ShipBlueprint* bluePrint,
                                              int level);
@@ -66,7 +67,7 @@ DECLFUNC(ShipManager_HasSystem);
 #define ShipManager_HasSystem(self, systemId) FCALL(ftlbase, ShipManager_HasSystem, self, systemId)
 
 DECLSYM(ShipManager_ship_offset);
-DECLSYM(ShipManager_current_target_offset);
+DECLSYM(ShipManager_bJumping_offset);
 DECLSYM(ShipManager_currentScrap_offset);
 DECLSYM(ShipManager_myBlueprint_offset);
 DECLSYM(ShipManager_myBlueprint_name_offset);
@@ -75,8 +76,13 @@ DECLSYM(ShipManager_bDestroyed_offset);
 DECLSYM(ShipManager_fuel_count_offset);
 
 #define ShipManager_ship(ship_manager) (&MEMBER(ftlbase, ShipManager, ship_manager, Ship, ship))
-#define ShipManager_current_target(ship_manager) \
-    (&MEMBER(ftlbase, ShipManager, ship_manager, ShipManager, current_target))
+// whether it is about to jump away
+#define ShipManager_bJumping(ship_manager) \
+    (MEMBER(ftlbase, ShipManager, ship_manager, bool, bJumping))
+
+DECLSYM(ShipManager_hostile_offset);
+#define ShipManager_hostile(ship_manager) \
+    (MEMBER(ftlbase, ShipManager, ship_manager, bool, hostile))
 
 #define ShipManager_currentScrap(ship_manager) \
     (MEMBER(ftlbase, ShipManager, ship_manager, int, currentScrap))
@@ -104,7 +110,28 @@ typedef bool (*FUNCTYPE(ShipManager_DamageBeam))(ShipManager* self, Pointf curre
                                                  Damage damage);
 DECLFUNC(ShipManager_DamageBeam);
 
-DECLSYM(ShipManager_DamageSystem);
+typedef void (*FUNCTYPE(ShipManager_DamageSystem))(ShipManager* self, int roomId, Damage damage);
+DECLFUNC(ShipManager_DamageSystem);
+
+typedef bool (*FUNCTYPE(ShipManager_DamageCrew))(ShipManager* self, CrewMember* crew, Damage damage);
+DECLFUNC(ShipManager_DamageCrew);
+
+// How likely the ship is to dodge, in percent. The second one also counts the cloak, and can be over 100.
+typedef int (*FUNCTYPE(ShipManager_GetDodgeFactor))(ShipManager* self);
+DECLFUNC(ShipManager_GetDodgeFactor);
+
+typedef int (*FUNCTYPE(ShipManager_GetNetDodgeFactor))(ShipManager* self);
+DECLFUNC(ShipManager_GetNetDodgeFactor);
+#define ShipManager_GetNetDodgeFactor(self) FCALL(ftlbase, ShipManager_GetNetDodgeFactor, self)
+
+extern DisasmTrace ShipManager_DamageSystem_systems_trace;
+DECLSYM(ShipManager_vSystemList_offset);
+// vector<ShipSystem*>
+#define ShipManager_vSystemList(self) (&MEMBER(ftlbase, ShipManager, self, vector, vSystemList))
+
+// these save the ship, and what it is doing in a fight
+DECLSYM(ShipManager_ExportShip);
+DECLSYM(ShipManager_ExportBattleState);
 
 typedef int (*FUNCTYPE(ShipManager_GetWeaponTotal))(ShipManager* self);
 DECLFUNC(ShipManager_GetWeaponTotal);
@@ -160,3 +187,14 @@ DECLSYM(ShipManager_droneSystem_offset);
 DECLSYM(ShipManager_hackingSystem_offset);
 #define ShipManager_hackingSystem(self) \
     (MEMBER(ftlbase, ShipManager, self, HackingSystem*, hackingSystem))
+
+extern DisasmTrace ShipManager_UpdateEnvironment_trace;
+DECLSYM(ShipManager_UpdateEnvironment);
+
+// Spreader<Fire>
+DECLSYM(ShipManager_fireSpreader_offset);
+#define ShipManager_fireSpreader(self) (&MEMBER(ftlbase, ShipManager, self, FireSpreader, fireSpreader))
+DECLSYM(FireSpreader_CounterRoom);
+DECLSYM(FireSpreader_roomCount_offset);
+// vector<int>: how much of each room is on fire, updated once a frame
+#define FireSpreader_roomCount(self) (&MEMBER(ftlbase, FireSpreader, self, vector, roomCount))

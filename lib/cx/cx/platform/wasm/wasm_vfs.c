@@ -1,15 +1,24 @@
-#include "cx/fs/fs_private.h"
-#include "cx/fs/vfs.h"
+#include "cx/fs/vfs_private.h"
 
-bool _vfsAddPlatformSpecificMounts(VFS *vfs)
+STR_CONST(kRootPath, "/");
+
+_Use_decl_annotations_
+bool vfsMountPlatformFS(VFS* vfs)
 {
-    bool ret = vfsMountFS(vfs, _S"/", _S"/", VFS_CaseSensitive);
+    bool ret = vfsMountFS(vfs, kRootPath, kRootPath, VFS_CaseSensitive | VFS_MountNoListings);
 
     string curdir = 0;
     fsCurDir(&curdir);
     vfsSetCurDir(vfs, curdir);
     strDestroy(&curdir);
     return ret;
+}
+
+_Use_decl_annotations_
+bool _vfsPlatformMountNamespace(VFS* vfs, strref ns)
+{
+    // a single root; nothing appears later
+    return false;
 }
 
 bool _vfsIsPlatformCaseSensitive()

@@ -1,0 +1,84 @@
+#include "ui/subspaceui.cxh"
+#include "ui/panel/gameinfo/statlayoutinfo.cxh"
+#include "ui/panel/runsummary/summaryrow.cxh"
+#include "ui/widget/barchart.cxh"
+
+// What can be left out. summaryImageParts has more about them, in this order.
+typedef enum SummaryImagePart {
+    SIP_Ship,               // picture of the ship
+    SIP_Seed,
+    SIP_Stats,
+    SIP_Score,              // the statistics
+    SIP_Duration,
+    SIP_ScrapCollected,
+    SIP_Beacons,
+    SIP_Ships,
+    SIP_Crew,
+    SIP_Damage,
+    SIP_Scrap,              // graphs
+    SIP_Hull,
+    SIP_Resources,          // the numbers below the name of a sector
+    SIP_Upgrades,           // of systems and the reactor
+    SIP_Events,             // items, systems and crew
+    SIP_Start,              // starting crew and equipment
+    SIP_Footer,             // says what made it
+    SIP_FtlVersion,         // in the footer
+    SIP_Count
+} SummaryImagePart;
+
+class CxUiFont;
+class CxUiImage;
+class RunInfo;
+
+class SummaryImageSector implements Sortable {
+    int64 sectorpoint;
+    object[SummaryRow] bar;
+    object[SummaryRow] upgrades;        // NULL without any
+    sarray[object[SummaryRow]] lines;
+
+    factory create(int64 sectorpoint);
+}
+
+// A picture of a run to share, with a column for each sector that its part of the graphs is above.
+// It has what is known about the run. UI thread only.
+class SummaryImage {
+    Subspace *ss;
+    SubspaceUI *ui;
+    bool parts[SIP_Count];
+
+    string shipid;          // FTL's internal name
+    string shipname;
+    string shiptype;
+    string difficulty;
+    string sector;          // where it ended, unless that was a victory
+    string seed;
+    string result;
+    string ftlversion;
+    CxUiColor resultcolor;
+
+    sarray[object[StatLayoutInfo]] stats;
+    [sorted] sarray[object[SummaryImageSector]] sectors;
+    sarray[object[SummaryRow]] start;
+    sarray[object[BarSeries]] scrap;    // empty if there is nothing to show
+    sarray[object[BarSeries]] hull;
+    bool resources;         // the log has them
+
+    object[CxUiFont] font;
+    object[CxUiFont] bold;
+    object[CxUiFont] small;
+    object[CxUiFont] heading;
+    object[CxUiFont] value;
+    object[CxUiFont] title;
+
+    // The layout
+    int32 width;
+    int32 left;             // of the first column
+    int32 column;           // width of one
+    int32 perrow;           // how many are side by side
+    int32 scrapheight;      // of the graphs, without titles
+    int32 hullheight;
+
+    factory create(SubspaceUI* ui, RunInfo* run);
+    // Draws it, for the caller to release
+    [opt] CxUiImage* render();
+}

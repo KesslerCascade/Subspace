@@ -1,0 +1,25 @@
+#include "gamemgr/gameinst.cxh"
+#include "ui/widget/card.cxh"
+
+class WelcomePanel;
+
+// A copy of FTL to choose
+class GameCard extends Card {
+    WelcomePanel *panel;
+    string exe;
+    string store;               // where it's from, empty if that isn't known
+
+    object[GameInst] inst;      // that checks it
+    string compat;              // full, partial or incompat; empty while it's being checked
+    string version;
+    bool chosen;
+
+    factory create(WelcomePanel *panel, strref exe, strref store);
+    // Takes over what the check found
+    void check();
+    void setChosen(bool chosen);
+    // Whether it can be played
+    bool usable();
+    override draw;
+    override clicked;
+}

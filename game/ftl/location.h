@@ -14,3 +14,7 @@ DECLSYM(Location_visited_offset);
 
 DECLSYM(LocationEvent_eventName_offset);
 #define LocationEvent_eventName(ev) (&MEMBER(ftlbase, LocationEvent, ev, basic_string, eventName))
+
+// the name of the <ship> an event loads
+DECLSYM(ShipEvent_name_offset);
+#define ShipEvent_name(ev) (&MEMBER(ftlbase, ShipEvent, ev, basic_string, name))

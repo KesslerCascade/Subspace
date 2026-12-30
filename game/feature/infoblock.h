@@ -8,6 +8,7 @@ typedef struct InfoBlockSettings {
     int ftlver;
     int fps;
     int sector;
+    int seed;
 } InfoBlockSettings;
 
 void infoBlockRender(void);

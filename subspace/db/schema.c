@@ -24,7 +24,10 @@ static bool dbCreateRuns(sqlite3* db)
                      "crew_hired INTEGER NOT NULL DEFAULT 0,"
                      "scrap_actual INTEGER NOT NULL DEFAULT 0,"
                      "damage_taken INTEGER NOT NULL DEFAULT 0,"
-                     "rundir TEXT"
+                     "rundir TEXT,"
+                     "stableid INTEGER NOT NULL DEFAULT 0,"
+                     "ae INTEGER NOT NULL DEFAULT -1,"
+                     "ftlver TEXT NOT NULL DEFAULT ''"
                      ")",
                      NULL,
                      NULL,
@@ -195,44 +198,82 @@ static bool dbCreateLog(sqlite3* db)
     return ret;
 }
 
-// copy and paste this because it's identical for now, but may change later
 static bool dbCreateCombatLog(sqlite3* db)
 {
-    bool ret = true;
-
+    // The entries from the beacon that the ship is at. seq counts the entries of a run. Fights are
+    // counted too, from 1; an entry outside of one has 0.
     if (sqlite3_exec(db,
-                     "CREATE TABLE combatlog ("
+                     "CREATE TABLE combatlog_current ("
                      "runid INTEGER NOT NULL,"
+                     "seq INTEGER NOT NULL,"
                      "savepoint INTEGER NOT NULL,"
                      "sectorpoint INTEGER NOT NULL,"
+                     "fight INTEGER NOT NULL,"
                      "time INTEGER NOT NULL,"
                      "gametime REAL NOT NULL,"
                      "id TEXT NOT NULL,"
                      "param1,"
                      "param2,"
                      "param3,"
-                     "param4"
-                     ")",
+                     "param4,"
+                     "param5,"
+                     "param6,"
+                     "param7,"
+                     "param8,"
+                     "PRIMARY KEY (runid, seq)"
+                     ") WITHOUT ROWID",
                      NULL,
                      NULL,
-                     NULL) != SQLITE_OK)
-        ret = false;
+                     NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create combatlog_current table");
+        return false;
+    }
 
-    if (sqlite3_exec(db, "CREATE INDEX combatlog_runid ON combatlog (runid)", NULL, NULL, NULL) !=
-        SQLITE_OK)
-        ret = false;
-
+    // The rest, packed; see run/combatdb.h. seq is that of the first entry, and fight the last number.
+    // It has a rowid because WITHOUT ROWID needs a lot more space for blobs of this size.
     if (sqlite3_exec(db,
-                     "CREATE INDEX combatlog_runid_savepoint ON combatlog (runid, savepoint)",
+                     "CREATE TABLE combatlog ("
+                     "runid INTEGER NOT NULL,"
+                     "savepoint INTEGER NOT NULL,"
+                     "sectorpoint INTEGER NOT NULL,"
+                     "seq INTEGER NOT NULL,"
+                     "count INTEGER NOT NULL,"
+                     "fight INTEGER NOT NULL,"
+                     "time INTEGER NOT NULL,"
+                     "size INTEGER NOT NULL,"
+                     "data BLOB NOT NULL,"
+                     "PRIMARY KEY (runid, seq))",
                      NULL,
                      NULL,
-                     NULL) != SQLITE_OK)
-        ret = false;
-
-    if (!ret)
+                     NULL) != SQLITE_OK) {
         logStr(Error, _S"Failed to create combatlog table");
+        return false;
+    }
 
-    return ret;
+    // with this, no entry can be lost or be there twice, whatever happens while they are packed
+    if (sqlite3_exec(db,
+                     "CREATE TRIGGER combatlog_packed AFTER INSERT ON combatlog BEGIN "
+                     "DELETE FROM combatlog_current WHERE runid = NEW.runid AND "
+                     "seq >= NEW.seq AND seq < NEW.seq + NEW.count; END",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create combatlog_packed trigger");
+        return false;
+    }
+
+    return true;
+}
+
+// Nothing was ever saved in it before version 6, and only while testing before version 8
+static bool dbRecreateCombatLog(sqlite3* db)
+{
+    return sqlite3_exec(db,
+                        "DROP TABLE IF EXISTS combatlog; DROP TABLE IF EXISTS combatlog_current",
+                        NULL,
+                        NULL,
+                        NULL) == SQLITE_OK &&
+        dbCreateCombatLog(db);
 }
 
 bool dbCreateSchema(sqlite3* db)
@@ -316,11 +357,6 @@ static bool dbUpgradeV2RunLog(sqlite3* db)
     if (sqlite3_exec(db, "DROP TABLE log_old", NULL, NULL, NULL) != SQLITE_OK)
         ret = false;
 
-    // just drop combatlog, it isn't used by anything yet
-    if (sqlite3_exec(db, "DROP TABLE combatlog", NULL, NULL, NULL) != SQLITE_OK)
-        ret = false;
-    ret &= dbCreateCombatLog(db);
-
     return ret;
 }
 
@@ -345,6 +381,28 @@ static bool dbUpgradeV3Saves(sqlite3* db)
     if (sqlite3_exec(db, "DROP TABLE saves", NULL, NULL, NULL) != SQLITE_OK)
         ret = false;
     ret &= dbCreateSaves(db);
+
+    return ret;
+}
+
+static bool dbUpgradeV4Runs(sqlite3* db)
+{
+    bool ret = true;
+
+    // no run so far is a stable one, and whether they had Advanced Edition isn't known
+    if (sqlite3_exec(db,
+                     "ALTER TABLE runs ADD COLUMN stableid INTEGER NOT NULL DEFAULT 0",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK)
+        ret = false;
+
+    if (sqlite3_exec(db,
+                     "ALTER TABLE runs ADD COLUMN ae INTEGER NOT NULL DEFAULT -1",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK)
+        ret = false;
 
     return ret;
 }
@@ -395,6 +453,31 @@ static bool dbUpgradeFromV3(sqlite3* db, int* destver)
     return dbUpgradeV3Runs(db) && dbUpgradeV3Saves(db);
 }
 
+static bool dbUpgradeFromV4(sqlite3* db, int* destver)
+{
+    return dbUpgradeV4Runs(db);
+}
+
+static bool dbUpgradeFromV5(sqlite3* db, int* destver)
+{
+    return dbRecreateCombatLog(db);
+}
+
+static bool dbUpgradeFromV6(sqlite3* db, int* destver)
+{
+    // which version of FTL the runs so far were played with isn't known
+    return sqlite3_exec(db,
+                        "ALTER TABLE runs ADD COLUMN ftlver TEXT NOT NULL DEFAULT ''",
+                        NULL,
+                        NULL,
+                        NULL) == SQLITE_OK;
+}
+
+static bool dbUpgradeFromV7(sqlite3* db, int* destver)
+{
+    return dbRecreateCombatLog(db);
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -413,6 +496,18 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 3:
         ret = dbUpgradeFromV3(db, &destver);
+        break;
+    case 4:
+        ret = dbUpgradeFromV4(db, &destver);
+        break;
+    case 5:
+        ret = dbUpgradeFromV5(db, &destver);
+        break;
+    case 6:
+        ret = dbUpgradeFromV6(db, &destver);
+        break;
+    case 7:
+        ret = dbUpgradeFromV7(db, &destver);
         break;
     default:
         ret = false;

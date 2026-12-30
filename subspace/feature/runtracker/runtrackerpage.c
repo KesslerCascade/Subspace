@@ -9,7 +9,10 @@
 #include "feature/runtracker/runtrackerpage.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
+#include "run/logformat.h"
+#include "ui/subspaceui.h"
 
 _objfactory_guaranteed RunTrackerPage* RunTrackerPage_create(RunTracker* feature, SubspaceUI* ui)
 {
@@ -23,65 +26,138 @@ _objfactory_guaranteed RunTrackerPage* RunTrackerPage_create(RunTracker* feature
 
     self->name = _S"runtracker";
     strDup(&self->title, langGet(self->ss, _S"feature_runtracker"));
-    strDup(&self->imgname, _S"IMAGE_RUNTRACKER");
+    strDup(&self->imgname, _S"runtracker");
 
     objInstInit(self);
     return self;
 }
 
-static int rundirtextchange(Ihandle* ih, int c, char* new_value)
+static CxUiResult onText(stvlist* cvars, CxUiChangeEvent* ev)
 {
-    RunTrackerPage* rp = iupGetParentObj(RunTrackerPage, ih);
-    if (!rp)
-        return IUP_IGNORE;
+    RunTrackerPage* self = stvlNextPtr(cvars);
+    strref text = cxuiTextFieldText(self->rundirtext);
 
-    string rundirfmt = 0;
-    strCopy(&rundirfmt, (strref)new_value);
-    if (strEmpty(rundirfmt))
-        strDup(&rundirfmt, RUNDIRFMT_DEFAULT);
-
-    ssdSet(rp->feature->settings, _S"rundirfmt", true, stvar(string, rundirfmt));
-    strDestroy(&rundirfmt);
-
-    return IUP_DEFAULT;
+    ssdSet(self->feature->settings,
+           _S"rundirfmt",
+           true,
+           stvar(strref, strEmpty(text) ? RUNDIRFMT_DEFAULT : text));
+    return CXUI_Handled;
 }
 
-extern bool SettingsPage_make(_In_ SettingsPage* self, Ihandle* list);   // parent
-#define parent_make(list) SettingsPage_make((SettingsPage*)(self), list)
-bool RunTrackerPage_make(_In_ RunTrackerPage* self, Ihandle* list)
+static void updateLiveActive(RunTrackerPage* self)
 {
-    Ihandle* rundirlabel = IupLabel(langGetC(self->ss, "settings_rundirfmt"));
-    IupSetAttribute(rundirlabel, "FONT", "Helvetica, Bold 10");
-    Ihandle* rundirlonglabel = IupLabel(langGetC(self->ss, "settings_rundirfmt_long"));
-    IupSetAttribute(rundirlonglabel, "SIZE", "1x42");
-    IupSetAttribute(rundirlonglabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(rundirlonglabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(rundirlonglabel, "WORDWRAP", "YES");
+    bool live = cxuiCheckValue(self->live);
+    cxuiWidgetSetEnabled(self->liveformat, live);
+    cxuiWidgetSetEnabled(self->livefile, live);
+    cxuiWidgetSetEnabled(self->livename, live && cxuiRadioGroupIndex(self->livefile) == 1);
+    cxuiWidgetSetEnabled(self->liverunlog, live);
+    cxuiWidgetSetEnabled(self->livecombat,
+                         live && fregIsEnabled(self->ss->freg, _S"CombatLog"));
+}
 
-    self->rundirtext = IupText(NULL);
-    IupSetAttribute(self->rundirtext, "EXPAND", "HORIZONTAL");
-    iupSetObj(self->rundirtext, ObjNone, self, self->ui);
-    IupSetCallback(self->rundirtext, "ACTION", (Icallback)rundirtextchange);
+// Saves everything about the live log file
+static CxUiResult onLive(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    RunTrackerPage* self = stvlNextPtr(cvars);
+    SSDNode* sets        = self->feature->settings;
+    bool csv             = cxuiRadioGroupIndex(self->liveformat) == 1;
 
-    Ihandle* rundirvarlistlabel = IupLabel(langGetC(self->ss, "settings_rundirvar_list"));
-    IupSetAttribute(rundirvarlistlabel, "SIZE", "1x24");
-    IupSetAttribute(rundirvarlistlabel, "EXPAND", "HORIZONTAL");
-    IupSetAttribute(rundirvarlistlabel, "ALIGNMENT", "ALEFT:ATOP");
-    IupSetAttribute(rundirvarlistlabel, "WORDWRAP", "YES");
+    ssdLockedTransaction(sets)
+    {
+        ssdSet(sets, _S"livelog/enabled", true, stvar(bool, cxuiCheckValue(self->live)));
+        ssdSet(sets, _S"livelog/format", true, stvar(strref, csv ? _S"csv" : _S"jsonl"));
+        ssdSet(sets,
+               _S"livelog/custom",
+               true,
+               stvar(bool, cxuiRadioGroupIndex(self->livefile) == 1));
+        ssdSet(sets, _S"livelog/runlog", true, stvar(bool, cxuiCheckValue(self->liverunlog)));
+        ssdSet(sets, _S"livelog/combatlog", true, stvar(bool, cxuiCheckValue(self->livecombat)));
+    }
 
-    Ihandle* vbox = IupVbox(rundirlabel,
-                            rundirlonglabel,
-                            self->rundirtext,
-                            rundirvarlistlabel,
-                            IupFill(),
-                            NULL);
-    IupSetAttribute(vbox, "CMARGIN", "6x6");
-    IupSetAttribute(vbox, "CGAP", "4");
+    updateLiveActive(self);
+    return CXUI_Handled;
+}
 
-    self->h = IupBackgroundBox(vbox);
+// Only once the name is complete, or there would be a file for every letter during a run
+static CxUiResult onLiveName(stvlist* cvars, CxUiCommitEvent* ev)
+{
+    RunTrackerPage* self = stvlNextPtr(cvars);
+    string name          = 0;
+    logCustomName(&name, cxuiTextFieldText(self->livename));
+    pageSetText(self->livename, name);
+    ssdSet(self->feature->settings, _S"livelog/filename", true, stvar(string, name));
+    strDestroy(&name);
+    return CXUI_Handled;
+}
 
-    iupLoadImage(self->ss, _S"IMAGE_RUNTRACKER", _S"svg", _S"subspace:/runtracker.svg", list);
+// Choices beside each other, after a label
+// @param choices Receives the row they are in
+static CxUiRadioGroup* makeChoices(CxUiBox** choices, RunTrackerPage* self, CxUiBox* box,
+                                   strref label, strref first, strref firsttip, strref second,
+                                   strref secondtip)
+{
+    CxUiBox* row = pageRow(box, 5);
+    pageLabel(row, langGet(self->ss, label));
 
+    CxUiRadioGroup* group = pageRadioGroup(row, 0, onLive, self);
+    cxuiWidgetSetExpand(group, CXUI_EXPAND_None);
+    *choices = pageRow(group, 8);
+    pageRadio(*choices, langGet(self->ss, first), langGet(self->ss, firsttip));
+    pageRadio(*choices, langGet(self->ss, second), langGet(self->ss, secondtip));
+    return group;
+}
+
+static void makeLive(RunTrackerPage* self, CxUiBox* box)
+{
+    pageSeparator(box);
+    pageTitle(box, langGet(self->ss, _S"livelog_title"));
+    pageText(box, langGet(self->ss, _S"livelog_long"), 45);
+    self->live = pageCheck(box, langGet(self->ss, _S"livelog_enabled"), NULL, onLive, self);
+
+    CxUiBox* choices;
+    self->liveformat = makeChoices(&choices,
+                                   self,
+                                   box,
+                                   _S"livelog_format",
+                                   _S"livelog_jsonl",
+                                   _S"livelog_jsonl_tip",
+                                   _S"livelog_csv",
+                                   _S"livelog_csv_tip");
+    self->livefile   = makeChoices(&choices,
+                                 self,
+                                 box,
+                                 _S"livelog_file",
+                                 _S"livelog_perrun",
+                                 _S"livelog_perrun_tip",
+                                 _S"livelog_custom",
+                                 _S"livelog_custom_tip");
+    self->livename   = pageTextField(choices, 20, NULL, self);
+    cxuiWidgetSetTip(self->livename, langGet(self->ss, _S"livelog_custom_tip"));
+    cxuiOnCommit(self->livename, onLiveName, stvar(ptr, self));
+
+    CxUiBox* row = pageRow(box, 8);
+    pageLabel(row, langGet(self->ss, _S"livelog_contents"));
+    self->liverunlog = pageCheck(row, langGet(self->ss, _S"export_runlog"), NULL, onLive, self);
+    self->livecombat = pageCheck(row,
+                                 langGet(self->ss, _S"export_combatlog"),
+                                 langGet(self->ss, _S"livelog_combatlog_tip"),
+                                 onLive,
+                                 self);
+}
+
+extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
+#define parent_make() SettingsPage_make((SettingsPage*)(self))
+bool RunTrackerPage_make(_In_ RunTrackerPage* self)
+{
+    CxUiBox* box = pageColumn();
+
+    pageTitle(box, langGet(self->ss, _S"settings_rundirfmt"));
+    pageText(box, langGet(self->ss, _S"settings_rundirfmt_long"), 79);
+    self->rundirtext = pageTextField(box, 0, onText, self);
+    pageText(box, langGet(self->ss, _S"settings_rundirvar_list"), 45);
+    makeLive(self, box);
+
+    self->h = CxUiWidget(box);
     return true;
 }
 
@@ -92,8 +168,22 @@ bool RunTrackerPage_update(_In_ RunTrackerPage* self)
     string temp = 0;
     ssdStringOutD(self->feature->settings, _S"rundirfmt", &temp, RUNDIRFMT_DEFAULT);
     pathToPlatform(&temp, temp);
-    IupSetStrAttribute(self->rundirtext, "VALUE", strC(temp));
+    pageSetText(self->rundirtext, temp);
 
+    SSDNode* sets = self->feature->settings;
+    ssdStringOutD(sets, _S"livelog/format", &temp, _S"jsonl");
+    cxuiRadioGroupSetIndex(self->liveformat, strEq(temp, _S"csv") ? 1 : 0);
+    cxuiRadioGroupSetIndex(self->livefile, ssdVal(bool, sets, _S"livelog/custom", false) ? 1 : 0);
+    cxuiCheckSetValue(self->live, ssdVal(bool, sets, _S"livelog/enabled", false));
+    cxuiCheckSetValue(self->liverunlog, ssdVal(bool, sets, _S"livelog/runlog", true));
+    cxuiCheckSetValue(self->livecombat, ssdVal(bool, sets, _S"livelog/combatlog", true));
+    string name = 0;
+    ssdStringOutD(sets, _S"livelog/filename", &temp, NULL);
+    logCustomName(&name, temp);
+    pageSetText(self->livename, name);
+    updateLiveActive(self);
+
+    strDestroy(&name);
     strDestroy(&temp);
     return true;
 }

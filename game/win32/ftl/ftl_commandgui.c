@@ -46,6 +46,7 @@ INITWRAP(CommandGui_RenderStatic);
 Symbol SYM(CommandGui_RenderStatic) = {
     SYMNAME("CommandGui::RenderStatic"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_trace },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &CApp_OnRender_v2_trace },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN10CommandGui12RenderStaticEv" },
              { 0 } }
 };
@@ -83,7 +84,7 @@ DisasmTrace CommandGui_SpaceBar_trace = {
     .out  = { &SYM(CommandGui_shipComplete_offset),    // DT_OUT_SYM1
               &SYM(CompleteShip_shipManager_offset),   // DT_OUT_SYM2
               &SYM(ShipManager_GetIsJumping),
-             &SYM(ShipManager_current_target_offset) }
+             &SYM(ShipManager_bJumping_offset) }
 };
 
 Symbol SYM(CommandGui_shipComplete_offset) = {
@@ -117,7 +118,7 @@ DisasmTrace CommandGui_RenderStatic_trace = {
               { DT_OP(SKIP), .imin = 0, .imax = 500 },
              { I_MOVZX,
                 .argf   = { 0, ARG_ADDR },
-                .argsym = { 0, &SYM(ShipManager_current_target_offset) } },
+                .argsym = { 0, &SYM(ShipManager_bJumping_offset) } },
              { I_TEST },
              { DT_OP(SKIP), .imin = 0, .imax = 3 },
              { DT_OP(LABEL), .val = 2 },
@@ -160,6 +161,31 @@ DisasmTrace CommandGui_RunCommand_HULL_trace = {
              { I_CALL, .argout = { DT_OUT_SYM1 } },   // ShipManager::DamageHull
               { DT_OP(FINISH) } },
     .out  = { &SYM(ShipManager_DamageHull) }
+};
+
+// the only function that uses this string
+DisasmTrace CommandGui_RunCommand_trace = {
+    .c    = DTRACE_STRREFS,
+    .cstr = "MISSILES ",
+    .mod  = DTRACE_MOD_FUNCSTART,
+    .ops  = { { DT_OP(NOOP), .outip = DT_OUT_SYM1 }, { DT_OP(FINISH) } },
+    .out  = { &SYM(CommandGui_RunCommand) }
+};
+
+INITWRAP(CommandGui_RunCommand);
+Symbol SYM(CommandGui_RunCommand) = {
+    SYMNAME("CommandGui::RunCommand"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &CommandGui_RunCommand_trace },
+             { .type = SYMBOL_FIND_EXPORT,
+                .name =
+                    "_ZN10CommandGui10RunCommandERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(CommandGui_RunCommand) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
+    .rettype = RET_VOID
 };
 
 DisasmTrace CommandGui_RunCommand_DELETE_trace = {
@@ -323,6 +349,20 @@ FuncInfo FUNCINFO(CommandGui_LinkMap) = {
     .stdcall = true,
     .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_PTR, 0, true } },
     .rettype = RET_VOID
+};
+
+// Only called for a store that didn't exist before
+Symbol SYM(CommandGui_CreateNewStore) = {
+    SYMNAME("CommandGui::CreateNewStore"),
+    .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &WorldManager_CreateStore_trace },
+             { .type = SYMBOL_FIND_EXPORT, .name = "_ZN10CommandGui14CreateNewStoreEi" },
+             { 0 } }
+};
+FuncInfo FUNCINFO(CommandGui_CreateNewStore) = {
+    .nargs   = 2,
+    .stdcall = true,
+    .args    = { { 4, ARG_PTR, REG_ECX, false }, { 4, ARG_INT, 0, true } },
+    .rettype = RET_PTR
 };
 
 INITWRAP(CommandGui_GetCommand);

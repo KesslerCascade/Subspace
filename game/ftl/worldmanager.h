@@ -9,6 +9,7 @@ int subspace_WorldManager_ctor_pre(WorldManager* self);
 // FTL functions & hooks below
 
 extern DisasmTrace WorldManager_CreateShip_trace;
+extern DisasmTrace WorldManager_CreateShip_event_trace;
 extern DisasmTrace WorldManager_StartGame_trace;
 extern DisasmTrace WorldManager_OnInit_trace;
 extern DisasmTrace WorldManager_Restart_trace;
@@ -21,6 +22,9 @@ extern DisasmTrace WorldManager_ModifyResources_trace;
 extern DisasmTrace WorldManager_OnLoop_trace;
 extern DisasmTrace WorldManager_OnLoop_Mantis_trace;
 extern DisasmTrace WorldManager_CreateLocation_trace;
+extern DisasmTrace WorldManager_CreateStore_trace;
+extern DisasmTrace WorldManager_SaveGame_ship_trace;
+extern DisasmTrace WorldManager_LoadGame_environment_trace;
 
 typedef int (*FUNCTYPE(WorldManager_ctor))(WorldManager* self);
 DECLFUNC(WorldManager_ctor);
@@ -62,6 +66,8 @@ DECLFUNC(WorldManager_CreateLocation);
 typedef void (*FUNCTYPE(WorldManager_UpdateLocation))(WorldManager* self, LocationEvent* loc);
 DECLFUNC(WorldManager_UpdateLocation);
 
+DECLSYM(WorldManager_CreateStore);
+
 typedef CompleteShip* (*FUNCTYPE(WorldManager_CreateShip))(WorldManager* self, ShipEvent* ship,
                                                            bool boss);
 DECLFUNC(WorldManager_CreateShip);
@@ -94,3 +100,6 @@ DECLFUNC(WorldManager_CheckForNewLocation);
 typedef LocationEvent* (*FUNCTYPE(WorldManager_ModifyResources))(WorldManager* self,
                                                                  LocationEvent* event);
 DECLFUNC(WorldManager_ModifyResources);
+
+DECLSYM(WorldManager_space_offset);
+#define WorldManager_space(worldmgr) (&MEMBER(ftlbase, WorldManager, worldmgr, SpaceManager, space))

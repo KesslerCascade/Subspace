@@ -1,0 +1,27 @@
+#include <cxui.h>
+
+class CxUiButton;
+class CxUiLabel;
+class CxUiLink;
+class CxUiPanel;
+class MainWin;
+
+// A line at the top of the main window, there only when it has something to say: that there is a new version
+// and how far its installation is, or to ask whether to look for one
+class UpdateBar {
+    MainWin *mainw;
+    object[CxUiPanel] h;
+
+    // these belong to h
+    CxUiLabel *text;
+    CxUiLink *link;
+    CxUiButton *yes;
+    CxUiButton *no;
+
+    int32 state;            // UpdateState that the buttons are for
+    bool ask;               // they answer the question instead
+    bool install;           // whether "yes" installs, or leads to the website
+
+    factory create(MainWin *mainw);
+    void update();
+}

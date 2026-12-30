@@ -5,7 +5,7 @@ class SaveManager;
 class SaveManagerPage extends SettingsPage {
     SaveManager* feature;
 
-    Ihandle *savenametext;
+    CxUiTextField *savenametext;
 
     factory create(SaveManager* feature, SubspaceUI* ui);
     override make;

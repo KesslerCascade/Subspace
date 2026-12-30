@@ -21,12 +21,12 @@ typedef struct HullTotals {
 
 class HullTracker implements LogSubscriber {
     Subspace *ss;
-    weak:RunInfo run;
+    weak[RunInfo] run;
     RWLock lock;
 
     HullTotals total;      // total scrap over the run
-    [noinit] hashtable:int64:opaque sectors;    // per-sector totals
-    [noinit] hashtable:int64:opaque beacons;    // per-beacon totals
+    [noinit] hashtable[int64,opaque] sectors;    // per-sector totals
+    [noinit] hashtable[int64,opaque] beacons;    // per-beacon totals
 
     bool getTotal(HullTotals* out);
     bool getBeacon(int64 savepoint, HullTotals* out);

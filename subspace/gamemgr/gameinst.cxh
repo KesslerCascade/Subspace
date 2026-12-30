@@ -24,24 +24,26 @@ typedef enum GameInstState {
 [methodprefix ginst] class GameInst
 {
     Subspace *ss;
-    weak:GameMgr mgr;
+    weak[GameMgr] mgr;
 
     uint32 cookie;      // unique cookie for game comms
-    weak:ControlClient client;
+    weak[ControlClient] client;
     ProcessHandle process;
 
     RWLock lock;
 
     string exepath;
+    string overlay;     // package with changed files, for FTL to read before its own
     LaunchMode mode;
+    bool probe;         // validate it without choosing it
     GameInstState state;
-    hashtable:string:object features;
-    int32 ver[3];
+    hashtable[string,object] features;
+    int32 ver[3];       // of FTL
 
     float loadPct;
     int failReason;
 
-    object:RunInfo activeRun;   // run that is being updated by this instance
+    object[RunInfo] activeRun;   // run that is being updated by this instance
 
     factory create(GameMgr *mgr, strref exepath, LaunchMode mode);
     factory createForClient(GameMgr *mgr, ControlClient *client, uint32 cookie); // for dev mode clients
@@ -53,6 +55,19 @@ typedef enum GameInstState {
     RunInfo *run();     // acquires runinfo, must release!
     void setRun(RunInfo *run);
     void clearRun();
+
+    // Takes the version of FTL from a message. Hold the lock for writing.
+    void setVersion(hashtable fields);
+    // The version of FTL as text, empty if it isn't known. Hold the lock.
+    void getVersion([inout] string *out);
+
+    // How much of Subspace works with it, "full" or "partial". Hold the lock.
+    void getCompat([inout] string *out);
+
+    // Makes this the copy of FTL to play, once it's validated
+    void choose();
+    // Notes that this doesn't work, if it's the copy of FTL to play
+    void reject();
 
     void onGameReady(ControlClient *client);
     void onValidate(ControlClient *client);
