@@ -18,6 +18,7 @@
 static double frameStart;   // when the first step of the current frame began
 static float stepFactor;    // speed factor of each step in this frame
 static float realFactor;    // speed factor of the whole frame in real time
+static double stepsDue;     // part of a step left over from earlier frames, negative when ahead
 
 static float colorTimer     = 0;
 static float animationTimer = 0;
@@ -33,8 +34,8 @@ static const GL_Color warpTextColors[2] = {
 #define MAX_WARP_FACTOR 64
 #define MIN_WARP_FACTOR 0.125
 
-#define MAX_STEP     (16.f / 60.f)   // Steps are never longer than a frame at 60 FPS, even if there
-                                     // isn't time for all of them. With longer ones the game plays out
+#define MAX_STEP     (16.f / 60.f)   // Steps are as long as a frame at 60 FPS and never longer, even if
+                                     // there isn't time for all of them. With longer ones the game plays out
                                      // differently: projectiles can miss the shields.
 #define MAX_FRAME_MS 50.             // most time to make up for in one frame
 #define MAX_STEPS_MS 28.             // most time to spend on the steps of one frame, which leaves
@@ -58,6 +59,7 @@ static void doTheTimeWarpAgain()
     // the last frame began one frame ago, as far as the warp is concerned
     frameStart       = CFPS_GetTime(FPSControl) - g_TargetFrameTimeMS;
     gs.warpStepsLeft = 0;
+    stepsDue         = 0.5;   // in the middle, so that small differences between frames don't matter
 }
 
 bool timeWarpBegin()
@@ -163,9 +165,23 @@ float timeWarpAdjustSpeedFactor(float orig)
         frameStart     = now;
         realFactor     = elapsed * CFPS_SPEED_PER_MS;
 
-        float total      = realFactor * gs.warpFactor;
-        gs.warpStepsLeft = max((int)ceilf(total / MAX_STEP), 1);
-        stepFactor       = total / gs.warpStepsLeft;
+        stepFactor = MAX_STEP;
+        if (tweaksUseFixedStep()) {
+            // the same steps as without the warp, but in halves when those are too long
+            stepFactor = realFactor > MAX_STEP * 1.001f ? realFactor / 2 : realFactor;
+        }
+
+        // what doesn't fill a step is left for the next frame
+        stepsDue += (double)realFactor * gs.warpFactor / stepFactor;
+        gs.warpStepsLeft = max((int)stepsDue, 1);
+        stepsDue -= gs.warpStepsLeft;
+
+        if (stepsDue < -1) {
+            // Every frame has a step, even a short one. It is only made shorter when the game is a
+            // whole step ahead already, at a high frame rate and a low warp.
+            stepFactor *= stepsDue + 2;
+            stepsDue = -1;
+        }
     }
 
     return stepFactor;
