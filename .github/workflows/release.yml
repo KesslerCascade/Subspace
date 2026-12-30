@@ -115,9 +115,11 @@ jobs:
         run: Compress-Archive -Path package64/* -DestinationPath "subspace-$env:TAG-win64.zip"
       - name: Create 32-bit package
         run: Compress-Archive -Path package32/* -DestinationPath "subspace-$env:TAG-win32.zip"
+      - name: Create installer
+        run: .github/setup.ps1 -Package64 package64 -Package32 package32 -Out .
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes " "
-          "subspace-$env:TAG-win64.zip" "subspace-$env:TAG-win32.zip"
+          Subspace-Setup.exe "subspace-$env:TAG-win64.zip" "subspace-$env:TAG-win32.zip"

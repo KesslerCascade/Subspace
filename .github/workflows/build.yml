@@ -109,6 +109,8 @@ jobs:
         run: .github/package.ps1 -Main win32-exe -Game game-win32-exe -Data subspace-dat -Out package32
       - name: Assemble 64-bit package
         run: .github/package.ps1 -Main win64-exe -Game game-win32-exe -Data subspace-dat -Out package64
+      - name: Create installer
+        run: .github/setup.ps1 -Package64 package64 -Package32 package32 -Out setup
       - name: Upload 32-bit package
         uses: actions/upload-artifact@v4
         with:
@@ -119,3 +121,8 @@ jobs:
         with:
           name: subspace-win64
           path: package64/*
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: subspace-setup
+          path: setup/*
