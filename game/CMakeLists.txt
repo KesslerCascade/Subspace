@@ -11,6 +11,8 @@ project (subspacegame)
 enable_language(C)
 enable_language(CXX)
 
+include (../shared/cmake/checkarch.cmake)
+
 if (WIN32)
     # Use static runtime to avoid conflicts with FTL's DLL imports
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

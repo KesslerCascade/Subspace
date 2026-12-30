@@ -11,6 +11,8 @@ project (subspace)
 enable_language(C)
 enable_language(CXX)
 
+include (../shared/cmake/checkarch.cmake)
+
 include_directories(${SHARED_SOURCE_DIR})
 
 add_subdirectory(../lib lib)

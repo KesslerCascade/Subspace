@@ -14,10 +14,8 @@
                 "value": "x86",
                 "strategy": "external"
             },
-            "condition": {
-                "type": "inList",
-                "string": "$env{VSCMD_ARG_TGT_ARCH}",
-                "list": [ "", "x86" ]
+            "environment": {
+                "SUBSPACE_ARCH": "x86"
             },
             "cacheVariables": {
                 "BUILD_GAME": true,
