@@ -1,9 +1,6 @@
 #include "update/updaterun.h"
-#include <cx/container.h>
 #include <cx/fs.h>
-#include <cx/sys.h>
 #include "appimage.h"
-#include "process.h"
 
 #include <errno.h>
 #include <gio/gio.h>
@@ -62,11 +59,7 @@ static bool replaceFile(strref from, strref to)
 
 bool updateRun(Subspace* ss)
 {
-    string image = 0, update = 0, pid = 0;
-    sa_string args;
-    ProcessOpts opts;
-    saInit(&args, string, 5);
-    procOptsInit(&opts);
+    string image = 0, update = 0;
 
     bool ret = appImagePath(&image, ss->installdir);
     if (ret) {
@@ -76,24 +69,29 @@ bool updateRun(Subspace* ss)
         ret = replaceFile(update, image);
     }
     if (ret) {
-        // the new one can't start until this one has let go of the data folder
-        strFromInt64(&pid, getpid(), 10);
-        saPush(&args, string, _S"-c");
-        saPush(&args, string, _S"while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; exec \"$0\"");
-        saPush(&args, string, image);
-        saPush(&args, string, pid);
-        // the folder it's in goes away with this one
-        strDup(&opts.workdir, _S"/");
-        Process* proc = procLaunch(_S"/bin/sh", args, &opts);
-        ret           = proc != NULL;
-        procRelease(&proc);
+        // The new one can't start until this one has let go of the data folder. Its input is a pipe from
+        // this program, which ends with it.
+        GError* err                   = NULL;
+        GSubprocessLauncher* launcher = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDIN_PIPE);
+        // the current one may be in the old image
+        g_subprocess_launcher_set_cwd(launcher, "/");
+        GSubprocess* proc = g_subprocess_launcher_spawn(launcher,
+                                                        &err,
+                                                        "/bin/sh",
+                                                        "-c",
+                                                        "read -r _; exec \"$0\" </dev/null",
+                                                        strC(image),
+                                                        NULL);
+        ret = proc != NULL;
+        if (!ret)
+            logFmt(Error, _S"Failed to start the update: ${string}", stvar(strref, (strref)err->message));
+        g_clear_error(&err);
+        g_object_unref(launcher);
+        // proc is kept, since its pipe goes with it
     }
 
-    procOptsDestroy(&opts);
-    saDestroy(&args);
     strDestroy(&image);
     strDestroy(&update);
-    strDestroy(&pid);
     return ret;
 }
 

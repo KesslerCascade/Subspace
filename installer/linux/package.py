@@ -21,7 +21,9 @@ PREFIX = Path("/opt/gtk")
 SYSTEM = re.compile(r"(linux-vdso|ld-linux.*|lib(c|m|dl|pthread|rt|resolv|util|X11|X11-xcb|xcb|xcb-.*|Xau|Xdmcp|GL|EGL|GLX|"
                     r"OpenGL|GLdispatch|gbm|drm|asound))\.so\..*")
 # The system's drivers use these too, so its own go first: launcher.c
-SPARE = re.compile(r"lib(wayland-client|stdc\+\+|gcc_s|z|zstd|lzma|expat|ffi|xml2|tinfo|elf|bsd|md)\.so\..*")
+SPARE = re.compile(r"lib(wayland-client|stdc\+\+|gcc_s|z|zstd|lzma|expat|ffi|xml2|tinfo|elf|bsd|md|GLESv2)\.so\..*")
+# What GTK's OpenGL loader opens by itself, and ends the program if it isn't there
+OPENED = [Path("/usr/lib/x86_64-linux-gnu/libGLESv2.so.2")]
 
 
 def run(*cmd, **kw):
@@ -114,7 +116,7 @@ def main():
     run("gcc", "-O2", "-Wall", "-Wextra", "-o", app / "AppRun", HERE / "launcher.c", "-ldl")
 
     bundled = []
-    for name, path in sorted(libraries(exe).items()):
+    for name, path in sorted({**libraries(exe), **{p.name: p for p in OPENED}}.items()):
         if SYSTEM.fullmatch(name):
             continue
         spare = SPARE.fullmatch(name)
