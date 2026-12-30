@@ -336,4 +336,6 @@ else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.14)
     target_link_libraries(subspace PkgConfig::GTK4 m)
+    # or GTK would use our zlib, libpng, and libjpeg instead of its own
+    target_link_options(subspace PRIVATE LINKER:--exclude-libs,ALL)
 endif()
