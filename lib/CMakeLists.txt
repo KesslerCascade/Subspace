@@ -33,7 +33,7 @@ else()
     add_subdirectory(libexif)
 
     add_subdirectory(nanosvg)
-    target_link_libraries(nanosvg cx)
+    target_link_libraries(nanosvg PUBLIC cx)
     target_compile_definitions(nanosvg PRIVATE XALLOC_REMAP_MALLOC)
     target_compile_definitions(nanosvgrast PRIVATE XALLOC_REMAP_MALLOC)
 

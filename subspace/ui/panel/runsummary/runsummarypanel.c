@@ -579,7 +579,7 @@ bool RunSummaryPanel_make(_In_ RunSummaryPanel* self)
     cxuiContainerAppend(self->box, self->scroll);
     self->h = objAcquire(CxUiWidget(self->box));
 
-    ssuiListen(self->ui, self, RunSummaryPanel_onUpdate, _S"Summary_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)RunSummaryPanel_onUpdate, _S"Summary_Update");
 
     rebuild(self);
     return parent_make();

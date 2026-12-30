@@ -12,8 +12,15 @@
 #define DB_FILENAME          _S "subspace.db"
 #define DEVMODE_FILENAME     _S "/is-dev-tree"
 #define DATADIR_FILENAME     _S "/data"
+#ifdef _PLATFORM_WIN
 #define GAMEEXE_FILENAME     _S "/subspacegame.exe"
 #define GAMEEXE_DEV_FILENAME _S "/build/game-win32/Debug/subspacegame.exe"
+#define NATIVE_SEP           "\\"
+#else
+#define GAMEEXE_FILENAME     _S "/libsubspacegame.so"
+#define GAMEEXE_DEV_FILENAME _S "/build/game-linux/Debug/libsubspacegame.so"
+#define NATIVE_SEP           "/"
+#endif
 #define FTLDAT_FILENAME      _S "ftl.dat"
 #define LOG_FILENAME         _S "/log/subspace.log"
 #define LANGDIR_FILENAME     _S "subspace:/lang"
@@ -116,6 +123,7 @@ bool subspaceLoadData(Subspace* ss, strref ftldir);
 bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
+bool lockFolder(strref path);  // false if another Subspace has it, where fileInUse() can't tell
 bool fileInUse(strref path);   // by a program that keeps others from writing to it
 bool lockFolder(strref path);  // false if another Subspace has it
 void unlockFolder(void);

@@ -18,6 +18,7 @@
 #include "feature/runtracker/runtracker.h"
 #include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
+#include "gamemgr/gamestart.h"
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
 #include "ui/subspaceui.h"
@@ -116,7 +117,7 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
 
 bool GameInst_launch(_In_ GameInst* self)
 {
-    bool ret = false;
+    ProcessHandle proc = NULL;
 
     if (strEmpty(self->ss->gamepath))
         return false;
@@ -125,36 +126,21 @@ bool GameInst_launch(_In_ GameInst* self)
     if (!mgr)
         return false;
 
-    sa_string args;
-    string tmp = 0;
-    saInit(&args, string, 8);
-
-    saPush(&args, string, _S"-port");
-    strFromInt32(&tmp, self->ss->svr->port, 10);
-    saPushC(&args, string, &tmp);
-
-    saPush(&args, string, _S"-cookie");
-    strFromInt32(&tmp, self->cookie >> 16, 16);
-    saPushC(&args, string, &tmp);
-    strFromInt32(&tmp, self->cookie & 0xffff, 16);
-    saPushC(&args, string, &tmp);
-
     withWriteLock (&self->lock) {
         if (self->state == GI_Init) {
-            self->process = procRun(self->ss->gamepath, args);
-            if (self->process) {
-                ret = true;
+            proc = gameStart(self->ss->gamepath, self->exepath, self->ss->svr->port, self->cookie);
+            self->process = proc;
+            if (proc)
                 ginstSetStateLocked(self, GI_Launching);
-                procWatchAdd(mgr->pws, &self->process, instCloseCb, objGetWeak(GameInst, self));
-            }
         }
     }
 
-    strDestroy(&tmp);
-    saDestroy(&args);
+    // without the lock, because the callback takes it and may be called right away
+    if (proc)
+        procWatchAdd(mgr->pws, &proc, instCloseCb, objGetWeak(GameInst, self));
     objRelease(&mgr);
 
-    return ret;
+    return proc != NULL;
 }
 
 GameInstState GameInst_getState(_In_ GameInst* self)

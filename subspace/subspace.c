@@ -24,6 +24,10 @@
 #include <cx/sys.h>
 #include <cxui/entry.h>
 
+#ifndef _PLATFORM_WIN
+#include <arpa/inet.h>
+#endif
+
 CXUI_DEFINE_ENTRY_POINT;
 
 VFS* filesys;
@@ -272,11 +276,11 @@ static void openDatabase(void)
     if (status == DB_TooNew)
         folderError(
             _S
-            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}\\db");
+            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}" NATIVE_SEP "db");
     if (status == DB_NoBackup)
         folderError(
             _S
-            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}\\db");
+            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}" NATIVE_SEP "db");
     if (status != DB_Ready)
         fatalError(_S"Failed to open database.", false);
 }
@@ -313,6 +317,8 @@ static void subspaceStartup(void)
     upgradeSettings(subspace.settings);
 
     // 05 -------- Log file setup
+    if (!lockFolder(subspace.basedir))
+        fatalError(_S"Subspace is already running.", false);
     if (!logOpen(subspace.fs, LOG_FILENAME)) {
         string logpath = 0;
         strConcat(&logpath, subspace.basedir, LOG_FILENAME);

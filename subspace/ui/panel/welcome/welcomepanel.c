@@ -109,7 +109,10 @@ static void refreshGames(WelcomePanel* self)
     strref text = _S"welcome_found";
     if (saSize(self->games) == 0)
         text = self->searching ? _S"welcome_searching" : _S"welcome_notfound";
-    cxuiLabelSetText(self->status, langGet(self->ss, text));
+    string status = 0;
+    strFormat(&status, langGet(self->ss, text), stvar(strref, FTL_FILENAME));
+    cxuiLabelSetText(self->status, status);
+    strDestroy(&status);
 }
 
 GameCard* WelcomePanel_addGame(_In_ WelcomePanel* self, _In_opt_ strref exe, _In_opt_ strref store)
@@ -239,7 +242,7 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
     WelcomePanel* self = stvlNextPtr(cvars);
     string path        = 0;
 
-    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), _S"*.exe" };
+    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), FTL_FILTER };
     if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent   = self->ui->mainw->win,
                                               .title    = langGet(self->ss, _S"ftl_browse_title"),
                                               .filters  = &filter,
@@ -513,9 +516,9 @@ bool WelcomePanel_make(_In_ WelcomePanel* self)
     makeUpdateStep(self);
 
     self->timer = cxuiTimerCreate(timeS(2), 0, onTimer, stvar(ptr, self));
-    ssuiListen(self->ui, self, WelcomePanel_onFound, _S"Games_Found");
-    ssuiListen(self->ui, self, WelcomePanel_onProbe, _S"Probe_Finish");
-    ssuiListen(self->ui, self, WelcomePanel_onValidate, _S"Validate_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onFound, _S"Games_Found");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onProbe, _S"Probe_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onValidate, _S"Validate_Finish");
 
     return parent_make();
 }

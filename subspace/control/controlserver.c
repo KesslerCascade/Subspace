@@ -138,7 +138,7 @@ bool ControlServer_start(_In_ ControlServer* self)
         self->svrsock             = socket(PF_INET, SOCK_STREAM, 0);
         self->port                = ss->port > 0 ? ss->port : pcgRange(&pcg, 1025, 65535);
         addr.sin_family           = AF_INET;
-        addr.sin_addr.S_un.S_addr = htonl(ss->listenaddr);
+        addr.sin_addr.s_addr      = htonl(ss->listenaddr);
         addr.sin_port             = htons(self->port);
 
         if (bind(self->svrsock, (struct sockaddr*)&addr, sizeof(addr)) == 0 &&
@@ -164,7 +164,7 @@ bool ControlServer_start(_In_ ControlServer* self)
         self->notifysock          = socket(PF_INET, SOCK_DGRAM, 0);
         self->notifyport          = pcgRange(&pcg, 1025, 65535);
         addr.sin_family           = AF_INET;
-        addr.sin_addr.S_un.S_addr = htonl(0x7f000001);
+        addr.sin_addr.s_addr      = htonl(0x7f000001);
         addr.sin_port             = htons(self->notifyport);
 
         if (bind(self->notifysock, (struct sockaddr*)&addr, sizeof(addr)) == 0)
@@ -201,7 +201,7 @@ void ControlServer_notify(_In_ ControlServer* self)
 {
     struct sockaddr_in addr   = { 0 };
     addr.sin_family           = AF_INET;
-    addr.sin_addr.S_un.S_addr = htonl(0x7f000001);
+    addr.sin_addr.s_addr      = htonl(0x7f000001);
     addr.sin_port             = htons(self->notifyport);
 
     char nothing = '\0';

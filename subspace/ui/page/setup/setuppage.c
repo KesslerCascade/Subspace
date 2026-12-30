@@ -11,6 +11,7 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include "feature/featureregistry.h"
+#include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/bars.h"
@@ -120,7 +121,7 @@ static CxUiResult onBrowseFTL(stvlist* cvars, CxUiActivateEvent* ev)
     if (ssdStringOut(self->ss->settings, _S"ftl/exe", &dir))
         pathParent(&dir, dir);
 
-    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), _S"*.exe" };
+    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), FTL_FILTER };
     if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent = self->ui->settingsw->win,
                                               .title  = langGet(self->ss, _S"ftl_browse_title"),
                                               .filters    = &filter,
@@ -293,7 +294,10 @@ bool SetupPage_make(_In_ SetupPage* self)
     pageSeparator(box);
 
     pageTitle(box, langGet(ss, _S"settings_ftl_loc"));
-    pageText(box, langGet(ss, _S"settings_ftl_loc_long"), 60);
+    string loctext = 0;
+    strFormat(&loctext, langGet(ss, _S"settings_ftl_loc_long"), stvar(strref, FTL_FILENAME));
+    pageText(box, loctext, 60);
+    strDestroy(&loctext);
 
     CxUiBox* ftlrow  = pageRow(box, 10);
     self->ftlloctext = pageTextField(ftlrow, 0, NULL, self);
@@ -360,8 +364,8 @@ bool SetupPage_make(_In_ SetupPage* self)
 
     self->h = CxUiWidget(box);
 
-    ssuiListen(self->ui, self, SetupPage_onValidateStart, _S"Validate_Start");
-    ssuiListen(self->ui, self, SetupPage_onValidateFinish, _S"Validate_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)SetupPage_onValidateStart, _S"Validate_Start");
+    ssuiListen(self->ui, self, (uiNotifyCallback)SetupPage_onValidateFinish, _S"Validate_Finish");
     return true;
 }
 

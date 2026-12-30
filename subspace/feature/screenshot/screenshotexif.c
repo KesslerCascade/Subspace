@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <cx/format.h>
 #include <libexif/exif-data.h>
 #include "control/controlserver.h"

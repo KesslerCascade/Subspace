@@ -1,4 +1,5 @@
 #include "pageform.h"
+#include <cx/fs.h>
 #include "ui/widget/uitext.h"
 
 // Gives a new widget to its container

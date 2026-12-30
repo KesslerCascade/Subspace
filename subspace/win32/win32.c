@@ -157,3 +157,9 @@ bool openURL(strref url)
 
     return (intptr)ShellExecuteW(NULL, L"open", strToUTF16S(url), NULL, NULL, SW_SHOW) > 32;
 }
+
+bool lockFolder(strref path)
+{
+    unused_noeval(path);
+    return true;
+}

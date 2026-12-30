@@ -118,6 +118,31 @@ set(SUBSPACE_AUTOGEN
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
 
+if(WIN32)
+    set(PLATFORM_SOURCES
+        win32/certtrust.c
+        win32/dropmark.c
+        win32/gamefinder.c
+        win32/gamestart.c
+        win32/keychar.c
+        win32/process.c
+        win32/subspace.manifest
+        win32/subspace.rc
+        win32/syncfolder.c
+        win32/uimenu.c
+        win32/updaterun.c
+        win32/win32.c)
+else()
+    set(PLATFORM_SOURCES
+        linux/gamefinder.c
+        linux/gamestart.c
+        linux/keychar.c
+        linux/linux.c
+        linux/process.c
+        linux/uimenu.c
+        linux/updaterun.c)
+endif()
+
 add_executable(subspace
     backup/backup.c
     backup/backuplist.c
@@ -196,6 +221,7 @@ add_executable(subspace
     gamedata/loadblueprints.c
     gamedata/loadtext.c
     gamedata/loadxml.c
+    gamemgr/finder.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
     kbmgr/kbmgr.c
@@ -283,17 +309,7 @@ add_executable(subspace
     util/pathfilter.c
     util/pathsubst.c
     util/uniqueid.c
-    win32/certtrust.c
-    win32/gamefinder.c
-    win32/keychar.c
-    win32/process.c
-    win32/subspace.manifest
-    win32/subspace.rc
-    win32/dropmark.c
-    win32/syncfolder.c
-    win32/uimenu.c
-    win32/updaterun.c
-    win32/win32.c
+    ${PLATFORM_SOURCES}
     filesys.c
     log.c
     misc.c
@@ -315,4 +331,8 @@ if(WIN32)
     target_compile_options(subspace PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
     target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.14)
+    target_link_libraries(subspace PkgConfig::GTK4 m)
 endif()
