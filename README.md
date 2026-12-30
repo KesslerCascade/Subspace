@@ -1,15 +1,53 @@
-## What is Subspace?
+# Subspace
 
-A code modding and data collection framework for the game Faster Than Light.
+Subspace is a run tracker and quality-of-life mod for [FTL: Faster Than Light](https://subsetgames.com/ftl.html). It records your runs and takes the tedium out of playing them, without changing FTL's files.
+
+**[Website and download](https://kesslercascade.github.io/Subspace/)** · [All releases](https://github.com/KesslerCascade/Subspace/releases) · [Report a problem](https://github.com/KesslerCascade/Subspace/issues)
+
+![The main window after a victory with the Kestrel A: statistics of the run, scrap by sector, and what became of every item](site/window.png)
+
+It needs Windows and FTL 1.6.3 or later.
+
+## What does it do?
+
+* **Keep track of runs:** scrap, hull damage, stores, items, systems, and crew, sector by sector, with a summary image to share. A combat log can record every shot.
+* **Less tedium:** speed up time, train weapons without depowering them by hand, see hull as numbers, and take screenshots automatically.
+* **Play it your way:** seeded runs, practicing a single fight, a copy of the save at each beacon, and Slipstream mods without modding your game.
 
 ## What is the design philosophy?
 
 * Be as vanilla as possible by default. There should be NO gameplay-affecting changes.
 * Only features which the user turns on are enabled. No surprises.
 * Be as clear and configurable as reasonably possible.
-* Compatible with any 1.6.x version of the game.
-* Isolate changes to the game itself to keep them at a minimum. Anything complex goes in a separate process as to not risk game stability.
+* Compatible with every version of the game from 1.6.3 on.
+* Isolate changes to the game itself to keep them at a minimum. Anything complex goes in a separate process so as not to risk game stability.
 
-## What's left to do?
+## Building
 
-Tons. The project is still very much a work in progress and large chunks of the planned functionality are not finished, or in some cases not even started. Despite that, the basic functionality is usable and stable.
+You need Visual Studio with the C++ tools, which include CMake and Ninja. There are two programs: `subspace.exe`, the main one, and `subspacegame.exe`, which runs FTL and is always 32-bit.
+
+In an "x86 Native Tools Command Prompt":
+
+```
+cd game
+cmake --preset game-win32
+cmake --build --preset game-debug
+```
+
+In an "x64 Native Tools Command Prompt":
+
+```
+cd subspace
+cmake --preset subspace-win64
+cmake --build --preset subspace-win64-debug
+```
+
+Then run `build\subspace-win64\Debug\subspace.exe`. It finds the game program and the files in `data` by itself.
+
+[Architecture](docs/Architecture.md) explains how the two programs work together, and the [localization guide](docs/Localization.md) how to translate Subspace. Translating doesn't need a build.
+
+## License
+
+Subspace is free software under the [GNU General Public License, version 3](COPYING). The libraries in `lib` have their own licenses. See also the [privacy policy](https://kesslercascade.github.io/Subspace/privacy.html) and the [code signing policy](https://kesslercascade.github.io/Subspace/code-signing.html).
+
+Subspace is not affiliated with Subset Games.
