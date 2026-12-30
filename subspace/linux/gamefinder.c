@@ -1,3 +1,4 @@
+#define _GNU_SOURCE   // memmem
 #include "gamemgr/finder.h"
 
 #include <cx/fs.h>
