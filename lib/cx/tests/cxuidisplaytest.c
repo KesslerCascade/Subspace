@@ -1517,6 +1517,7 @@ typedef struct UiTextTest {
     CxUiTextField* find;
     CxUiTextField* cmd;
     CxUiTextField* other;
+    CxUiTextField* brief;   // only a few columns
     int32 tabs;         // Tabs the command line's handler took
     int32 cmdKeys;      // keys it saw
     int32 changes;      // edits to the command line
@@ -1597,6 +1598,7 @@ static bool uiTxBuild(stvlist* cvars, stvlist* args)
     t->find  = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .text = _S"needle", .cue = _S"Find" });
     t->cmd   = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .cue = _S"Command" });
     t->other = cxuiTextFieldCreate(NULL);
+    t->brief = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .columns = 4 });
     cxuiWidgetSetFont(t->cmd, &(CxUiFontDesc){ .faces = _S"monospace" });
     cxuiOnKey(t->cmd, uiTxCmdKey, stvar(ptr, t));
     cxuiOnChange(t->cmd, uiTxCmdChange, stvar(ptr, t));
@@ -1609,6 +1611,7 @@ static bool uiTxBuild(stvlist* cvars, stvlist* args)
     cxuiContainerAppend(col, ff);
     cxuiContainerAppend(col, t->cmd);
     cxuiContainerAppend(col, of);
+    cxuiContainerAppend(col, t->brief);
     cxuiContainerAppend(t->w, col);
     objRelease(&ff);
     objRelease(&of);
@@ -1635,6 +1638,16 @@ static bool uiTxSettled(stvlist* cvars, stvlist* args)
     CxUiRect b;
     return uiTxShown(t->find, true, _S"needle", _S"Find") && uiTxShown(t->cmd, false, NULL, _S"Command") &&
            uiTxShown(t->other, true, NULL, NULL) && cxuiTestBounds(CxUiWidget(t->other), &b) && b.h > 0;
+}
+
+// A field of 4 columns is well under half as wide as one of the default 20.
+static bool uiTxBrief(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiTextTest* t  = stvlAtPtr(cvars, 0);
+    CxUiSize brief = cxuiNaturalSize(t->brief), normal = cxuiNaturalSize(t->cmd);
+    TEST_INFO(_SL("4 columns ${int}, 20 columns ${int}"), stvar(int32, brief.w), stvar(int32, normal.w));
+    return brief.w > 0 && brief.w * 2 < normal.w;
 }
 
 // Text from a C string, which the field copies, set over the text it has
@@ -1803,6 +1816,7 @@ static int test_cxuid_text(void)
     cxuiCallSync(closureCreate(uiTxBuild, stvar(ptr, &t)));
     bool settled = uiPollSync(uiTxSettled, &t, timeS(5));
     bool fromC   = settled && cxuiCallSync(closureCreate(uiTxSetFromC, stvar(ptr, &t)));
+    bool brief   = settled && cxuiCallSync(closureCreate(uiTxBrief, stvar(ptr, &t)));
     bool focused = settled && uiTxFocusSync(&t, t.cmd);
     // A display without a keyboard never activates the window, so nothing in it can have focus.
     bool noKeyboard = settled && !focused && !cxuiCallSync(closureCreate(uiTxActive, stvar(ptr, &t)));
@@ -1884,11 +1898,16 @@ static int test_cxuid_text(void)
     objRelease(&t.find);
     objRelease(&t.cmd);
     objRelease(&t.other);
+    objRelease(&t.brief);
     objRelease(&t.w);
     TEST_INFO(_SL("keys through the platform: ${int}"), stvar(int32, t.native));
     if (settled && !fromC) {
         strDestroy(&cmdText);
         TEST_FAIL(1, _SL("text set from a C string over the field's own isn't what it shows"), stvNone);
+    }
+    if (settled && !brief) {
+        strDestroy(&cmdText);
+        TEST_FAIL(1, _SL("a field of a few columns is as wide as a long one"), stvNone);
     }
     if (noKeyboard) {
         strDestroy(&cmdText);

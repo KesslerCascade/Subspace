@@ -301,7 +301,9 @@ CxUiSize _cxuiGtk4TextMeasure(CxUiTextField* tf, CxUiFont* f, int32 columns, boo
     Gtk4Text* t = (Gtk4Text*)p;
     if (t->area)
         return (CxUiSize){ 0 };
+    // without the second, the natural width is never less than GTK's default for a field
     gtk_editable_set_width_chars(editable(t), columns);
+    gtk_editable_set_max_width_chars(editable(t), columns);
     int minW, natW, minH, natH;
     gtk_widget_measure(t->widget, GTK_ORIENTATION_HORIZONTAL, -1, &minW, &natW, NULL, NULL);
     gtk_widget_measure(t->widget, GTK_ORIENTATION_VERTICAL, -1, &minH, &natH, NULL, NULL);

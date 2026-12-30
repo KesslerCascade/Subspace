@@ -219,6 +219,42 @@ static int test_fs_file()
     if (!strEq(readback, fstestFileContents))
         TEST_FAILV(ret, 1, _SL("streamed back '${string}', expected '${string}'"), stvar(strref, readback), stvar(strref, fstestFileContents));
 
+    // A locked file can be read by others but not written, and a refused open leaves it as it was
+    f = fsOpen(_SL(FSTEST_FILE_NAME), FS_Read | FS_Write | FS_Lock);
+    if (!f) {
+        TEST_FAILV(ret, 1, _SL("could not open the file with FS_Lock"), stvNone);
+        goto out;
+    }
+    if ((f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Write)))
+        TEST_FAILV(ret, 1, _SL("a locked file was opened for writing"), stvNone);
+    objRelease(&f2);
+    if ((f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Write | FS_Lock)))
+        TEST_FAILV(ret, 1, _SL("a locked file was locked again"), stvNone);
+    objRelease(&f2);
+    if ((f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Overwrite)))
+        TEST_FAILV(ret, 1, _SL("a locked file was overwritten"), stvNone);
+    objRelease(&f2);
+    f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Read);
+    if (!f2 || !fileRead(f2, buf, sizeof(buf), &n) || n != strLen(fstestFileContents))
+        TEST_FAILV(ret, 1, _SL("a locked file could not be read whole"), stvNone);
+    objRelease(&f2);
+
+    // files open for writing don't keep each other out, only the lock
+    fileClose(&f);
+    f  = fsOpen(_SL(FSTEST_FILE_NAME), FS_Write);
+    f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Write);
+    if (!f || !f2)
+        TEST_FAILV(ret, 1, _SL("a file could not be opened for writing twice"), stvNone);
+    objRelease(&f2);
+    if ((f2 = fsOpen(_SL(FSTEST_FILE_NAME), FS_Write | FS_Lock)))
+        TEST_FAILV(ret, 1, _SL("a file was locked while open for writing"), stvNone);
+    objRelease(&f2);
+    fileClose(&f);
+
+    f = fsOpen(_SL(FSTEST_FILE_NAME), FS_Overwrite | FS_Lock);
+    if (!f || fileSeek(f, 0, FS_End) != 0)
+        TEST_FAILV(ret, 1, _SL("FS_Overwrite did not empty the file"), stvNone);
+
 out:
     if (sb)
         sbufRelease(&sb);
