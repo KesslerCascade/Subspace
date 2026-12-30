@@ -34,6 +34,7 @@ int netError(void)
 
 #else
 
+#include <errno.h>
 #include <fcntl.h>
 
 bool netInit(void)
@@ -45,9 +46,9 @@ bool netSetNonblock(socket_t sock, bool nonblock)
 {
     int flags = fcntl(sock, F_GETFL, 0);
     if (flags == -1)
-        return;
+        return false;
     flags = nonblock ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
-    return (fcntl(fd, F_SETFL, flags) == 0);
+    return (fcntl(sock, F_SETFL, flags) == 0);
 }
 
 bool netClose(socket_t sock)

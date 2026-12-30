@@ -55,7 +55,7 @@ static void logUpgrade(const char* name, int from, int to, int cost)
 {
     // FTL's own names are lower case
     char lname[64];
-    strncpy_s(lname, sizeof(lname), name, _TRUNCATE);
+    strCopyOut((strref)name, 0, lname, sizeof(lname));
     if (lname[0] >= 'a' && lname[0] <= 'z')
         lname[0] -= 'a' - 'A';
 

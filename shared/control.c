@@ -8,6 +8,7 @@
 
 #include "control.h"
 #include "netsocket.h"
+#include <errno.h>
 
 #define TCPBUF_SEND 65536
 #define TCPBUF_RECV 65536

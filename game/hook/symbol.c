@@ -29,9 +29,15 @@ static bool symFindOne(addr_t base, Symbol* sym, SymbolFind* find)
             sym->resolved = true;
         }
         break;
+#ifdef WIN32
     case SYMBOL_FIND_DISASM:
         disasmTrace(base, find->disasm);
         break;
+#else
+    case SYMBOL_FIND_MEMBER:
+        symFindMember(base, sym, find);
+        break;
+#endif
     case SYMBOL_FIND_VIRTUAL:
         if (find->offset)
             addr = _symResolve(base, find->offset) ?

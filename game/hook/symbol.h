@@ -17,6 +17,7 @@ enum SymbolFindEnum {
     SYMBOL_FIND_DISASM,              // use a dissaembly trace to find the symbol
     SYMBOL_FIND_VIRTUAL,             // for C++, a virtual function of a class, by the class name
     SYMBOL_FIND_CUSTOM,              // run a custom function to resolve the name
+    SYMBOL_FIND_MEMBER,              // for C++, a member of a class, by the debugging information
 };
 
 typedef struct Symbol Symbol;
@@ -38,6 +39,10 @@ typedef struct SymbolFind {
     const char* basecls;
     Symbol* basefunc;
     Symbol* offset;
+
+    // For SYMBOL_FIND_MEMBER, name is the member of the class cls (see hook/dwarf.h). The result is its
+    // offset in the class, or its address in the variable var if that is set.
+    Symbol* var;
 
     // for SYMBOL_FIND_DISASM, the trace to run. It shoould be set to output to this symbol
     DisasmTrace* disasm;
@@ -87,3 +92,4 @@ bool _symResolve(addr_t base, Symbol* sym);
 
 // internal use only, os-specific
 void symFindLib(addr_t base, Symbol* sym, SymbolFind* find);
+void symFindMember(addr_t base, Symbol* sym, SymbolFind* find);

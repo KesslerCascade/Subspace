@@ -1,11 +1,14 @@
 #pragma once
 
 #include <cx/cx.h>
+#ifdef WIN32
 #include <windows.h>
+#endif
+#include <time.h>
 #include "ftl/ftl.h"
 #include "hook/function.h"
 
-// ftlbase is used here because we want the import trampoline address
+// ftlbase is used here because on Windows we want the import trampoline address
 
 typedef void* (*FUNCTYPE(crt_malloc))(size_t size);
 DECLFUNC(crt_malloc);

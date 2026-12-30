@@ -41,7 +41,7 @@ bool numericHullCheckText(TextLibrary* tlib, basic_string* text, basic_string* o
         basic_string_reset(&hulltext);
         GetText(text, &hulltext);
 
-        if (hulltext.len > 0 && hulltext.len < 27) {
+        if (basic_string_len(&hulltext) > 0 && basic_string_len(&hulltext) < 27) {
             char buf[32];
             snprintf(buf, 31, "%s: %d", hulltext.buf, gs.hull);
             basic_string_destroy(&hulltext);

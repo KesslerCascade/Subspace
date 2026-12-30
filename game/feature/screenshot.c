@@ -1,6 +1,8 @@
 #include "ftl/stdlib.h"
 
+#include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/seededruns.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/bossship.h"
 #include "ftl/capp.h"
@@ -19,7 +21,9 @@
 #include "patch/patchlist.h"
 #include "util/lcg.h"
 #include "osdep.h"
+#ifdef WIN32
 #include "ospatchlist.h"
+#endif
 #include "quantumslipstream.h"
 #include "screenshot.h"
 #include "screenshotsound.h"

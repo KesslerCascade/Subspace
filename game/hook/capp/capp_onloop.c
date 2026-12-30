@@ -11,6 +11,7 @@
 #include "ftl/worldmanager.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
+#include "osdep.h"
 #include "subspacegame.h"
 #include "test/testdriver.h"
 

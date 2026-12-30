@@ -94,7 +94,7 @@ static uint32_t hashName(basic_string* name)
 {
     // FNV-1a
     uint32_t h = 0x811c9dc5;
-    for (unsigned long i = 0; name && i < name->len; i++)
+    for (size_t i = 0, len = name ? basic_string_len(name) : 0; i < len; i++)
         h = (h ^ (uint8_t)name->buf[i]) * 0x01000193;
     return h;
 }
@@ -330,8 +330,9 @@ void seededRunLeaveSector(StarMap* map)
 
 static int compareStrings(basic_string* a, basic_string* b)
 {
-    int ret = memcmp(a->buf, b->buf, min(a->len, b->len));
-    return ret ? ret : (int)a->len - (int)b->len;
+    size_t alen = basic_string_len(a), blen = basic_string_len(b);
+    int ret = memcmp(a->buf, b->buf, min(alen, blen));
+    return ret ? ret : (int)alen - (int)blen;
 }
 
 static int compareTexts(EventText* a, EventText* b)
@@ -339,19 +340,6 @@ static int compareTexts(EventText* a, EventText* b)
     int ret = compareStrings(&a->text.data, &b->text.data);
     ret     = ret ? ret : compareStrings(&a->planet, &b->planet);
     return ret ? ret : compareStrings(&a->back, &b->back);
-}
-
-static void swapStrings(basic_string* a, basic_string* b)
-{
-    basic_string tmp = *a;
-    *a               = *b;
-    *b               = tmp;
-
-    // short ones are in the structure itself
-    if (a->buf == b->stackbuf)
-        a->buf = a->stackbuf;
-    if (b->buf == a->stackbuf)
-        b->buf = b->stackbuf;
 }
 
 void seededRunSortTexts(EventGenerator* gen)
@@ -369,9 +357,9 @@ void seededRunSortTexts(EventGenerator* gen)
                 bool literal          = t->text.isLiteral;
                 t->text.isLiteral     = t[-1].text.isLiteral;
                 t[-1].text.isLiteral  = literal;
-                swapStrings(&t->text.data, &t[-1].text.data);
-                swapStrings(&t->planet, &t[-1].planet);
-                swapStrings(&t->back, &t[-1].back);
+                basic_string_swap(&t->text.data, &t[-1].text.data);
+                basic_string_swap(&t->planet, &t[-1].planet);
+                basic_string_swap(&t->back, &t[-1].back);
             }
         }
     }
@@ -475,7 +463,7 @@ void seededRunBeginQuest(basic_string* name)
 static bool startsWith(basic_string* name, const char* prefix)
 {
     size_t len = strlen(prefix);
-    return name->len >= len && !memcmp(name->buf, prefix, len);
+    return basic_string_len(name) >= len && !memcmp(name->buf, prefix, len);
 }
 
 bool seededRunBeginLoadEvent(basic_string* name, int seed)

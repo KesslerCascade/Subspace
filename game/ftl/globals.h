@@ -12,8 +12,14 @@ DECLSYM(Globals_Library_currentLanguage);
 #define g_Library_currentLanguage ((basic_string*)symAddr(ftlbase, Globals_Library_currentLanguage))
 
 DECLSYM(TargetFrameTimeMS);
-double g_TargetFrameTimeMS;   // relocated out of read-only memory
-double g_DefaultFrameTimeMS;   // saved copy of the default frame time
+// relocated out of read-only memory
+#ifdef WIN32
+extern double g_TargetFrameTimeMS;
+#else
+extern double* p_TargetFrameTimeMS;   // FTL can only reach the low 2 GB
+#define g_TargetFrameTimeMS (*p_TargetFrameTimeMS)
+#endif
+extern double g_DefaultFrameTimeMS;   // saved copy of the default frame time
 
 DECLSYM(ResourceControl_GlobalResources);
 #define g_ResourceControl_GlobalResources \
