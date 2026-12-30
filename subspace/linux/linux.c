@@ -2,7 +2,7 @@
 #include <cx/time.h>
 #include <cxui.h>
 
-#include <gio/gio.h>
+#include <gtk/gtk.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -85,4 +85,17 @@ bool openURL(strref url)
     if (!strBeginsWith(url, _S"https://") && !strBeginsWith(url, _S"http://"))
         return false;
     return openURI(strC(url));
+}
+
+void styleControls(void)
+{
+    // GTK's own buttons are much larger than those of other platforms, which the pages are laid out for
+    GtkCssProvider* css = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(css,
+                                      "button.text-button {"
+                                      " min-width: 12px; min-height: 18px; padding: 3px 8px; }");
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(),
+                                               GTK_STYLE_PROVIDER(css),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css);
 }

@@ -93,6 +93,7 @@ bool SubspaceUI_initialize(_In_ SubspaceUI* self)
 {
     if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
         return false;
+    styleControls();
 
     self->uiq = cxuiQueue();
     return self->uiq != NULL;

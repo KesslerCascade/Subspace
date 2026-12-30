@@ -104,6 +104,15 @@ int32 uiMenuPopup(UiMenu* menu, CxUiWidget* w, int32 x, int32 y)
         g_action_map_add_action(G_ACTION_MAP(actions), G_ACTION(choose));
         gtk_widget_insert_action_group(popover, MENU_GROUP, G_ACTION_GROUP(actions));
 
+        // or the tooltip of what was clicked covers it
+        GtkWidget* under = gtk_widget_pick(parent, where.x, where.y, GTK_PICK_DEFAULT);
+        if (under && gtk_widget_get_has_tooltip(under))
+            g_object_ref(under);
+        else
+            under = NULL;
+        if (under)
+            gtk_widget_set_has_tooltip(under, FALSE);
+
         gtk_widget_set_parent(popover, parent);
         gtk_popover_set_has_arrow(GTK_POPOVER(popover), FALSE);
         gtk_popover_set_position(GTK_POPOVER(popover), GTK_POS_BOTTOM);
@@ -122,6 +131,10 @@ int32 uiMenuPopup(UiMenu* menu, CxUiWidget* w, int32 x, int32 y)
 
         if (gtk_widget_get_parent(popover))
             gtk_widget_unparent(popover);
+        if (under) {
+            gtk_widget_set_has_tooltip(under, TRUE);
+            g_object_unref(under);
+        }
         g_object_unref(popover);
         g_object_unref(choose);
         g_object_unref(actions);

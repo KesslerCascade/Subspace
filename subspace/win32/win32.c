@@ -163,3 +163,7 @@ bool lockFolder(strref path)
     unused_noeval(path);
     return true;
 }
+
+void styleControls(void)
+{
+}
