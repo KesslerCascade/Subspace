@@ -45,6 +45,7 @@ class MainWin {
 
     [extern] unbound void loadLayout();
     [extern] unbound void saveLayout();
+    [extern] unbound void resetLayout();
 
     CxUiSize size;
     uint32 showstate;           // CxUiWindowStates

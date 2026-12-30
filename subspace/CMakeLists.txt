@@ -242,6 +242,7 @@ add_executable(subspace
     win32/process.c
     win32/subspace.manifest
     win32/subspace.rc
+    win32/dropmark.c
     win32/uimenu.c
     win32/updaterun.c
     win32/win32.c

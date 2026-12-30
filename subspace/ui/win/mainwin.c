@@ -436,6 +436,7 @@ void MainWin_setLayoutDirty(_In_ MainWin* self)
 void MainWin_showMenu(_In_ MainWin* self);
 void MainWin_loadLayout(_In_ MainWin* self);
 void MainWin_saveLayout(_In_ MainWin* self);
+void MainWin_resetLayout(_In_ MainWin* self);
 #include "ui/win/mainwin.auto.inc"
 // clang-format on
 // Autogen ends -------

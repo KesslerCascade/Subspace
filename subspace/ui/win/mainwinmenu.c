@@ -2,6 +2,7 @@
 #include "control/controlclient.h"
 #include "feature/featureregistry.h"
 #include "gamemgr/gameinst.h"
+#include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/uimenu.h"
 #include "ui/win/about.h"
@@ -15,14 +16,16 @@ enum MainMenuItems {
     MENU_Seed,
     MENU_About,
     MENU_Exit,
+    MENU_ResetLayout,
+    MENU_Panel,   // the first of one for each page of the dock
 };
 
 enum LayoutMenuItems {
     LAYOUT_RemoveTab = 1,
-    LAYOUT_SplitHoriz,
-    LAYOUT_SplitVert,
     LAYOUT_Remove,
-    LAYOUT_AddTab,   // the first of one for each page
+    LAYOUT_BesideNode,                              // plus a DockSide
+    LAYOUT_BesideDock = LAYOUT_BesideNode + 0x10,   // the same
+    LAYOUT_AddTab     = LAYOUT_BesideDock + 0x10,   // the first of one for each page
 };
 
 static void showRunHistory(MainWin* self)
@@ -71,6 +74,35 @@ static void loadPractice(MainWin* self)
     strDestroy(&savepath);
 }
 
+static void addPanelMenu(MainWin* self, UiMenu* menu)
+{
+    Subspace* ss          = self->ss;
+    WelcomePanel* welcome = objDynCast(WelcomePanel, self->welcomepanel);
+    UiMenu* panels        = uiMenuCreate();
+
+    foreach (sarray, idx, DockPage*, page, self->dock->pages) {
+        uiMenuAddCheck(panels, MENU_Panel + idx, page->title, page->node != NULL);
+    }
+    uiMenuAddSeparator(panels);
+    uiMenuAdd(panels, MENU_ResetLayout, langGet(ss, _S"menu_resetlayout"), true);
+
+    // the welcome page takes the place of the panels
+    uiMenuAddSub(menu, langGet(ss, _S"menu_panels"), panels, !welcomepanelActive(welcome));
+}
+
+static void togglePanel(MainWin* self, int32 idx)
+{
+    if (idx < 0 || idx >= saSize(self->dock->pages))
+        return;
+
+    DockPage* page = self->dock->pages.a[idx];
+    if (page->node)
+        dockRemovePage(self->dock, page);
+    else
+        dockShowPage(self->dock, page);
+    mainwinSetLayoutDirty(self);
+}
+
 void MainWin_showMenu(_In_ MainWin* self)
 {
     Subspace* ss = self->ss;
@@ -94,11 +126,14 @@ void MainWin_showMenu(_In_ MainWin* self)
         uiMenuAdd(menu, MENU_Seed, langGet(ss, _S"seededruns_menu"), true);
     if (practice || seeds)
         uiMenuAddSeparator(menu);
+    addPanelMenu(self, menu);
+    uiMenuAddSeparator(menu);
     uiMenuAdd(menu, MENU_About, langGet(ss, _S"menu_about"), true);
     uiMenuAdd(menu, MENU_Exit, langGet(ss, _S"menu_exit"), true);
 
     CxUiPoint at = self->menubtn->at;
-    switch (uiMenuPopup(menu, CxUiWidget(self->menubtn->canvas), at.x, at.y)) {
+    int32 choice = uiMenuPopup(menu, CxUiWidget(self->menubtn->canvas), at.x, at.y);
+    switch (choice) {
     case MENU_RunHistory:
         showRunHistory(self);
         break;
@@ -114,7 +149,40 @@ void MainWin_showMenu(_In_ MainWin* self)
     case MENU_Exit:
         cxuiWindowClose(self->win);
         break;
+    case MENU_ResetLayout:
+        mainwinResetLayout(self);
+        break;
+    default:
+        togglePanel(self, choice - MENU_Panel);
+        break;
     }
+}
+
+static void addMoveMenu(Subspace* ss, UiMenu* menu, Dock* dock, DockNode* node, DockPage* page)
+{
+    static const struct {
+        DockSide side;
+        strref bynode;
+        strref bydock;
+    } sides[] = {
+        { DOCK_Left,  _S"layoutmenu_pane_left",  _S"layoutmenu_window_left"   },
+        { DOCK_Right, _S"layoutmenu_pane_right", _S"layoutmenu_window_right"  },
+        { DOCK_Above, _S"layoutmenu_pane_above", _S"layoutmenu_window_top"    },
+        { DOCK_Below, _S"layoutmenu_pane_below", _S"layoutmenu_window_bottom" },
+    };
+    UiMenu* move = uiMenuCreate();
+    bool bynode  = dockCanPlaceBeside(dock, node, page);
+    bool bydock  = dockCanPlaceBeside(dock, DockNodeNone, page);
+
+    for (int32 i = 0; i < 4; i++) {
+        uiMenuAdd(move, LAYOUT_BesideNode + sides[i].side, langGet(ss, sides[i].bynode), bynode);
+    }
+    uiMenuAddSeparator(move);
+    for (int32 i = 0; i < 4; i++) {
+        uiMenuAdd(move, LAYOUT_BesideDock + sides[i].side, langGet(ss, sides[i].bydock), bydock);
+    }
+
+    uiMenuAddSub(menu, langGet(ss, _S"layoutmenu_move"), move, bynode || bydock);
 }
 
 // The menu of a tab, or if page is NULL, of a placeholder
@@ -134,16 +202,16 @@ void showLayoutMenu(void* ctx, DockNode* node, DockPage* page, CxUiWidget* w, in
         }
     }
     if (count > 0)
-        uiMenuAddSub(menu, langGet(ss, _S"layoutmenu_addtab"), add);
+        uiMenuAddSub(menu, langGet(ss, _S"layoutmenu_addtab"), add, true);
     else
         uiMenuDestroy(add);
 
-    if (page)
+    if (page) {
+        addMoveMenu(ss, menu, dock, node, page);
         uiMenuAdd(menu, LAYOUT_RemoveTab, langGet(ss, _S"layoutmenu_removetab"), true);
-    uiMenuAdd(menu, LAYOUT_SplitHoriz, langGet(ss, _S"layoutmenu_split_horiz"), true);
-    uiMenuAdd(menu, LAYOUT_SplitVert, langGet(ss, _S"layoutmenu_split_vert"), true);
-    if (!page)
-        uiMenuAdd(menu, LAYOUT_Remove, langGet(ss, _S"layoutmenu_remove"), true);
+    } else {
+        uiMenuAdd(menu, LAYOUT_Remove, langGet(ss, _S"layoutmenu_remove"), node->parent != NULL);
+    }
 
     int32 choice = uiMenuPopup(menu, w, x, y);
     if (choice == 0)
@@ -151,11 +219,12 @@ void showLayoutMenu(void* ctx, DockNode* node, DockPage* page, CxUiWidget* w, in
 
     if (choice == LAYOUT_RemoveTab) {
         dockRemovePage(dock, page);
-    } else if (choice == LAYOUT_SplitHoriz || choice == LAYOUT_SplitVert) {
-        // splitting horizontally makes a vertical bar
-        dockSplit(dock, node, choice == LAYOUT_SplitHoriz);
     } else if (choice == LAYOUT_Remove) {
-        dockRemoveEmpty(dock, node);
+        dockRemoveNode(dock, node);
+    } else if (choice < LAYOUT_BesideDock) {
+        dockPlaceBeside(dock, node, (DockSide)(choice - LAYOUT_BesideNode), page);
+    } else if (choice < LAYOUT_AddTab) {
+        dockPlaceBeside(dock, DockNodeNone, (DockSide)(choice - LAYOUT_BesideDock), page);
     } else if (choice - LAYOUT_AddTab < saSize(dock->pages)) {
         // before the tab the menu is for
         int32 at = page ? saFind(node->pages, object, page) : -1;

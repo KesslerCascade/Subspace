@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include "ui/widget/colors.h"
+#include "ui/widget/dropmark.h"
 #include "ui/widget/uitext.h"
 
 #define STRIP_HEIGHT 27
@@ -18,6 +19,17 @@
 #define MIN_VALUE 0.2f
 #define MAX_VALUE 0.8f
 #define DRAG_DISTANCE 4
+
+// How far from the edge of the dock a page goes beside all of it
+#define EDGE_INSIDE 20
+#define EDGE_INSIDE_TOP 8   // leaves most of the tabs there
+#define EDGE_OUTSIDE 40
+// Share of a node, from each edge, where a page goes beside it
+#define SIDE_ZONE 0.25f
+
+// Share of the space that a new node gets
+#define SHARE_DOCK 0.3f
+#define SHARE_NODE 0.5f
 
 // ---- pages ----
 
@@ -113,6 +125,14 @@ static CxUiResult stripPaint(stvlist* cvars, CxUiPaintEvent* ev)
     return CXUI_Handled;
 }
 
+static void endDrag(DockNode* self)
+{
+    self->dock->dragging = false;
+    objRelease(&self->dock->drag);
+    dockSetDrop(self->dock, DockNodeNone, DOCK_Into, -1);
+    cxuiCanvasSetCursor(self->strip, CXUI_CURSOR_Arrow);
+}
+
 static CxUiResult stripMouse(stvlist* cvars, CxUiMouseEvent* ev)
 {
     DockNode* self = stvlNextPtr(cvars);
@@ -127,16 +147,17 @@ static CxUiResult stripMouse(stvlist* cvars, CxUiMouseEvent* ev)
     if (ev->button == CXUI_BTN_Left && ev->action == CXUI_MOUSE_Up) {
         DockPage* page = dock->dragging ? objAcquire(dock->drag) : NULL;
         DockNode* to   = objAcquire(dock->drop);
+        DockSide side  = dock->dropside;
         int32 at       = to ? to->dropat : -1;
 
-        dock->dragging = false;
-        objRelease(&dock->drag);
-        dockSetDrop(dock, DockNodeNone, -1);
-        cxuiCanvasSetCursor(self->strip, CXUI_CURSOR_Arrow);
+        endDrag(self);
 
         // this may be the end of the node
-        if (page && to && !(ev->flags & CXUI_MOUSE_CaptureLost)) {
-            dockPlace(dock, to, at, page);
+        if (page && (to || side != DOCK_Into) && !(ev->flags & CXUI_MOUSE_CaptureLost)) {
+            if (side == DOCK_Into)
+                dockPlace(dock, to, at, page);
+            else
+                dockPlaceBeside(dock, to, side, page);
             dock->changed(dock->ctx);
         }
         objRelease(&page);
@@ -154,19 +175,12 @@ static CxUiResult stripMouse(stvlist* cvars, CxUiMouseEvent* ev)
         int32 dist = cxuiPx(self->strip, DRAG_DISTANCE);
         if (abs(ev->x - dock->dragx) >= dist || abs(ev->y - dock->dragy) >= dist) {
             dock->dragging = true;
-            cxuiCanvasSetCursor(self->strip, CXUI_CURSOR_Move);
         }
         if (dock->dragging) {
-            CxUiRect r   = uiWidgetRect(CxUiWidget(self->strip));
-            int32 x      = r.x + ev->x;
-            int32 y      = r.y + ev->y;
-            int32 at     = -1;
-            DockNode* to = dockNodeAt(dock, x, y);
-            if (to && to->type == DOCK_Tabs) {
-                r  = uiWidgetRect(CxUiWidget(to->strip));
-                at = tabAt(to, x - r.x, y - r.y);
-            }
-            dockSetDrop(dock, to, at);
+            CxUiRect r = uiWidgetRect(CxUiWidget(self->strip));
+            dockDragTo(dock, r.x + ev->x, r.y + ev->y);
+            bool can = dock->drop || dock->dropside != DOCK_Into;
+            cxuiCanvasSetCursor(self->strip, can ? CXUI_CURSOR_Move : CXUI_CURSOR_NotAllowed);
         }
     }
 
@@ -182,10 +196,7 @@ static CxUiResult stripKey(stvlist* cvars, CxUiKeyEvent* ev)
         return CXUI_Default;
 
     if (ev->key == CXUI_KEY_Escape && self->dock->dragging) {
-        self->dock->dragging = false;
-        objRelease(&self->dock->drag);
-        dockSetDrop(self->dock, DockNodeNone, -1);
-        cxuiCanvasSetCursor(self->strip, CXUI_CURSOR_Arrow);
+        endDrag(self);
     } else if (ev->key == CXUI_KEY_Left && active > 0) {
         docknodeSetActive(self, active - 1);
     } else if (ev->key == CXUI_KEY_Right && active < saSize(self->pages) - 1) {
@@ -199,15 +210,11 @@ static CxUiResult stripKey(stvlist* cvars, CxUiKeyEvent* ev)
 
 static CxUiResult emptyPaint(stvlist* cvars, CxUiPaintEvent* ev)
 {
-    DockNode* self = stvlNextPtr(cvars);
-    CxUiSize sz    = cxuiDrawSize(ev->draw);
-    int32 line     = max((int32)cxuiDrawScale(ev->draw), 1);
+    CxUiSize sz = cxuiDrawSize(ev->draw);
+    int32 line  = max((int32)cxuiDrawScale(ev->draw), 1);
 
     cxuiDrawFill(ev->draw, 0, 0, sz.w, sz.h, colorPanel);
-    if (self->isdrop)
-        cxuiDrawFrame(ev->draw, 0, 0, sz.w, sz.h, line * 3, colorDrop);
-    else
-        cxuiDrawFrame(ev->draw, 0, 0, sz.w, sz.h, line, colorBorder);
+    cxuiDrawFrame(ev->draw, 0, 0, sz.w, sz.h, line, colorBorder);
 
     return CXUI_Handled;
 }
@@ -471,14 +478,23 @@ void Dock_replace(_In_ Dock* self, DockNode* old, DockNode* with)
     objRelease(&with);
 }
 
+static void setEmptyRoot(Dock* self)
+{
+    DockNode* empty = docknodeCreate(self, DOCK_Empty, false);
+    dockSetRoot(self, empty);
+    objRelease(&empty);
+}
+
+// Closes a node whose last page may have been taken out
 static void emptied(Dock* self, DockNode* node)
 {
     if (!node || node->type != DOCK_Tabs || saSize(node->pages) > 0)
         return;
 
-    DockNode* empty = docknodeCreate(self, DOCK_Empty, false);
-    dockReplace(self, node, empty);
-    objRelease(&empty);
+    if (node->parent)
+        dockRemoveNode(self, node);
+    else
+        setEmptyRoot(self);
 }
 
 void Dock_place(_In_ Dock* self, DockNode* node, int32 at, DockPage* page)
@@ -509,6 +525,92 @@ void Dock_place(_In_ Dock* self, DockNode* node, int32 at, DockPage* page)
     objRelease(&to);
 }
 
+bool Dock_canPlaceBeside(_In_ Dock* self, DockNode* node, DockPage* page)
+{
+    if (!node)
+        node = self->root;
+
+    // the only page of a node would leave nothing to be beside of
+    return node != page->node || saSize(node->pages) > 1;
+}
+
+static bool sideIsFirst(DockSide side)
+{
+    return side == DOCK_Left || side == DOCK_Above;
+}
+
+static bool sideIsVertical(DockSide side)
+{
+    return side == DOCK_Left || side == DOCK_Right;
+}
+
+void Dock_placeBeside(_In_ Dock* self, DockNode* node, DockSide side, DockPage* page)
+{
+    if (side == DOCK_Into || !dockCanPlaceBeside(self, node, page))
+        return;
+
+    float32 share   = node ? SHARE_NODE : SHARE_DOCK;
+    DockNode* by    = objAcquire(node ? node : self->root);
+    DockNode* from  = objAcquire(page->node);
+    DockNode* split = docknodeCreate(self, DOCK_Split, sideIsVertical(side));
+    DockNode* tabs  = docknodeCreate(self, DOCK_Tabs, false);
+    objAcquire(page);
+
+    dockReplace(self, by, split);
+    if (sideIsFirst(side)) {
+        docknodeSetValue(split, share);
+        docknodeSetChildren(split, tabs, by);
+    } else {
+        docknodeSetValue(split, 1 - share);
+        docknodeSetChildren(split, by, tabs);
+    }
+
+    takeOut(page);
+    docknodeInsert(tabs, -1, page);
+    docknodeSetActive(tabs, 0);
+    emptied(self, from);
+
+    objRelease(&page);
+    objRelease(&tabs);
+    objRelease(&split);
+    objRelease(&from);
+    objRelease(&by);
+}
+
+// Finds the first empty node, or if there is none, the largest one with tabs
+static void findRoom(DockNode* node, DockNode** best, int64* bestarea)
+{
+    if (!node || (*best && (*best)->type == DOCK_Empty))
+        return;
+
+    if (node->type == DOCK_Split) {
+        findRoom(node->first, best, bestarea);
+        findRoom(node->second, best, bestarea);
+        return;
+    }
+
+    CxUiRect r = uiWidgetRect(node->widget);
+    int64 area = (int64)r.w * r.h;
+    if (node->type == DOCK_Empty || area > *bestarea) {
+        *best     = node;
+        *bestarea = area;
+    }
+}
+
+void Dock_showPage(_In_ Dock* self, DockPage* page)
+{
+    if (page->node) {
+        docknodeSetActive(page->node, saFind(page->node->pages, object, page));
+        return;
+    }
+
+    DockNode* node = NULL;
+    int64 area     = -1;
+    findRoom(self->root, &node, &area);
+    if (node)
+        dockPlace(self, node, -1, page);
+}
+
 void Dock_removePage(_In_ Dock* self, DockPage* page)
 {
     DockNode* from = objAcquire(page->node);
@@ -517,24 +619,18 @@ void Dock_removePage(_In_ Dock* self, DockPage* page)
     objRelease(&from);
 }
 
-void Dock_split(_In_ Dock* self, DockNode* node, bool vertical)
+void Dock_clear(_In_ Dock* self)
 {
-    DockNode* split = docknodeCreate(self, DOCK_Split, vertical);
-    DockNode* empty = docknodeCreate(self, DOCK_Empty, false);
-
-    objAcquire(node);
-    dockReplace(self, node, split);
-    docknodeSetChildren(split, node, empty);
-
-    objRelease(&node);
-    objRelease(&empty);
-    objRelease(&split);
+    foreach (sarray, idx, DockPage*, page, self->pages) {
+        takeOut(page);
+    }
+    setEmptyRoot(self);
 }
 
-void Dock_removeEmpty(_In_ Dock* self, DockNode* node)
+void Dock_removeNode(_In_ Dock* self, DockNode* node)
 {
     DockNode* split = node->parent;
-    if (!split || node->type != DOCK_Empty)
+    if (!split || node->type == DOCK_Split || saSize(node->pages) > 0)
         return;
 
     DockNode* other = objAcquire(split->first == node ? split->second : split->first);
@@ -544,29 +640,140 @@ void Dock_removeEmpty(_In_ Dock* self, DockNode* node)
     objRelease(&other);
 }
 
-static void redrawDrop(DockNode* node)
+// The part of a node that is below its tabs
+static CxUiRect contentRect(DockNode* node)
 {
-    if (node)
-        cxuiCanvasInvalidateAll(node->type == DOCK_Tabs ? node->strip : (CxUiCanvas*)node->widget);
+    CxUiRect r = uiWidgetRect(node->widget);
+    if (node->type == DOCK_Tabs) {
+        int32 h = min(uiWidgetRect(CxUiWidget(node->strip)).h, r.h);
+        r.y += h;
+        r.h -= h;
+    }
+    return r;
+}
+
+// Covers the area that the tab being dragged would get
+static void markDrop(Dock* self)
+{
+    if (!self->drop && self->dropside == DOCK_Into) {
+        uiDropMarkHide();
+        return;
+    }
+
+    if (self->dropside == DOCK_Into) {
+        uiDropMarkShow(contentRect(self->drop));
+        return;
+    }
+
+    CxUiRect r    = uiWidgetRect(self->drop ? self->drop->widget : CxUiWidget(self->box));
+    float32 share = self->drop ? SHARE_NODE : SHARE_DOCK;
+    if (sideIsVertical(self->dropside)) {
+        int32 w = (int32)(r.w * share);
+        if (!sideIsFirst(self->dropside))
+            r.x += r.w - w;
+        r.w = w;
+    } else {
+        int32 h = (int32)(r.h * share);
+        if (!sideIsFirst(self->dropside))
+            r.y += r.h - h;
+        r.h = h;
+    }
+    uiDropMarkShow(r);
+}
+
+static void redrawStrip(DockNode* node)
+{
+    if (node->type == DOCK_Tabs)
+        cxuiCanvasInvalidateAll(node->strip);
 }
 
 // Shows where the tab being dragged would go
-void Dock_setDrop(_In_ Dock* self, DockNode* node, int32 at)
+// @param node NULL and side DOCK_Into for nowhere
+void Dock_setDrop(_In_ Dock* self, DockNode* node, DockSide side, int32 at)
 {
-    if (self->drop == node && (!node || node->dropat == at))
+    if (self->drop == node && self->dropside == side && (!node || node->dropat == at))
         return;
 
     if (self->drop) {
         self->drop->isdrop = false;
-        redrawDrop(self->drop);
+        redrawStrip(self->drop);
         objRelease(&self->drop);
     }
+    self->dropside = side;
     if (node) {
         self->drop   = objAcquire(node);
-        node->isdrop = true;
+        node->isdrop = side == DOCK_Into;
         node->dropat = at;
-        redrawDrop(node);
+        redrawStrip(node);
     }
+    markDrop(self);
+}
+
+// The side of the whole dock that a place is at, DOCK_Into for none
+static DockSide dockSideAt(Dock* self, int32 x, int32 y)
+{
+    CxUiRect r    = uiWidgetRect(CxUiWidget(self->box));
+    int32 outside = cxuiPx(self->box, EDGE_OUTSIDE);
+    int32 inside  = cxuiPx(self->box, EDGE_INSIDE);
+    // from each side to the place, and how far in it counts, in the order of DockSide
+    int32 dist[]  = { x - r.x, r.x + r.w - 1 - x, y - r.y, r.y + r.h - 1 - y };
+    int32 limit[] = { inside, inside, cxuiPx(self->box, EDGE_INSIDE_TOP), inside };
+
+    DockSide ret  = DOCK_Into;
+    int32 closest = 0;
+    for (int32 i = 0; i < 4; i++) {
+        if (dist[i] < -outside)
+            return DOCK_Into;
+        if (dist[i] < limit[i] && (ret == DOCK_Into || dist[i] < closest)) {
+            ret     = (DockSide)(DOCK_Left + i);
+            closest = dist[i];
+        }
+    }
+    return ret;
+}
+
+// The side of a node that a place in it is at, DOCK_Into for the middle
+static DockSide nodeSideAt(DockNode* node, int32 x, int32 y)
+{
+    CxUiRect r = contentRect(node);
+    if (r.w <= 0 || r.h <= 0)
+        return DOCK_Into;
+
+    float32 fx     = (float32)(x - r.x) / r.w;
+    float32 fy     = (float32)(y - r.y) / r.h;
+    float32 dist[] = { fx, 1 - fx, fy, 1 - fy };
+
+    DockSide ret    = DOCK_Into;
+    float32 closest = SIDE_ZONE;
+    for (int32 i = 0; i < 4; i++) {
+        if (dist[i] < closest) {
+            ret     = (DockSide)(DOCK_Left + i);
+            closest = dist[i];
+        }
+    }
+    return ret;
+}
+
+// Finds where the tab being dragged would go, for a place in the window in physical pixels
+void Dock_dragTo(_In_ Dock* self, int32 x, int32 y)
+{
+    DockSide side = dockSideAt(self, x, y);
+    if (side != DOCK_Into && dockCanPlaceBeside(self, DockNodeNone, self->drag)) {
+        dockSetDrop(self, DockNodeNone, side, -1);
+        return;
+    }
+
+    DockNode* to = dockNodeAt(self, x, y);
+    int32 at     = -1;
+    side         = DOCK_Into;
+    if (to && to->type == DOCK_Tabs) {
+        CxUiRect r = uiWidgetRect(CxUiWidget(to->strip));
+        if (y < r.y + r.h)
+            at = tabAt(to, x - r.x, y - r.y);
+        else if (dockCanPlaceBeside(self, to, self->drag))
+            side = nodeSideAt(to, x, y);
+    }
+    dockSetDrop(self, to, side, at);
 }
 
 static DockNode* findNode(DockNode* node, int32 x, int32 y)
