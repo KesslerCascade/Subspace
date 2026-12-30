@@ -362,11 +362,12 @@ static void subspaceStartup(void)
     if (!strEmpty(ftldir)) {
         // making an overlay takes a moment, so the data is loaded without one first
         QuantumSlipstream* qs = fregGet(QuantumSlipstream, subspace.freg);
-        if (qs && !quantumslipstreamPrepare(qs, true))
-            quantumslipstreamChanged(qs);
+        bool ready            = !qs || quantumslipstreamPrepare(qs, true);
 
         pathParent(&ftldir, ftldir);
         subspaceLoadData(&subspace, ftldir);
+        if (!ready)
+            quantumslipstreamChanged(qs);
     }
     strDestroy(&ftldir);
 

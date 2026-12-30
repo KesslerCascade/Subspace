@@ -178,6 +178,20 @@ void QuantumSlipstream_enable(_In_ QuantumSlipstream* self, bool enabled)
     quantumslipstreamChanged(self);
 }
 
+// The names and pictures of what is in a run are from the mods too
+static void updateData(Subspace* ss, ModBuild* build)
+{
+    GameData* data = subspaceData(ss);
+    if (!data || !strEqi(data->overlay, build->file)) {
+        string dir = 0;
+        pathParent(&dir, build->ftldat);
+        if (subspaceLoadData(ss, dir))
+            subspaceUpdateUI(ss);
+        strDestroy(&dir);
+    }
+    objRelease(&data);
+}
+
 static void appendProblem(string* text, strref name, strref err)
 {
     strNConcat(text, *text, _S"\n\n", name, name ? _S"\n" : NULL, err);
@@ -196,6 +210,7 @@ bool QuantumSlipstream_launch(_In_ QuantumSlipstream* self, _Inout_ string* over
     ModBuild* cur = quantumslipstreamCurrent(self);
     if (!cur)
         return true;
+    updateData(ss, cur);   // a mod may have changed since the last time
 
     string text = 0;
     if (!cur->ok) {
@@ -289,17 +304,7 @@ uint32 ModBuildTask_run(_In_ ModBuildTask* self, _In_ TaskQueue* tq, _In_ TQWork
     if (!build)
         return TASK_Result_Failure;
 
-    // the names and pictures in the run log are from the mods too
-    GameData* data = subspaceData(ss);
-    if (!data || !strEqi(data->overlay, build->file)) {
-        string dir = 0;
-        pathParent(&dir, build->ftldat);
-        if (subspaceLoadData(ss, dir))
-            subspaceUpdateUI(ss);
-        strDestroy(&dir);
-    }
-    objRelease(&data);
-
+    updateData(ss, build);
     ssuiUpdateSettings(ss->ui, _S"quantumslipstream");
     ssuiUpdateSettings(ss->ui, _S"tweaks");
     modbuildCleanup(build);

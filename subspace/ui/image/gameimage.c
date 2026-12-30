@@ -70,7 +70,16 @@ static Image* loadPerson(GameData* data, strref name, int r, int g, int b)
     strConcat(&anim, name, _S"_walk_down");
 
     Image* ret = loadFrame(data, _S"anim", anim);
-    if (ret && gamedataAnimFrame(data, _S"anim", anim, &path, &x, &y, &w, &h)) {
+    if (!ret) {
+        // FTL has a race that only mods use, with a portrait that is taken from the pictures of humans
+        strConcat(&anim, name, _S"_portrait");
+        Image* own = gamedataAnimFrame(data, _S"anim", anim, &path, &x, &y, &w, &h) ?
+            loadPng(data->ftldat, _S"people/", name, _S"_base") :
+            NULL;
+        ret = own ? imageSlice(own, x, y, w, h) : NULL;
+        objRelease(&own);
+    }
+    if (ret && ret->pixels && gamedataAnimFrame(data, _S"anim", anim, &path, &x, &y, &w, &h)) {
         Image* sheet = loadPng(data->ftldat, _S"people/", name, _S"_layer1");
         if (sheet) {
             Image* layer = imageSlice(sheet, x, y, w, h);
