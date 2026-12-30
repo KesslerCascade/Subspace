@@ -114,6 +114,12 @@ int entryPoint()
         return 0;
     }
 
+#ifndef WIN32
+    // Features list only what they can't do without, and rely on traces to find the rest along the way.
+    // By name, only what is asked for is found.
+    symbolResolveAll(ftlbase);
+#endif
+
     registerAllFeatures();
 
     PatchState ps;

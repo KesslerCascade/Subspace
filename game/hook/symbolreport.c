@@ -65,13 +65,19 @@ static void reportSymbol(ControlState* cs, addr_t base, SymbolListEntry* ent, Sy
     controlMsgDestroy(msg);
 }
 
-void symbolReport(ControlState* cs, addr_t base)
+int symbolResolveAll(addr_t base)
 {
     int count = 0;
     while (symbolList[count].sym) {
         _symResolve(base, symbolList[count].sym);
         ++count;
     }
+    return count;
+}
+
+void symbolReport(ControlState* cs, addr_t base)
+{
+    int count = symbolResolveAll(base);
 
     SymbolState* saved = xaAlloc(sizeof(SymbolState) * count);
     for (int i = 0; i < count; i++) {

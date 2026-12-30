@@ -22,9 +22,10 @@ DECLSYM(ShipSystem_iActiveManned_offset);
 DECLSYM(ShipSystem_level_offset);
 #define ShipSystem_level(sys) MEMBER(ftlbase, ShipSystem, sys, int, level)
 
-// this comes from Repairable::ShipObject and is always at offset 12 in all versions.
+// this comes from Repairable::ShipObject and is always after Selectable's vtable and int,
+// and ShipObject's vtable.
 // NOTE: 0 is player ship, 1 is enemy ship
-#define ShipSystem_iShipId(sys) (MEMBER_FIXED(ftlbase, ShipSystem, sys, int, 12))
+#define ShipSystem_iShipId(sys) (MEMBER_FIXED(ftlbase, ShipSystem, sys, int, 3 * sizeof(void*)))
 
 DECLSYM(ShipSystem_OnRenderEffects);
 DECLSYM(ShipSystem_NeedsRepairing);
