@@ -1,6 +1,5 @@
-#include "subspace.h"
+#include "appimage.h"
 #include <cx/fs.h>
-#include <cx/sys.h>
 #include <cx/time.h>
 #include <cxui.h>
 
@@ -34,27 +33,6 @@ void fatalError(strref msg, bool oserr)
     _exit(1);
 }
 
-// The folder that the user put Subspace in, which for an AppImage is that of the image
-static void programFolder(string* out, strref installdir)
-{
-    string image = 0, mount = 0;
-    // another AppImage may have started Subspace, so these have to be about this one
-    if (envGet(&image, _S"APPIMAGE") && envGet(&mount, _S"APPDIR") && !strEmpty(mount)) {
-        pathFromPlatform(&mount, mount);
-        pathNormalize(&mount);
-        if (strEq(installdir, mount) || (strBeginsWith(installdir, mount) && strGetChar(installdir, strLen(mount)) == '/')) {
-            pathFromPlatform(&image, image);
-            pathParent(out, image);
-            goto out;
-        }
-    }
-    strDup(out, installdir);
-
-out:
-    strDestroy(&image);
-    strDestroy(&mount);
-}
-
 bool dataFolder(string* out, strref installdir)
 {
     string path = 0;
@@ -67,7 +45,10 @@ bool dataFolder(string* out, strref installdir)
     }
 
     // with this folder beside it, Subspace is portable
-    programFolder(&path, installdir);
+    if (appImagePath(&path, installdir))
+        pathParent(&path, path);
+    else
+        strDup(&path, installdir);
     strAppend(&path, _S"/subspace-data");
     if (!fsIsDir(path)) {
         char* dir = g_build_filename(g_get_user_data_dir(), "subspace", NULL);

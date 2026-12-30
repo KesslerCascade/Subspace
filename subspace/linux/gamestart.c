@@ -83,6 +83,11 @@ ProcessHandle gameStart(strref gamepath, strref ftlexe, int32 port, uint32 cooki
         procOptsSetEnv(&opts, _S"LANG", tmp);
     procOptsUnsetEnv(&opts, _S"LC_ALL");
     procOptsSetEnv(&opts, _S"LC_NUMERIC", _S"C");
+    // these are about Subspace
+    procOptsUnsetEnv(&opts, _S"APPIMAGE");
+    procOptsUnsetEnv(&opts, _S"APPDIR");
+    procOptsUnsetEnv(&opts, _S"ARGV0");
+    procOptsUnsetEnv(&opts, _S"OWD");
     // for Steam, which didn't start it
     procOptsSetEnv(&opts, _S"SteamAppId", _S"212680");
 

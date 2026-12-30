@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Subspace
+Comment=Stat tracker for FTL: Faster Than Light
+Exec=subspace
+Icon=subspace
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=subspace
