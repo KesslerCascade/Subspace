@@ -58,3 +58,9 @@ FuncInfo FUNCINFO(ScoreKeeper_UnlockShip) = {
     .rettype = RET_VOID,
     .args    = { ARG_PTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT }
 };
+
+Symbol SYM(ScoreKeeper_CheckCrystalUnlock) = {
+    SYMNAME("ScoreKeeper::CheckCrystalUnlock"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ScoreKeeper18CheckCrystalUnlockEv" }, { 0 } }
+};
+FuncInfo FUNCINFO(ScoreKeeper_CheckCrystalUnlock) = { .rettype = RET_VOID, .args = { ARG_PTR } };

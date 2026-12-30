@@ -101,3 +101,15 @@ Symbol SYM(StarMap_AdvanceWorldLevel) = {
     .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7StarMap17AdvanceWorldLevelEv" }, { 0 } }
 };
 FuncInfo FUNCINFO(StarMap_AdvanceWorldLevel) = { .rettype = RET_VOID, .args = { ARG_PTR } };
+
+Symbol SYM(StarMap_DeleteMap) = {
+    SYMNAME("StarMap::DeleteMap"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7StarMap9DeleteMapEv" }, { 0 } }
+};
+FuncInfo FUNCINFO(StarMap_DeleteMap) = { .rettype = RET_VOID, .args = { ARG_PTR } };
+
+Symbol SYM(StarMap_GenerateEvents) = {
+    SYMNAME("StarMap::GenerateEvents"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN7StarMap14GenerateEventsEb" }, { 0 } }
+};
+FuncInfo FUNCINFO(StarMap_GenerateEvents) = { .rettype = RET_VOID, .args = { ARG_PTR, ARG_INT } };

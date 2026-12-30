@@ -28,6 +28,12 @@ DECLFUNC(StarMap_GenerateSectorMap);
 typedef Location* (*FUNCTYPE(StarMap_GenerateMap))(StarMap* self, bool bTutorial, bool useOldSeed);
 DECLFUNC(StarMap_GenerateMap);
 
+typedef void (*FUNCTYPE(StarMap_DeleteMap))(StarMap* self);
+DECLFUNC(StarMap_DeleteMap);
+
+typedef void (*FUNCTYPE(StarMap_GenerateEvents))(StarMap* self, bool bTutorial);
+DECLFUNC(StarMap_GenerateEvents);
+
 typedef bool (*FUNCTYPE(StarMap_CheckGameOver))(StarMap* self);
 DECLFUNC(StarMap_CheckGameOver);
 #define StarMap_CheckGameOver(map) FCALL(ftlbase, StarMap_CheckGameOver, map)

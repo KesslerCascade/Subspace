@@ -47,5 +47,8 @@ typedef void (*FUNCTYPE(ScoreKeeper_UnlockShip))(ScoreKeeper* self, int shipId, 
                                                  bool save, bool hidePopup);
 DECLFUNC(ScoreKeeper_UnlockShip);
 
+typedef void (*FUNCTYPE(ScoreKeeper_CheckCrystalUnlock))(ScoreKeeper* self);
+DECLFUNC(ScoreKeeper_CheckCrystalUnlock);
+
 // we know this is always at offset 0 in all versions
 #define ScoreKeeper_stats(keeper) ((StatTracker*)(keeper))

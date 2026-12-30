@@ -56,12 +56,19 @@ bool numericHullCheckText(TextLibrary* tlib, basic_string* text, basic_string* o
 // ---- Patching ----------------
 
 Patch* NumericHull_patches[] = { &patch_TextLibrary_GetText,
+#ifdef WIN32
                                  &patch_ShipStatus_RenderHealth,
+#else
+                                 &patch_ShipStatus_OnRender,
+#endif
                                  &patch_CombatControl_RenderTarget,
                                  0 };
 
 SubspaceFeature NumericHull_feature = {
     .name            = _S"NumericHull",
     .requiredPatches = NumericHull_patches,
-    .requiredSymbols = { &SYM(ShipManager_ship_offset), &SYM(Ship_hullIntegrity_offset), 0 }
+    .requiredSymbols = { &SYM(ShipManager_ship_offset),
+                        &SYM(ShipStatus_ship_offset),
+                        &SYM(Ship_hullIntegrity_offset),
+                        0 }
 };

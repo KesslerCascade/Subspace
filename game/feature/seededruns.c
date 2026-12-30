@@ -316,6 +316,11 @@ void seededRunBeginSector(StarMap* map)
                                  0));
 }
 
+void seededRunLoadSector(void)
+{
+    makingSector = true;
+}
+
 void seededRunEndSector(StarMap* map)
 {
     makingSector = false;

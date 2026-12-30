@@ -55,10 +55,27 @@ int subspace_ScoreKeeper_UnlockShip_pre(ScoreKeeper* self, int shipId, int layou
     return 1;
 }
 
+#ifndef WIN32
+// UnlockShip is inlined there
+int subspace_ScoreKeeper_CheckCrystalUnlock_pre(ScoreKeeper* self)
+{
+    if (gs.practiceMode)
+        return 0;
+    return 1;
+}
+#endif
+
 // ---- Patch ----------------
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
+#ifndef WIN32
+    if (!hookFunction(base,
+                      ScoreKeeper_CheckCrystalUnlock,
+                      subspace_ScoreKeeper_CheckCrystalUnlock_pre,
+                      NULL))
+        return false;
+#endif
     return hookFunction(base, ScoreKeeper_Save, subspace_ScoreKeeper_Save_pre, NULL) &&
         hookFunction(base, ScoreKeeper_SetVictory, subspace_ScoreKeeper_SetVictory_pre, NULL) &&
         hookFunction(base, ScoreKeeper_AddCrew, subspace_ScoreKeeper_AddCrew_pre, NULL) &&
@@ -87,5 +104,8 @@ Patch patch_ScoreKeeper_Various = {
                         &SYM(ScoreKeeper_AddExploredLocations),
                         &SYM(ScoreKeeper_AddScrapCollected),
                         &SYM(ScoreKeeper_UnlockShip),
+#ifndef WIN32
+                        &SYM(ScoreKeeper_CheckCrystalUnlock),
+#endif
                         0 }
 };

@@ -15,8 +15,7 @@ int subspace_StarMap_GenerateMap_pre(StarMap* self, bool bTutorial, bool useOldS
     return 1;
 }
 
-Location*
-subspace_StarMap_GenerateMap_post(Location* ret, StarMap* self, bool bTutorial, bool useOldSeed)
+static void sectorGenerated(StarMap* self)
 {
     Sector* cur = self ? StarMap_currentSector(self) : NULL;
     gs.gameTime = 0;
@@ -36,14 +35,41 @@ subspace_StarMap_GenerateMap_post(Location* ret, StarMap* self, bool bTutorial, 
                        Sector_description_type(cur)->buf,
                        StarMap_currentSectorSeed(self));
     }
+}
 
+Location*
+subspace_StarMap_GenerateMap_post(Location* ret, StarMap* self, bool bTutorial, bool useOldSeed)
+{
+    sectorGenerated(self);
     return ret;
 }
+
+#ifndef WIN32
+// When a game is loaded, GenerateMap is inlined in StarMap::LoadGame. The first function that it calls
+// is DeleteMap, once its random numbers have the saved seed, and GenerateEvents finishes the map.
+int subspace_StarMap_DeleteMap_pre(StarMap* self)
+{
+    if (gc.loadingGame)
+        seededRunLoadSector();
+    return 1;
+}
+
+void subspace_StarMap_GenerateEvents_post(StarMap* self, bool bTutorial)
+{
+    if (gc.loadingGame)
+        sectorGenerated(self);
+}
+#endif
 
 // ---- Patch ----------------
 
 static bool apply(addr_t base, Patch* p, PatchState* ps)
 {
+#ifndef WIN32
+    if (!hookFunction(base, StarMap_DeleteMap, subspace_StarMap_DeleteMap_pre, NULL) ||
+        !hookFunction(base, StarMap_GenerateEvents, NULL, subspace_StarMap_GenerateEvents_post))
+        return false;
+#endif
     return hookFunction(base,
                         StarMap_GenerateMap,
                         subspace_StarMap_GenerateMap_pre,
@@ -54,6 +80,10 @@ Patch patch_StarMap_GenerateMap = {
     .relevant        = AlwaysRequired,
     .apply           = apply,
     .requiredSymbols = { &SYM(StarMap_GenerateMap),
+#ifndef WIN32
+                        &SYM(StarMap_DeleteMap),
+                        &SYM(StarMap_GenerateEvents),
+#endif
                         &SYM(WorldManager_starMap_offset),
                         &SYM(StarMap_currentSector_offset),
                         &SYM(StarMap_currentSectorSeed_offset),

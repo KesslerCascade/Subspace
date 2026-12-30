@@ -206,3 +206,9 @@ Symbol SYM(ShipManager_GetDodgeFactor) = {
     .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager14GetDodgeFactorEv" }, { 0 } }
 };
 FuncInfo FUNCINFO(ShipManager_GetDodgeFactor) = { .rettype = RET_INT, .args = { ARG_PTR } };
+
+Symbol SYM(ShipManager_OnLoop) = {
+    SYMNAME("ShipManager::OnLoop"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "_ZN11ShipManager6OnLoopEv" }, { 0 } }
+};
+FuncInfo FUNCINFO(ShipManager_OnLoop) = { .rettype = RET_VOID, .args = { ARG_PTR } };

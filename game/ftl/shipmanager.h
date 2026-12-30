@@ -106,6 +106,9 @@ typedef bool (*FUNCTYPE(ShipManager_DamageArea))(ShipManager* self, Pointf locat
                                                  bool forceHit);
 DECLFUNC(ShipManager_DamageArea);
 
+typedef void (*FUNCTYPE(ShipManager_OnLoop))(ShipManager* self);
+DECLFUNC(ShipManager_OnLoop);
+
 typedef bool (*FUNCTYPE(ShipManager_DamageBeam))(ShipManager* self, Pointf current, Pointf last,
                                                  Damage damage);
 DECLFUNC(ShipManager_DamageBeam);
