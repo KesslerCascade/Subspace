@@ -89,6 +89,10 @@ bool openURL(strref url)
 
 void styleControls(void)
 {
+    // the class of the windows, by which a desktop finds the icon
+    g_set_prgname("subspace");
+    g_set_application_name("Subspace");
+
     // GTK's own buttons are much larger than those of other platforms, which the pages are laid out for
     GtkCssProvider* css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css,
