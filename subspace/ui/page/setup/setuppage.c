@@ -18,8 +18,8 @@
 
 // The choices for where the save files are, in the order of their radio buttons
 enum SaveOverrideKind {
-    SAVEKIND_User,
     SAVEKIND_Subspace,
+    SAVEKIND_User,
     SAVEKIND_Custom,
 };
 
@@ -142,11 +142,11 @@ static CxUiResult onSaveOverride(stvlist* cvars, CxUiChangeEvent* ev)
 
     if (cxuiCheckValue(self->saveoverridecheck)) {
         switch (cxuiRadioGroupIndex(self->saveoverridekind)) {
-        case SAVEKIND_User:
-            strDup(&dir, SAVEOVERRIDE_USER);
-            break;
         case SAVEKIND_Subspace:
             strDup(&dir, SAVEOVERRIDE_SUBSPACE);
+            break;
+        case SAVEKIND_User:
+            strDup(&dir, SAVEOVERRIDE_USER);
             break;
         case SAVEKIND_Custom:
             pathFromPlatform(&dir, cxuiTextFieldText(self->saveoverridetext));
@@ -305,11 +305,11 @@ bool SetupPage_make(_In_ SetupPage* self)
                                         self);
     self->saveoverridekind = pageRadioGroup(box, 2, onSaveOverride, self);
     pageRadio(self->saveoverridekind,
-              langGet(ss, _S"settings_saveoverride_user"),
-              langGet(ss, _S"settings_saveoverride_user_tip"));
-    pageRadio(self->saveoverridekind,
               langGet(ss, _S"settings_saveoverride_subspace"),
               langGet(ss, _S"settings_saveoverride_subspace_tip"));
+    pageRadio(self->saveoverridekind,
+              langGet(ss, _S"settings_saveoverride_user"),
+              langGet(ss, _S"settings_saveoverride_user_tip"));
     CxUiBox* saverow = pageRow(self->saveoverridekind, 9);
     pageRadio(saverow, langGet(ss, _S"settings_saveoverride_folder"), NULL);
     self->saveoverridetext   = pageTextField(saverow, 0, onSaveOverride, self);

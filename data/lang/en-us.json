@@ -62,7 +62,7 @@
     "exe_files": "Executable Programs",
     "settings_saveoverride": "Override save file location",
     "settings_saveoverride_tip": "By default FTL stores its save files under the user's Documents folder.\n\nThis option allows you to choose a different location to store the save files instead.",
-    "settings_saveoverride_user": "Use per-instance user folder",
+    "settings_saveoverride_user": "FTL user folder",
     "settings_saveoverride_user_tip": "Instead of a fixed location, store the save files under a \"user\" subfolder of the FTL game installation.\n\nThis can be useful if you switch between different copies of the game and want to use a different profile for each.",
     "settings_saveoverride_subspace": "Subspace save folder",
     "settings_saveoverride_subspace_tip": "Save files are stored in the 'save' folder underneath the Subspace install.",

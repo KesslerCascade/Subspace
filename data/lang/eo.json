@@ -62,7 +62,7 @@
     "exe_files": "Efektiveblaj Programoj",
     "settings_saveoverride": "Superregi konservitan dosierlokon",
     "settings_saveoverride_tip": "Defaŭlte, FTL konservas siajn konservitajn dosierojn en la dosierujo Dokumentoj de la uzanto.\n\nĈi tiu opcio permesas al vi elekti alian lokon por konservi la konservitajn dosierojn anstataŭe.",
-    "settings_saveoverride_user": "Uzi dosierujon de uzanto laŭ instanco",
+    "settings_saveoverride_user": "FTL dosierujon de uzanto",
     "settings_saveoverride_user_tip": "Anstataŭ fiksa loko, konservu la konservitajn dosierojn sub subdosierujo \"uzanto\" de la FTL-ludinstalaĵo.\n\nTio povas esti utila se vi ŝanĝas inter malsamaj kopioj de la ludo kaj volas uzi malsaman profilon por ĉiu.",
     "settings_saveoverride_subspace": "Dosierujo de Subspace",
     "settings_saveoverride_subspace_tip": "Konservitaj dosieroj estas en la dosierujo 'save' en la instalaĵo de Subspace.",
