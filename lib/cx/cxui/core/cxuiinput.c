@@ -93,19 +93,21 @@ void _cxuiCanvasPointer(CxUiPeer* p, CxUiPointerKind kind, uint32 button, uint32
     }
     objAcquire(cv);
     bool captured = _cxui.capture == cv;
+    // A handler of the last release may run the event loop, before the capture ends.
+    bool held     = captured && cv->_buttons;
 
     switch (kind) {
     case CXUI_PTR_Left:
         cv->_lastValid = false;
         // A captured canvas keeps the pointer until release.
-        if (!captured && cv->_hover) {
+        if (!held && cv->_hover) {
             cv->_hover = false;
             sendMouse(cv, CXUI_MOUSE_Leave, 0, mods, 0, px, 0, 0);
         }
         break;
 
     case CXUI_PTR_Move: {
-        if (!captured && !inside(cv, px)) {
+        if (!held && !inside(cv, px)) {
             cv->_lastValid = false;
             if (cv->_hover) {
                 cv->_hover = false;

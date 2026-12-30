@@ -1114,6 +1114,7 @@ static const testspec tests[] = {
     { "cxui: Canvas Cells In DIPs", "cxuitest", "canvascellsdip" },
     { "cxui: Render Views", "cxuitest", "renderview" },
     { "cxui: Mouse Capture", "cxuitest", "inputcapture" },
+    { "cxui: Leave during a Release", "cxuitest", "inputupleave" },
     { "cxui: Double Clicks", "cxuitest", "inputdouble" },
     { "cxui: Lost Capture", "cxuitest", "inputlost" },
     { "cxui: Borderless Window Drag", "cxuitest", "inputdrag" },

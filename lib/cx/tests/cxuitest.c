@@ -3586,6 +3586,47 @@ UI_TEST(inputcapture)
     return 0;
 }
 
+static CxUiResult inMouseUpLeave(stvlist* cvars, CxUiMouseEvent* ev)
+{
+    CxUiCanvas* cv = stvlNextPtr(cvars);
+    CxUiResult ret = inMouse(cvars, ev);
+    if (ev->action == CXUI_MOUSE_Up)
+        cxuiTestPointer(cv, P_Left, 0, ev->buttons, 0, 0, 0);
+    return ret;
+}
+
+// A handler of the release may run the event loop, as for a popup menu, and the pointer may leave
+// meanwhile. That is held back only while another button is down.
+UI_TEST(inputupleave)
+{
+    CxUiWindow* w;
+    inlogReset();
+    CxUiCanvas* cv = canvasInWindow(&w, 100, 100, NULL);
+    cxuiOnMouse(cv, inMouseUpLeave, stvar(ptr, cv));
+    cxuiWindowShow(w, CXUI_SHOW_Normal);
+
+    cxuiTestPointer(cv, P_Press, L, 0, 0, 10, 10);
+    cxuiTestPointer(cv, P_Press, R, L, 0, 10, 10);
+    cxuiTestPointer(cv, P_Release, L, L | R, 0, 10, 10);
+    cxuiTestPointer(cv, P_Release, R, R, 0, 10, 10);
+    CxUiTestCanvasInfo info;
+    cxuiTestCanvasInfo(cv, &info);
+    if (info.captured)
+        TEST_FAIL(1, _SL("still captured after the last release"), stvNone);
+
+    static const MouseRec want[] = {
+        { M_Enter, 0, 0, 0, 10, 10 }, { M_Down, L, L, 0, 10, 10 }, { M_Down, R, L | R, 0, 10, 10 },
+        { M_Up, L, R, 0, 10, 10 },    { M_Up, R, 0, 0, 10, 10 },   { M_Leave, 0, 0, 0, 0, 0 },
+    };
+    if (checkMouse(0, want, sizeof(want) / sizeof(want[0])))
+        return 1;
+
+    cxuiDestroy(w);
+    objRelease(&cv);
+    objRelease(&w);
+    return 0;
+}
+
 // A second press of the same button, soon and close by, is a double click; a third starts again.
 UI_TEST(inputdouble)
 {
@@ -8671,7 +8712,7 @@ static int test_cxui_grp_frames(void)
 
 static int test_cxui_grp_input(void)
 {
-    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputdrag,
+    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputupleave, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputdrag,
                test_cxui_inputdip, test_cxui_inputkeys, test_cxui_inputunmapped, test_cxui_inputtext,
                test_cxui_pointerdelta, test_cxui_pointerlock, test_cxui_pointerlockdrag, test_cxui_keycapture,
                test_cxui_cursorimage);
@@ -12031,6 +12072,7 @@ testfunc cxuitest_funcs[] = {
     { "canvascellsdip", test_cxui_canvascellsdip },
     { "grp_canvas", test_cxui_grp_canvas },
     { "inputcapture", test_cxui_inputcapture },
+    { "inputupleave", test_cxui_inputupleave },
     { "inputdouble", test_cxui_inputdouble },
     { "inputlost", test_cxui_inputlost },
     { "inputdrag", test_cxui_inputdrag },
