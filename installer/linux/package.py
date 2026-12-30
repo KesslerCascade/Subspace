@@ -33,9 +33,7 @@ def run(*cmd, **kw):
 
 def build(what, tree, config, jobs):
     if not (tree / "build.ninja").exists():
-        # glibc 2.35 doesn't have P_PIDFD yet, and GCC 11 warns about more than later ones
-        run("cmake", "--preset", f"{what}-linux", "-B", tree,
-            "-DCMAKE_C_FLAGS=-DP_PIDFD=3 -Wno-error=maybe-uninitialized", cwd=ROOT / what)
+        run("cmake", "--preset", f"{what}-linux", "-B", tree, cwd=ROOT / what)
     run("cmake", "--build", tree, "--config", config, "-j", jobs)
 
 
