@@ -5,6 +5,11 @@
 
 basic_string* subspace_FileHelper_getUserFolder(basic_string* out);
 
+// FTL prefers a user/continue.sav in its own directory to the one in the save folder. These don't if
+// the save location is overridden, so use them instead of calling FTL's.
+basic_string* saveFilePath(basic_string* out);
+void deleteSaveFiles(void);
+
 // FTL functions & wrappers below
 
 typedef basic_string* (*FUNCTYPE(FileHelper_getUserFolder))(basic_string* out);

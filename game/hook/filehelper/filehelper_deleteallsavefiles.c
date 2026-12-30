@@ -1,7 +1,23 @@
+#include <cx/fs.h>
+
 #include "ftl/filehelper.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
 #include "subspacegame.h"
+
+void deleteSaveFiles(void)
+{
+    if (strEmpty(settings.saveOverride)) {
+        FileHelper_deleteAllSaveFiles();
+        return;
+    }
+
+    string path = 0;
+    strConcat(&path, settings.saveOverride, _S"continue.sav");
+    pathFromPlatform(&path, path);
+    fsDelete(path);
+    strDestroy(&path);
+}
 
 // ---- Hooks ----------------
 
@@ -10,7 +26,8 @@ int subspace_FileHelper_deleteAllSaveFiles_pre()
     if (gs.ignoreFileDeletion || gs.practiceMode)
         return 0;
 
-    return 1;
+    deleteSaveFiles();
+    return 0;
 }
 
 // ---- Patch ----------------

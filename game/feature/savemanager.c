@@ -22,7 +22,7 @@ void saveManagerAutoSave(WorldManager* world)
 
     basic_string sfile;
     basic_string_reset(&sfile);
-    FileHelper_getSaveFile(&sfile);
+    saveFilePath(&sfile);
 
     char* tempfn = xa_malloc(1024);
     if (!osAbsolutePathUTF8(sfile.buf, tempfn, 1024)) {

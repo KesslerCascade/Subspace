@@ -3,6 +3,18 @@
 #include "patch/patchlist.h"
 #include "subspacegame.h"
 
+basic_string* saveFilePath(basic_string* out)
+{
+    if (strEmpty(settings.saveOverride))
+        return FileHelper_getSaveFile(out);
+
+    string path = 0;
+    strConcat(&path, settings.saveOverride, _S"continue.sav");
+    basic_string_set_str(out, path);
+    strDestroy(&path);
+    return out;
+}
+
 // ---- Hooks ----------------
 
 basic_string* subspace_FileHelper_getSaveFile(basic_string* out)
@@ -12,7 +24,7 @@ basic_string* subspace_FileHelper_getSaveFile(basic_string* out)
         return out;
     }
 
-    return FileHelper_getSaveFile(out);
+    return saveFilePath(out);
 }
 
 // ---- Patch ----------------

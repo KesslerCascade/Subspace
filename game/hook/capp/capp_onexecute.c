@@ -23,7 +23,7 @@ int subspace_CApp_OnExecute_post(int ret, CApp* self)
         // we had a save file that was supposed to be deleted when going back to the menu, but we
         // never returned to the menu, so delete it now
         gs.ignoreFileDeletion = false;
-        FileHelper_deleteAllSaveFiles();
+        deleteSaveFiles();
         gs.deleteSaveOnMenu = false;
     }
 

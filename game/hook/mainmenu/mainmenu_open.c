@@ -22,7 +22,7 @@ int subspace_MenuMenu_Open_pre(MainMenu* self)
 
     if (gs.deleteSaveOnMenu) {
         gs.ignoreFileDeletion = false;
-        FileHelper_deleteAllSaveFiles();
+        deleteSaveFiles();
         gs.deleteSaveOnMenu = false;
     }
 

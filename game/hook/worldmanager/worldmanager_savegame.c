@@ -29,7 +29,7 @@ void subspace_WorldManager_SaveGame_post(WorldManager* self)
     if (!gs.practiceMode) {
         basic_string sfile;
         basic_string_reset(&sfile);
-        FileHelper_getSaveFile(&sfile);
+        saveFilePath(&sfile);
         seededRunSave((strref)sfile.buf);
         basic_string_destroy(&sfile);
     }

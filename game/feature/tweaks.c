@@ -58,7 +58,7 @@ void tweaksPrepareSave()
     if (settings->savecompat) {
         basic_string sfile;
         basic_string_reset(&sfile);
-        FileHelper_getSaveFile(&sfile);
+        saveFilePath(&sfile);
 
         strConcat(&gs.saveFileOverride, (strref)sfile.buf, _S".subspace-new");
         basic_string_destroy(&sfile);
@@ -72,7 +72,7 @@ void tweaksFinalizeSave()
     if (!strEmpty(gs.saveFileOverride)) {
         basic_string sfile;
         basic_string_reset(&sfile);
-        FileHelper_getSaveFile(&sfile);
+        saveFilePath(&sfile);
 
         basic_string nfile;
         basic_string_set_str(&nfile, gs.saveFileOverride);
@@ -124,7 +124,7 @@ void tweaksPostGameSave()
 
     basic_string sfile;
     basic_string_reset(&sfile);
-    FileHelper_getSaveFile(&sfile);
+    saveFilePath(&sfile);
     seededRunSave((strref)sfile.buf);
     basic_string_destroy(&sfile);
 
