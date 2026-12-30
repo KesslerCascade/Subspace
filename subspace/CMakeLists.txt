@@ -134,6 +134,7 @@ if(WIN32)
         win32/win32.c)
 else()
     set(PLATFORM_SOURCES
+        linux/dropmark.c
         linux/gamefinder.c
         linux/gamestart.c
         linux/keychar.c
