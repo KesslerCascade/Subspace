@@ -163,6 +163,7 @@ add_executable(subspace
     gamedata/gamedata.c
     gamedata/loadblueprints.c
     gamedata/loadtext.c
+    gamedata/loadxml.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
     kbmgr/kbmgr.c
