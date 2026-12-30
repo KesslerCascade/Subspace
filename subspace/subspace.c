@@ -222,7 +222,7 @@ static void upgradeSettings(SSDNode* settings)
         // update user save override
         ssdStringOut(settings, _S"ftl/saveoverride", &tmpstr);
         if (strEq(tmpstr, _S"user/"))
-            ssdSet(settings, _S"ftl/saveoverride", false, stvar(string, _S"[User]"));
+            ssdSet(settings, _S"ftl/saveoverride", false, stvar(string, SAVEOVERRIDE_USER));
     }
 
     if (curver < 2) {

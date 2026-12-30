@@ -69,8 +69,11 @@ void cmdGameStart(GameInst* inst, ControlClient* client, ControlMsg* msg, hashta
         }
 
         if (!strEmpty(saveovr)) {
-            if (strEq(saveovr, _S"[User]")) {
+            if (strEq(saveovr, SAVEOVERRIDE_USER)) {
                 strDup(&tmpstr, _S"user/");
+            } else if (strEq(saveovr, SAVEOVERRIDE_SUBSPACE)) {
+                strConcat(&tmpstr, ss->basedir, SAVEDIR_FILENAME);
+                pathToPlatform(&tmpstr, tmpstr);
             } else {
                 pathMakeAbsolute(&saveovr, saveovr);
                 pathToPlatform(&tmpstr, saveovr);

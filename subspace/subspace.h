@@ -23,6 +23,11 @@
 #define SAVENAME_DEFAULT     _S "${sector}-${beacon} ${event}"
 #define SCREENSHOTNAME_DEFAULT _S "${year}-${month}-${day} ${hour}${minute}${second} - ${shipname}"
 #define SCREENSHOTDIR_FILENAME _S "/screenshots"
+#define SAVEDIR_FILENAME       _S "/save"
+
+// What the ftl/saveoverride setting is instead of a folder: user in FTL's own, or ours
+#define SAVEOVERRIDE_USER     _S "[User]"
+#define SAVEOVERRIDE_SUBSPACE _S "[Subspace]"
 
 #define LUA_MAIN_FILENAME _S "subspace.lua"
 

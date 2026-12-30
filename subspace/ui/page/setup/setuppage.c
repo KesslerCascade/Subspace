@@ -16,8 +16,12 @@
 #include "ui/win/settingswin.h"
 #include "update/updater.h"
 
-// What the save override setting is for a folder of its own for each user
-#define OVERRIDE_USER _S"[User]"
+// The choices for where the save files are, in the order of their radio buttons
+enum SaveOverrideKind {
+    SAVEKIND_User,
+    SAVEKIND_Subspace,
+    SAVEKIND_Custom,
+};
 
 _objfactory_guaranteed SetupPage* SetupPage_create(SubspaceUI* ui)
 {
@@ -121,48 +125,43 @@ static CxUiResult onBrowseFTL(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static void updateSaveOverride(SetupPage* self)
+{
+    bool custom = cxuiRadioGroupIndex(self->saveoverridekind) == SAVEKIND_Custom;
+
+    cxuiWidgetSetVisible(self->saveoverridekind, cxuiCheckValue(self->saveoverridecheck));
+    cxuiWidgetSetEnabled(self->saveoverridetext, custom);
+    cxuiWidgetSetEnabled(self->saveoverridebrowse, custom);
+}
+
+// Any of the save file location's widgets
 static CxUiResult onSaveOverride(stvlist* cvars, CxUiChangeEvent* ev)
-{
-    SetupPage* self = stvlNextPtr(cvars);
-    bool on         = cxuiCheckValue(self->saveoverridecheck);
-
-    if (on) {
-        cxuiCheckSetValue(self->saveoverrideusercheck, false);
-        cxuiTextFieldSetText(self->saveoverridetext, _S"");
-    } else {
-        ssdRemove(self->ss->settings, _S"ftl/saveoverride");
-    }
-    cxuiWidgetSetVisible(self->saveoverrideusercheck, on);
-    cxuiWidgetSetVisible(self->saveoverridebox, on);
-
-    return CXUI_Handled;
-}
-
-static CxUiResult onSaveOverrideUser(stvlist* cvars, CxUiChangeEvent* ev)
-{
-    SetupPage* self = stvlNextPtr(cvars);
-    bool on         = cxuiCheckValue(self->saveoverrideusercheck);
-
-    if (on) {
-        ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, OVERRIDE_USER));
-    } else {
-        ssdRemove(self->ss->settings, _S"ftl/saveoverride");
-        cxuiTextFieldSetText(self->saveoverridetext, _S"");
-    }
-    cxuiWidgetSetVisible(self->saveoverridebox, !on);
-
-    return CXUI_Handled;
-}
-
-static CxUiResult onSaveOverrideText(stvlist* cvars, CxUiChangeEvent* ev)
 {
     SetupPage* self = stvlNextPtr(cvars);
     string dir      = 0;
 
-    pathFromPlatform(&dir, cxuiTextFieldText(self->saveoverridetext));
-    pathNormalize(&dir);
-    ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, dir));
+    if (cxuiCheckValue(self->saveoverridecheck)) {
+        switch (cxuiRadioGroupIndex(self->saveoverridekind)) {
+        case SAVEKIND_User:
+            strDup(&dir, SAVEOVERRIDE_USER);
+            break;
+        case SAVEKIND_Subspace:
+            strDup(&dir, SAVEOVERRIDE_SUBSPACE);
+            break;
+        case SAVEKIND_Custom:
+            pathFromPlatform(&dir, cxuiTextFieldText(self->saveoverridetext));
+            pathNormalize(&dir);
+            break;
+        }
+    }
 
+    // a custom location that isn't filled in yet is none
+    if (strEmpty(dir))
+        ssdRemove(self->ss->settings, _S"ftl/saveoverride");
+    else
+        ssdSet(self->ss->settings, _S"ftl/saveoverride", true, stvar(string, dir));
+
+    updateSaveOverride(self);
     strDestroy(&dir);
     return CXUI_Handled;
 }
@@ -304,19 +303,20 @@ bool SetupPage_make(_In_ SetupPage* self)
                                         langGet(ss, _S"settings_saveoverride_tip"),
                                         onSaveOverride,
                                         self);
-    self->saveoverrideusercheck = pageCheck(box,
-                                            langGet(ss, _S"settings_saveoverride_user"),
-                                            langGet(ss, _S"settings_saveoverride_user_tip"),
-                                            onSaveOverrideUser,
-                                            self);
-
-    self->saveoverridebox = pageRow(box, 6);
-    pageLabel(self->saveoverridebox, langGet(ss, _S"settings_saveoverride_folder"));
-    self->saveoverridetext = pageTextField(self->saveoverridebox, 0, onSaveOverrideText, self);
-    pageButton(self->saveoverridebox,
-               langGet(ss, _S"settings_saveoverride_browse"),
-               onBrowseSaveOverride,
-               self);
+    self->saveoverridekind = pageRadioGroup(box, 2, onSaveOverride, self);
+    pageRadio(self->saveoverridekind,
+              langGet(ss, _S"settings_saveoverride_user"),
+              langGet(ss, _S"settings_saveoverride_user_tip"));
+    pageRadio(self->saveoverridekind,
+              langGet(ss, _S"settings_saveoverride_subspace"),
+              langGet(ss, _S"settings_saveoverride_subspace_tip"));
+    CxUiBox* saverow = pageRow(self->saveoverridekind, 9);
+    pageRadio(saverow, langGet(ss, _S"settings_saveoverride_folder"), NULL);
+    self->saveoverridetext   = pageTextField(saverow, 0, onSaveOverride, self);
+    self->saveoverridebrowse = pageButton(saverow,
+                                          langGet(ss, _S"settings_saveoverride_browse"),
+                                          onBrowseSaveOverride,
+                                          self);
 
     if (updaterAvailable(ss->updater)) {
         pageSpace(box, 1, 5);
@@ -406,16 +406,19 @@ bool SetupPage_update(_In_ SetupPage* self)
 
     string dir    = 0;
     bool override = ssdStringOut(self->ss->settings, _S"ftl/saveoverride", &dir);
-    bool user     = override && strEq(dir, OVERRIDE_USER);
+    int32 kind    = SAVEKIND_Subspace;   // what is chosen when it is turned on
 
-    cxuiCheckSetValue(self->saveoverridecheck, override);
-    cxuiCheckSetValue(self->saveoverrideusercheck, user);
-    if (override && !user) {
+    if (strEq(dir, SAVEOVERRIDE_USER)) {
+        kind = SAVEKIND_User;
+    } else if (override && !strEq(dir, SAVEOVERRIDE_SUBSPACE)) {
+        kind = SAVEKIND_Custom;
         pathToPlatform(&dir, dir);
         pageSetText(self->saveoverridetext, dir);
     }
-    cxuiWidgetSetVisible(self->saveoverrideusercheck, override);
-    cxuiWidgetSetVisible(self->saveoverridebox, override && !user);
+
+    cxuiCheckSetValue(self->saveoverridecheck, override);
+    cxuiRadioGroupSetIndex(self->saveoverridekind, kind);
+    updateSaveOverride(self);
 
     strDestroy(&dir);
     return true;

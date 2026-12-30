@@ -12,9 +12,9 @@ class SetupPage extends SettingsPage {
     CxUiLabel *ftlcompatlabel;
     CxUiLabel *ftlver;
     CxUiCheck *saveoverridecheck;
-    CxUiCheck *saveoverrideusercheck;
+    CxUiRadioGroup *saveoverridekind;
     CxUiTextField *saveoverridetext;
-    CxUiBox *saveoverridebox;
+    CxUiButton *saveoverridebrowse;
     CxUiCheck *updatecheck;     // NULL if this program can't look for updates
     CxUiButton *updatenow;
     CxUiLabel *updatestatus;
