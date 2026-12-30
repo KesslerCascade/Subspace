@@ -243,8 +243,14 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ 
 {
     CxUiImage* ret = NULL;
     string key     = 0;
+    GameData* data = subspaceData(self->ss);
+    if (!data)
+        return NULL;
+
+    // Mods and other copies of FTL can have another picture for the same thing
     strFormat(&key,
-              _S"game:${string1}/${string2}@${int1},${int2},${int3}",
+              _S"game${uint}:${string1}/${string2}@${int1},${int2},${int3}",
+              stvar(uint32, data->id),
               stvar(strref, type),
               stvar(strref, name),
               stvar(int32, (int32)(scale * 96 + 0.5f)),
@@ -252,8 +258,7 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ 
               stvar(int32, maxh));
 
     if (!htFind(self->images, string, key, object, &ret, HT_Borrow)) {
-        GameData* data = subspaceData(self->ss);
-        if (data && gamedataState(data) == GD_Available) {
+        if (gamedataState(data) == GD_Available) {
             Image* img = gameImageLoad(data, type, name);
             if (img) {
                 float32 fit = min(scale,
@@ -265,13 +270,13 @@ _Ret_opt_valid_ CxUiImage* SubspaceUI_gameImage(_In_ SubspaceUI* self, _In_opt_ 
             }
             objRelease(&img);
         }
-        objRelease(&data);
         if (ret) {
             htelem elem = htInsertC(&self->images, string, key, object, &ret);
             ret         = (CxUiImage*)hteVal(self->images, object, elem);
         }
     }
 
+    objRelease(&data);
     strDestroy(&key);
     return ret;
 }

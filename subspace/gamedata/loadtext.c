@@ -9,7 +9,7 @@
 #include "gamedata/loadtext.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
-#include <cxml/cxml.h>
+#include "gamedata/loadxml.h"
 
 _objfactory_guaranteed LoadText* LoadText_Create(Subspace* ss, GameData* data)
 {
@@ -23,63 +23,34 @@ _objfactory_guaranteed LoadText* LoadText_Create(Subspace* ss, GameData* data)
     return self;
 }
 
-static bool loadTextSingle(GameData *data, strref fname)
+static void loadTextSingle(GameData* data, strref fname)
 {
-    cxml_root_node* root = cxml_load_file(data->ftldat, fname, true);
+    XmlNode* root = gamedataLoadXml(data->ftldat, fname);
     if (!root)
-        return false;
+        return;
 
-    if (!root->root_element) {
-        cxml_destroy(root);
-        return false;
-    }
-
-    // not with cxml_xpath, which can't be used in two threads at once
-    cxml_for_each(nv, &root->root_element->children)
-    {
-        cxml_element_node* node = (cxml_element_node*)nv;
-        if (_cxml_get_node_type(nv) != CXML_ELEM_NODE ||
-            !strEq((strref)cxml_string_as_raw(&node->name.qname), _S"text"))
+    for (XmlNode* node = xmlElement(root->first); node; node = xmlElement(node->next)) {
+        if (!strEq(node->text, _S"text"))
             continue;
 
-        cxml_attr_node* nameattr    = cxml_table_get(node->attributes, "name");
-        if (!nameattr)
-            continue;
-
-        cxml_for_each(tnode, &node->children)
-        {
-            // this condition is pretty irrelevant since the element 'bird' has only one child
-            // which is a text. However I've proceeded to add it anyway, for the sake of example.
-            if (_cxml_get_node_type(tnode) == CXML_TEXT_NODE) {
-                cxml_text_node* text = tnode;
-                htInsert(&data->text,
-                         strref,
-                         (strref)cxml_string_as_raw(&nameattr->value),
-                         strref,
-                         (strref)cxml_string_as_raw(&text->value));
-                break;
-            }
-        }
+        strref name = xmlGetAttr(node, _S"name");
+        strref text = gamedataElementText(node);
+        if (name && text)
+            htInsert(&data->text, strref, name, strref, text);
     }
 
-    cxml_destroy(root);
-
-    return true;
+    xmlFree(&root);
 }
 
 uint32 LoadText_run(_In_ LoadText* self, _In_ TaskQueue* tq, _In_ TQWorker* worker, _Inout_ TaskControl* tcon)
 {
-    bool success = true;
     string fname = 0;
 
     // scan all of the base (English) text files first
     foreach(vfssearch, si, self->data->ftldat, _S"/data", _S"text_*.xml", FS_File, false)
     {
         pathJoin(&fname, _S"/data", si.name);
-        if (!loadTextSingle(self->data, fname)) {
-            success = false;
-            break;
-        }
+        loadTextSingle(self->data, fname);
     }
 
     // see if there is an XML for the UI language that is selected
@@ -91,7 +62,9 @@ uint32 LoadText_run(_In_ LoadText* self, _In_ TaskQueue* tq, _In_ TQWorker* work
     strDestroy(&lang);
 
     strDestroy(&fname);
-    return success ? TASK_Result_Success : TASK_Result_Failure;
+
+    // Never fails: what waits for the game's data can do without some of its texts
+    return TASK_Result_Success;
 }
 
 void LoadText_destroy(_In_ LoadText* self)

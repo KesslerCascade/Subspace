@@ -12,6 +12,7 @@ typedef enum GameDataState {
 } GameDataState;
 
 class GameData {
+    uint32 id;                           // different each time that data is loaded
     object[VFS] ftldat;
     string overlay;                      // package with changed files that is on top of it
     RWLock lock;

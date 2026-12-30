@@ -19,6 +19,8 @@ _objfactory_guaranteed GameData* GameData_create()
     GameData* self;
     self = objInstCreate(GameData);
 
+    static atomic(uint32) lastid;
+    self->id     = atomicFetchAdd(uint32, &lastid, 1, Relaxed) + 1;
     self->loaded = trgateCreate(_S"Game Data Loaded");
 
     objInstInit(self);

@@ -14,7 +14,6 @@ Copy-Item "$root/COPYING" "$Out/COPYING.txt"
 
 $licenses = [ordered]@{
     "cx"       = "lib/cx/LICENSE"
-    "cxml"     = "lib/cxml/LICENSE.txt"
     "libexif"  = "lib/libexif/COPYING"
     "libjpeg"  = "lib/libjpeg/README"
     "libpng"   = "lib/libpng/LICENSE"

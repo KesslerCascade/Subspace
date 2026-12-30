@@ -163,6 +163,7 @@ add_executable(subspace
     gamedata/gamedata.c
     gamedata/loadblueprints.c
     gamedata/loadtext.c
+    gamedata/loadxml.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
     kbmgr/kbmgr.c
@@ -256,7 +257,7 @@ add_executable(subspace
     ${SHARED_SOURCE_DIR}/net.c
     ${SUBSPACE_AUTOGEN})
 target_compile_definitions(subspace PRIVATE $<$<CONFIG:Release>:SUBSPACE_RELEASE>)
-target_link_libraries(subspace cx cxui cxhttp cxtls sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod cxml)
+target_link_libraries(subspace cx cxui cxhttp cxtls sqlite nanosvg nanosvgrast png_static zlib libjpeg libexif libpkg libmod)
 target_include_directories(subspace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 if(WIN32)
