@@ -17,6 +17,11 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+// glibc has it since 2.36
+#ifndef P_PIDFD
+#define P_PIDFD 3
+#endif
+
 _Use_decl_annotations_
 bool _procUnixStartTime(ProcessID pid, int64* out)
 {
