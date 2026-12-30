@@ -1,0 +1,88 @@
+#include "subspace.h"
+#include <cx/time.h>
+#include <cxui.h>
+
+#include <gio/gio.h>
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+void fatalError(strref msg, bool oserr)
+{
+    string text = 0;
+    if (oserr)
+        strNConcat(&text, msg, _S"\n\n", (strref)strerror(errno));
+    else
+        strDup(&text, msg);
+
+    logFmt(Fatal, _S"FATAL ERROR: ${string}", stvar(string, text));
+    fprintf(stderr, "%s\n", strC(text));
+
+    // the UI may not have started yet
+    if (cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
+        cxuiMessageBox(&(CxUiMessageBoxDesc){ .title = _S"Subspace",
+                                              .text  = text,
+                                              .kind  = CXUI_MB_Error });
+
+    // other threads are still running, so nothing is cleaned up
+    _exit(1);
+}
+
+bool lockFolder(strref path)
+{
+    string native = 0;
+    pathToPlatform(&native, path);
+    // held until the program ends; what can't be locked goes without
+    int fd   = open(strC(native), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool ret = fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK;
+    strDestroy(&native);
+    return ret;
+}
+
+bool fileInUse(strref path)
+{
+    // files don't keep others out
+    unused_noeval(path);
+    return false;
+}
+
+int64 toLocalTime(int64 time)
+{
+    int64 ret = timeLocal(time, NULL);
+    return ret ? ret : time;
+}
+
+static bool openURI(const char* uri)
+{
+    GError* err = NULL;
+    bool ret    = g_app_info_launch_default_for_uri(uri, NULL, &err);
+    if (!ret)
+        logFmt(Warn, _S"Failed to open ${string}: ${string}",
+               stvar(strref, (strref)uri),
+               stvar(strref, err ? (strref)err->message : NULL));
+    g_clear_error(&err);
+    return ret;
+}
+
+bool openFolder(strref fpath)
+{
+    string native = 0;
+    pathToPlatform(&native, fpath);
+    char* uri = g_filename_to_uri(strC(native), NULL, NULL);
+    bool ret  = uri && openURI(uri);
+    g_free(uri);
+    strDestroy(&native);
+    return ret;
+}
+
+bool openURL(strref url)
+{
+    // anything else could be run
+    if (!strBeginsWith(url, _S"https://") && !strBeginsWith(url, _S"http://"))
+        return false;
+    return openURI(strC(url));
+}
