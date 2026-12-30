@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential bison ca-certificates curl desktop-file-utils flex gettext git gperf patchelf pkg-config \
         python3-packaging python3-pip squashfs-tools xz-utils \
-        libdrm-dev libepoxy-dev libexpat1-dev libffi-dev libfribidi-dev libgdk-pixbuf-2.0-dev libgles2 libgraphene-1.0-dev \
+        libdrm-dev libepoxy-dev libexpat1-dev libffi-dev libfribidi-dev libgdk-pixbuf-2.0-dev libgraphene-1.0-dev \
         libjpeg-dev libpcre2-dev libpixman-1-dev libpng-dev libtiff-dev libxkbcommon-dev zlib1g-dev \
         libx11-dev libxcursor-dev libxdamage-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxrandr-dev \
         libxrender-dev \
