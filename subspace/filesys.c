@@ -51,6 +51,7 @@ void subspaceSetBaseDir(Subspace* ss, VFS* vfs, strref path)
 {
     strDup(&ss->basedir, path);
     pathNormalize(&ss->basedir);
+    strDup(&ss->installdir, ss->basedir);
 
     string temp = 0;
 
@@ -98,8 +99,11 @@ bool subspaceFindBaseDir(Subspace* ss, VFS* vfs)
 
 bool subspaceMount(Subspace* ss)
 {
-    if (vfsIsFile(ss->fs, DAT_FILENAME)) {
-        VFSFile* pkgfile = vfsOpen(ss->fs, DAT_FILENAME, FS_Read);
+    string path = 0;
+
+    strConcat(&path, ss->installdir, DAT_FILENAME);
+    if (vfsIsFile(ss->rootfs, path)) {
+        VFSFile* pkgfile = vfsOpen(ss->rootfs, path, FS_Read);
         if (pkgfile) {
             PkgFile* pkg = pkgfileOpen(pkgfile);
             if (pkg) {
@@ -111,13 +115,12 @@ bool subspaceMount(Subspace* ss)
         }
     }
 
-    if (vfsIsDir(ss->fs, DATADIR_FILENAME)) {
-        if (!vfsMountVFS(ss->fs, SSNS, ss->fs, DATADIR_FILENAME, VFS_ReadOnly)) {
-            logFmt(Error,
-                   _S"Failed to open data directory ${string}",
-                   stvar(strref, DATADIR_FILENAME));
-        }
+    strConcat(&path, ss->installdir, DATADIR_FILENAME);
+    if (vfsIsDir(ss->rootfs, path)) {
+        if (!vfsMountVFS(ss->fs, SSNS, ss->rootfs, path, VFS_ReadOnly))
+            logFmt(Error, _S"Failed to open data directory ${string}", stvar(string, path));
     }
+    strDestroy(&path);
     return true;
 }
 

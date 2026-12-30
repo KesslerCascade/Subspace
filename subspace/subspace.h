@@ -16,10 +16,14 @@
 #define GAMEEXE_FILENAME     _S "/subspacegame.exe"
 #define GAMEEXE_DEV_FILENAME _S "/build/game-win32/Debug/subspacegame.exe"
 #define NATIVE_SEP           "\\"
+#define SAVEOVERRIDE_TIP     _S "settings_saveoverride_tip"
+#define NOWRITE_HINT         "Please move it somewhere writable, such as C:\\Games. Not under Program Files, or to a folder that a service such as OneDrive synchronizes."
 #else
 #define GAMEEXE_FILENAME     _S "/libsubspacegame.so"
 #define GAMEEXE_DEV_FILENAME _S "/build/game-linux/Debug/libsubspacegame.so"
 #define NATIVE_SEP           "/"
+#define SAVEOVERRIDE_TIP     _S "settings_saveoverride_tip_linux"
+#define NOWRITE_HINT         "Please check the permissions of the folder, and that there is free space."
 #endif
 #define FTLDAT_FILENAME      _S "ftl.dat"
 #define LOG_FILENAME         _S "/log/subspace.log"
@@ -61,8 +65,9 @@ typedef struct Updater Updater;
 typedef struct Backup Backup;
 
 typedef struct Subspace {
-    string basedir;
-    VFS* fs;       // Subspace install dir
+    string basedir;      // where Subspace keeps what it saves
+    string installdir;   // what it came with, usually the same
+    VFS* fs;       // basedir
     VFS* rootfs;   // Native FS
     string gamepath;
 
@@ -123,7 +128,8 @@ bool subspaceLoadData(Subspace* ss, strref ftldir);
 bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
-bool lockFolder(strref path);  // false if another Subspace has it, where fileInUse() can't tell
+// Finds the folder for what Subspace saves, if it isn't the one it's installed in
+bool dataFolder(string* out, strref installdir);
 bool fileInUse(strref path);   // by a program that keeps others from writing to it
 bool lockFolder(strref path);  // false if another Subspace has it
 void unlockFolder(void);

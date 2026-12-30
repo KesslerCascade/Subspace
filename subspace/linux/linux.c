@@ -1,4 +1,6 @@
 #include "subspace.h"
+#include <cx/fs.h>
+#include <cx/sys.h>
 #include <cx/time.h>
 #include <cxui.h>
 
@@ -30,6 +32,55 @@ void fatalError(strref msg, bool oserr)
 
     // other threads are still running, so nothing is cleaned up
     _exit(1);
+}
+
+// The folder that the user put Subspace in, which for an AppImage is that of the image
+static void programFolder(string* out, strref installdir)
+{
+    string image = 0, mount = 0;
+    // another AppImage may have started Subspace, so these have to be about this one
+    if (envGet(&image, _S"APPIMAGE") && envGet(&mount, _S"APPDIR") && !strEmpty(mount)) {
+        pathFromPlatform(&mount, mount);
+        pathNormalize(&mount);
+        if (strEq(installdir, mount) || (strBeginsWith(installdir, mount) && strGetChar(installdir, strLen(mount)) == '/')) {
+            pathFromPlatform(&image, image);
+            pathParent(out, image);
+            goto out;
+        }
+    }
+    strDup(out, installdir);
+
+out:
+    strDestroy(&image);
+    strDestroy(&mount);
+}
+
+bool dataFolder(string* out, strref installdir)
+{
+    string path = 0;
+    bool ret    = true;
+
+    strConcat(&path, installdir, DEVMODE_FILENAME);
+    if (fsIsFile(path)) {
+        strDup(out, installdir);
+        goto out;
+    }
+
+    // with this folder beside it, Subspace is portable
+    programFolder(&path, installdir);
+    strAppend(&path, _S"/subspace-data");
+    if (!fsIsDir(path)) {
+        char* dir = g_build_filename(g_get_user_data_dir(), "subspace", NULL);
+        ret       = g_mkdir_with_parents(dir, 0700) == 0;
+        pathFromPlatform(&path, (strref)dir);
+        g_free(dir);
+    }
+    strDup(out, path);
+    pathNormalize(out);
+
+out:
+    strDestroy(&path);
+    return ret;
 }
 
 bool lockFolder(strref path)

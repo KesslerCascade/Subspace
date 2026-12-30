@@ -14,6 +14,7 @@ enum MainMenuItems {
     MENU_RunHistory = 1,
     MENU_LoadPractice,
     MENU_Seed,
+    MENU_DataFolder,
     MENU_About,
     MENU_Exit,
     MENU_ResetLayout,
@@ -128,6 +129,8 @@ void MainWin_showMenu(_In_ MainWin* self)
         uiMenuAddSeparator(menu);
     addPanelMenu(self, menu);
     uiMenuAddSeparator(menu);
+    if (!strEq(ss->basedir, ss->installdir))
+        uiMenuAdd(menu, MENU_DataFolder, langGet(ss, _S"menu_datafolder"), true);
     uiMenuAdd(menu, MENU_About, langGet(ss, _S"menu_about"), true);
     uiMenuAdd(menu, MENU_Exit, langGet(ss, _S"menu_exit"), true);
 
@@ -142,6 +145,9 @@ void MainWin_showMenu(_In_ MainWin* self)
         break;
     case MENU_Seed:
         changeSeed(ss, self->win);
+        break;
+    case MENU_DataFolder:
+        openFolder(ss->basedir);
         break;
     case MENU_About:
         showAbout(ss);

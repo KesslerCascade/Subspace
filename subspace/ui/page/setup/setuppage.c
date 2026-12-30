@@ -323,7 +323,7 @@ bool SetupPage_make(_In_ SetupPage* self)
 
     self->saveoverridecheck = pageCheck(box,
                                         langGet(ss, _S"settings_saveoverride"),
-                                        langGet(ss, _S"settings_saveoverride_tip"),
+                                        langGet(ss, SAVEOVERRIDE_TIP),
                                         onSaveOverride,
                                         self);
     self->saveoverridekind = pageRadioGroup(box, 2, onSaveOverride, self);

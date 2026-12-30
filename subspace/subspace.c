@@ -317,8 +317,6 @@ static void subspaceStartup(void)
     upgradeSettings(subspace.settings);
 
     // 05 -------- Log file setup
-    if (!lockFolder(subspace.basedir))
-        fatalError(_S"Subspace is already running.", false);
     if (!logOpen(subspace.fs, LOG_FILENAME)) {
         string logpath = 0;
         strConcat(&logpath, subspace.basedir, LOG_FILENAME);
@@ -326,11 +324,13 @@ static void subspaceStartup(void)
             fatalError(_S"Subspace is already running.", false);
         folderError(
             _S
-            "Subspace can't write to its folder:\n\n${string}\n\nPlease move it somewhere writable, such as C:\\Games. Not under Program Files, or to a folder that a service such as OneDrive synchronizes.");
+            "Subspace can't write to its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
     logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
-    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.basedir));
+    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.installdir));
+    if (!strEq(subspace.basedir, subspace.installdir))
+        logFmt(Info, _S"Data directory is ${string}.", stvar(string, subspace.basedir));
     if (subspace.devmode)
         logStr(Notice, _S"Developer mode engaged. Good luck and have fun!");
 
@@ -509,6 +509,8 @@ int entryPoint()
                 "Could not find Subspace installation folder. Please ensure that the required files are present.",
                 false);
         }
+        if (!dataFolder(&subspace.basedir, subspace.installdir))
+            folderError(_S"Subspace can't create its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
 
     subspaceStartup();
