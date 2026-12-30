@@ -308,7 +308,7 @@ void fsSearchFinish(_Inout_ FSSearchIter* iter);
 /// @endcode
 _meta_inline bool fsSearchValid(_In_ FSSearchIter* iter)
 {
-    return iter->name;
+    return iter->name != NULL;
 }
 
 /// @}

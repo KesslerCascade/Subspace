@@ -458,7 +458,7 @@ typedef struct Tls13Hs {
     Tls13Kex kex;
     uint16 groups[TLS13_MAX_GROUPS];
     uint8 ngroups;
-    uint16 group;   // group the key share was generated for
+    uint16 group;   // group the key share was generated for, or that a server's retry asked for
 
     string hostname;   // client: SNI to send and name to verify. server: the name that arrived
     string alpnSel;    // protocol negotiated out of the config's ALPN list

@@ -82,7 +82,7 @@ bool TQThreadWorker_startThread(_In_ TQThreadWorker* self, _In_ TaskQueue* tq)
         self->thr = thrCreate(tqWorkerThread, thrname, stvar(object, self), stvar(object, tq));
 
     strDestroy(&thrname);
-    return self->thr;
+    return self->thr != NULL;
 }
 
 int64 TQThreadWorker_tick(_In_ TQThreadWorker* self, _In_ TaskQueue* tq)

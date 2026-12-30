@@ -718,6 +718,17 @@ static bool extListParse(_Out_ Tls13Hello* h, _Inout_ Tls13Rd* rd)
     return !exts.bad;
 }
 
+// A suite this handshake may use, or NULL. Narrower than _tls13Suite(), which knows every suite
+// the engine implements.
+static _Ret_maybenull_ const Tls13Suite* hsSuite(_In_ const Tls13Hs* hs, uint16 id)
+{
+    for (uint8 i = 0; i < hs->nsuites; i++) {
+        if (hs->suites[i] == id)
+            return _tls13Suite(id);
+    }
+    return NULL;
+}
+
 static bool hsGroupSupported(_In_ const Tls13Hs* hs, uint16 group)
 {
     for (uint8 i = 0; i < hs->ngroups; i++) {
@@ -970,7 +981,7 @@ static bool clientServerHello(_Inout_ Tls13Hs* hs, _In_reads_bytes_(len) const u
     if (!extCheckVersion(&h))
         return hsFail(hs, TLS13_ALERT_PROTOCOL_VERSION, _S"the server did not select TLS 1.3");
 
-    const Tls13Suite* suite = _tls13Suite(h.suites[0]);
+    const Tls13Suite* suite = hsSuite(hs, h.suites[0]);
     if (!suite)
         return hsFail(hs, TLS13_ALERT_ILLEGAL_PARAMETER,
                       _S"the server selected a cipher suite that was not offered");
@@ -1631,6 +1642,10 @@ static bool serverClientHello(_Inout_ Tls13Hs* hs, _In_reads_bytes_(len) const u
         if (!ks)
             break;
 
+        // After a retry, only the group the HelloRetryRequest named will do.
+        if (hs->hrrDone && hs->groups[i] != hs->group)
+            continue;
+
         Tls13Rd rd, list;
         extRd(ks, &rd);
         if (!_tls13RdVec16(&rd, &list))
@@ -1650,6 +1665,10 @@ static bool serverClientHello(_Inout_ Tls13Hs* hs, _In_reads_bytes_(len) const u
     }
 
     if (!group) {
+        if (hs->hrrDone)
+            return hsFail(hs, TLS13_ALERT_ILLEGAL_PARAMETER,
+                          _S"the client did not send the key share it was asked for");
+
         // Nothing usable was offered: retry with the best group the client says it supports.
         const Tls13Ext* sg = _tls13HelloExt(&h, TLS13_EXT_SUPPORTED_GROUPS);
         uint16 retry       = 0;
@@ -1671,10 +1690,8 @@ static bool serverClientHello(_Inout_ Tls13Hs* hs, _In_reads_bytes_(len) const u
         if (!retry)
             return hsFail(hs, TLS13_ALERT_HANDSHAKE_FAILURE, _S"no key exchange group in common");
 
-        if (hs->hrrDone)
-            return hsFail(hs, TLS13_ALERT_ILLEGAL_PARAMETER,
-                          _S"the client did not send the key share it was asked for");
         hs->hrrDone = true;
+        hs->group   = retry;
 
         if (!hsTrCollapse(hs, msg, len))
             return hsFail(hs, TLS13_ALERT_INTERNAL_ERROR, _S"transcript update");
@@ -1996,7 +2013,7 @@ bool _tls13HsStart(Tls13Hs* hs)
         if (_tls13TicketParse(&t, saved->data, saved->len)) {
             int64 age = clockWall() - t.issued;
 
-            if (t.id && _tls13Suite(t.suite) && age >= 0 &&
+            if (t.id && hsSuite(hs, t.suite) && age >= 0 &&
                 timeToSeconds(age) <= (int64)t.lifetime) {
                 hs->ticket     = t;
                 hs->pskOffered = true;

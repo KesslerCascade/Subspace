@@ -459,6 +459,40 @@ out:
     return ret;
 }
 
+// A client only accepts a cipher suite it offered, even when the engine implements the one the
+// server picked (RFC 8446 section 4.1.3). The offer is rewritten on its way to the server.
+int test_tlsquictest_suite_unoffered(void)
+{
+    int ret = 0;
+    QFix f;
+    static const uint16 aes256[] = { TLS13_AES_256_GCM_SHA384 };
+
+    // The one suite in a ClientHello with an empty session ID: after the 4-byte message header,
+    // the version, the random, the session ID length and the suite list length.
+    const size_t suiteOff = 4 + 2 + 32 + 1 + 2;
+
+    CHECK("fixture setup", qFixInit(&f));
+    CHECK("peer setup", qFixPeers(&f, _S TLS_TEST_HOSTNAME));
+    CHECK("client suites", tlsquicSetSuites(f.cli.tq, aes256, 1));
+    CHECK("client start", tlsquicStart(f.cli.tq));
+
+    Buffer ch = f.cli.out[TLSQL_Initial];
+    CHECK("the ClientHello does not offer the one suite",
+          ch && ch->len > suiteOff + 2 && ch->data[suiteOff] == 0x13 &&
+              ch->data[suiteOff + 1] == 0x02);
+    ch->data[suiteOff + 1] = 0x01;
+
+    qRun(&f.cli, &f.srv);
+
+    CHECK("the server did not select the other suite", f.srv.suite == TLS13_AES_128_GCM_SHA256);
+    CHECK("the client accepted a suite it never offered", !f.cli.haveWr[TLSQL_Handshake]);
+    CHECK_U("client alert", tlsquicAlert(f.cli.tq), TLS13_ALERT_ILLEGAL_PARAMETER);
+
+out:
+    qFixDestroy(&f);
+    return ret;
+}
+
 int test_tlsquictest_suite_aes256(void)
 {
     return quicSuiteRun(TLS13_AES_256_GCM_SHA384, 48);
@@ -903,6 +937,49 @@ out:
     return ret;
 }
 
+// A client that no longer offers the cipher suite a ticket was issued under must not use the
+// ticket, or its early data would go out under a suite it was told not to use.
+int test_tlsquictest_early_suite(void)
+{
+    int ret = 0;
+    QFix f;
+    static const uint16 aes256[] = { TLS13_AES_256_GCM_SHA384 };
+
+    CHECK("fixture setup", qFixInit(&f));
+
+    tlsconfigSetResumption(f.ccfg, true, timeS(600));
+    tlsconfigSetResumption(f.scfg, true, timeS(600));
+    CHECK("client early data", tlsconfigSetEarlyData(f.ccfg, true));
+    CHECK("server early data", tlsconfigSetEarlyData(f.scfg, true));
+
+    CHECK("peer setup", qFixPeers(&f, _S TLS_TEST_HOSTNAME));
+    CHECK("client start", tlsquicStart(f.cli.tq));
+    qRun(&f.cli, &f.srv);
+    CHECK("first handshake failed", tlsquicComplete(f.cli.tq) && tlsquicComplete(f.srv.tq));
+    CHECK_U("first suite", f.cli.suite, TLS13_AES_128_GCM_SHA256);
+
+    qPeerDestroy(&f.cli);
+    qPeerDestroy(&f.srv);
+    memset(&f.cli, 0, sizeof(f.cli));
+    memset(&f.srv, 0, sizeof(f.srv));
+
+    CHECK("second peer setup", qFixPeers(&f, _S TLS_TEST_HOSTNAME));
+    CHECK("client suites", tlsquicSetSuites(f.cli.tq, aes256, 1));
+    CHECK("second client start", tlsquicStart(f.cli.tq));
+    CHECK("client armed 0-RTT under a suite it does not offer",
+          !f.cli.haveWr[TLSQL_EarlyData]);
+
+    qRun(&f.cli, &f.srv);
+
+    CHECK("second handshake failed", tlsquicComplete(f.cli.tq) && tlsquicComplete(f.srv.tq));
+    CHECK_U("second suite", f.cli.suite, TLS13_AES_256_GCM_SHA384);
+    CHECK("application secrets disagree", qSecretsAgree(&f.cli, &f.srv, TLSQL_App));
+
+out:
+    qFixDestroy(&f);
+    return ret;
+}
+
 // RFC 9001 section 8.3: QUIC marks the end of early data by moving to 1-RTT keys, so the TLS
 // message that would say so has nothing to do and must never appear. One arriving is a peer
 // speaking TLS over TCP at a QUIC endpoint, and the handshake ends there.
@@ -1084,30 +1161,42 @@ typedef struct HelloOpts {
     bool sessionId;     // ask for TLS compatibility mode, which QUIC forbids
     bool omitTp;        // leave out quic_transport_parameters
     bool omitSigAlgs;   // leave out signature_algorithms
+    bool noShare;       // offer no key share, which makes the server ask for a retry
+    uint16 share;       // group of the one key share offered; 0 is X25519
 } HelloOpts;
 
 static _Ret_maybenull_ Buffer buildHello(_In_ const HelloOpts* o)
 {
     static const uint8 versions[] = { 0x02, 0x03, 0x04 };
-    static const uint8 groups[]   = { 0x00, 0x02, 0x00, 0x1d };
+    static const uint8 groups[]   = { 0x00, 0x04, 0x00, 0x1d, 0x00, 0x17 };
     static const uint8 sigalgs[]  = { 0x00, 0x02, 0x04, 0x03 };
     static const uint8 tp[]       = { 0x01, 0x02 };
 
-    // A real X25519 key share, so that a server which fails to refuse one of these hellos goes on
+    // A real key share, so that a server which fails to refuse one of these hellos goes on
     // to complete its flight rather than tripping over a bad key exchange -- which would look the
     // same as the refusal being tested.
-    uint8 keyshare[6 + 32] = { 0x00, 0x24, 0x00, 0x1d, 0x00, 0x20 };
+    uint8 keyshare[6 + TLS13_MAX_KEXPUB] = { 0 };
+    size_t keyshareLen                   = 2;
 
-    Tls13Kex kex;
-    size_t publen;
-    if (!_tls13KexGenerate(&kex, TLS13_GROUP_X25519))
-        return NULL;
+    if (!o->noShare) {
+        uint16 group = o->share ? o->share : TLS13_GROUP_X25519;
+        Tls13Kex kex;
+        size_t publen = 0;
+        if (!_tls13KexGenerate(&kex, group))
+            return NULL;
 
-    bool kexOk = _tls13KexPublic(&kex, keyshare + 6, sizeof(keyshare) - 6, &publen) && publen == 32;
-    _tls13KexDestroy(&kex);
+        bool kexOk = _tls13KexPublic(&kex, keyshare + 6, sizeof(keyshare) - 6, &publen);
+        _tls13KexDestroy(&kex);
 
-    if (!kexOk)
-        return NULL;
+        if (!kexOk)
+            return NULL;
+
+        keyshare[1] = (uint8)(4 + publen);
+        keyshare[2] = (uint8)(group >> 8);
+        keyshare[3] = (uint8)group;
+        keyshare[5] = (uint8)publen;
+        keyshareLen = 6 + publen;
+    }
 
     Tls13Hello h;
     memset(&h, 0, sizeof(h));
@@ -1121,7 +1210,7 @@ static _Ret_maybenull_ Buffer buildHello(_In_ const HelloOpts* o)
     _tls13HelloAddExt(&h, TLS13_EXT_SUPPORTED_GROUPS, groups, sizeof(groups));
     if (!o->omitSigAlgs)
         _tls13HelloAddExt(&h, TLS13_EXT_SIGNATURE_ALGORITHMS, sigalgs, sizeof(sigalgs));
-    _tls13HelloAddExt(&h, TLS13_EXT_KEY_SHARE, keyshare, sizeof(keyshare));
+    _tls13HelloAddExt(&h, TLS13_EXT_KEY_SHARE, keyshare, keyshareLen);
     if (!o->omitTp)
         _tls13HelloAddExt(&h, TLS13_EXT_QUIC_TRANSPORT_PARAMS, tp, sizeof(tp));
 
@@ -1172,6 +1261,51 @@ int test_tlsquictest_no_sigalgs(void)
 {
     HelloOpts o = { .omitSigAlgs = true };
     return helloReject(&o, TLS13_ALERT_MISSING_EXTENSION);
+}
+
+// Send a ClientHello with no key share, then a second one with a share for `share`. The server
+// prefers X25519, so that is what its HelloRetryRequest asks for.
+static int retryShareRun(uint16 share, uint8 wantAlert)
+{
+    int ret = 0;
+    QFix f;
+    HelloOpts first  = { .noShare = true };
+    HelloOpts second = { .share = share };
+    Buffer ch        = NULL;
+
+    CHECK("fixture setup", qFixInit(&f));
+    CHECK("peer setup", qFixPeers(&f, _S TLS_TEST_HOSTNAME));
+
+    ch = buildHello(&first);
+    CHECK("could not build the first ClientHello", ch != NULL);
+    CHECK("the server refused the first ClientHello",
+          tlsquicRecv(f.srv.tq, TLSQL_Initial, ch->data, ch->len));
+    CHECK("the server did not ask for a retry",
+          f.srv.out[TLSQL_Initial] && !f.srv.haveWr[TLSQL_Handshake]);
+
+    bufDestroy(&ch);
+    ch = buildHello(&second);
+    CHECK("could not build the second ClientHello", ch != NULL);
+    bool ok = tlsquicRecv(f.srv.tq, TLSQL_Initial, ch->data, ch->len);
+
+    CHECK_U("second ClientHello accepted", ok, wantAlert == 0);
+    CHECK_U("server alert", tlsquicAlert(f.srv.tq), wantAlert);
+    CHECK_U("server went on with the handshake", f.srv.haveWr[TLSQL_Handshake], wantAlert == 0);
+
+out:
+    bufDestroy(&ch);
+    qFixDestroy(&f);
+    return ret;
+}
+
+// A second ClientHello has to carry a key share for the group the HelloRetryRequest named
+// (RFC 8446 section 4.1.2). Another group is refused even though the server supports it.
+int test_tlsquictest_retry_group(void)
+{
+    int ret = retryShareRun(TLS13_GROUP_X25519, 0);
+    if (ret == 0)
+        ret = retryShareRun(TLS13_GROUP_SECP256R1, TLS13_ALERT_ILLEGAL_PARAMETER);
+    return ret;
 }
 
 // The bytes a CertificateVerify signature actually covers, checked against RFC 8446 section 4.4.3
@@ -1269,7 +1403,8 @@ out:
 int test_tlsquictest_grp_handshake(void)
 {
     TEST_CHAIN(test_tlsquictest_handshake, test_tlsquictest_reassembly, test_tlsquictest_retry,
-               test_tlsquictest_suite_aes256, test_tlsquictest_suite_chacha,
+               test_tlsquictest_retry_group, test_tlsquictest_suite_aes256,
+               test_tlsquictest_suite_chacha, test_tlsquictest_suite_unoffered,
                test_tlsquictest_key_order, test_tlsquictest_compat_mode);
 }
 
@@ -1292,15 +1427,17 @@ int test_tlsquictest_grp_resumption(void)
     TEST_CHAIN(test_tlsquictest_resume, test_tlsquictest_resume_rejected,
                test_tlsquictest_resume_badbinder, test_tlsquictest_early,
                test_tlsquictest_early_refused, test_tlsquictest_early_hrr,
-               test_tlsquictest_early_eoed);
+               test_tlsquictest_early_suite, test_tlsquictest_early_eoed);
 }
 
 testfunc tlsquictest_funcs[] = {
     { "handshake", test_tlsquictest_handshake },
     { "reassembly", test_tlsquictest_reassembly },
     { "retry", test_tlsquictest_retry },
+    { "retry_group", test_tlsquictest_retry_group },
     { "suite_aes256", test_tlsquictest_suite_aes256 },
     { "suite_chacha", test_tlsquictest_suite_chacha },
+    { "suite_unoffered", test_tlsquictest_suite_unoffered },
     { "mutual", test_tlsquictest_mutual },
     { "mutual_missing", test_tlsquictest_mutual_missing },
     { "untrusted", test_tlsquictest_untrusted },
@@ -1313,6 +1450,7 @@ testfunc tlsquictest_funcs[] = {
     { "early", test_tlsquictest_early },
     { "early_refused", test_tlsquictest_early_refused },
     { "early_hrr", test_tlsquictest_early_hrr },
+    { "early_suite", test_tlsquictest_early_suite },
     { "early_eoed", test_tlsquictest_early_eoed },
     { "key_order", test_tlsquictest_key_order },
     { "compat_mode", test_tlsquictest_compat_mode },
