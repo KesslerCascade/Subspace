@@ -87,14 +87,14 @@ int64 toLocalTime(int64 time)
 
 bool openFolder(strref fpath)
 {
-    bool ret = false;
-    pathToPlatform(&fpath, fpath);
+    string native = 0;
+    pathToPlatform(&native, fpath);
 
-    uint16* npath  = strToUTF16S(fpath);
+    uint16* npath  = strToUTF16S(native);
     HINSTANCE inst = npath ? ShellExecuteW(NULL, L"explore", npath, NULL, NULL, SW_SHOW) : NULL;
-    ret            = ((intptr)inst > 32);
 
-    return ret;
+    strDestroy(&native);
+    return (intptr)inst > 32;
 }
 
 bool openURL(strref url)
