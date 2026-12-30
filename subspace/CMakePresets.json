@@ -15,9 +15,9 @@
                 "strategy": "external"
             },
             "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x86"
+                "type": "inList",
+                "string": "$env{VSCMD_ARG_TGT_ARCH}",
+                "list": [ "", "x86" ]
             },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "cl.exe",
@@ -33,9 +33,9 @@
                 "strategy": "external"
             },
             "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x64"
+                "type": "inList",
+                "string": "$env{VSCMD_ARG_TGT_ARCH}",
+                "list": [ "", "x64" ]
             },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "cl.exe",

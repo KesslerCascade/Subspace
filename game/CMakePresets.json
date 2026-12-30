@@ -15,9 +15,9 @@
                 "strategy": "external"
             },
             "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x86"
+                "type": "inList",
+                "string": "$env{VSCMD_ARG_TGT_ARCH}",
+                "list": [ "", "x86" ]
             },
             "cacheVariables": {
                 "BUILD_GAME": true,

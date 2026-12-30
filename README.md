@@ -44,6 +44,8 @@ cmake --build --preset subspace-win64-debug
 
 Then run `build\subspace-win64\Debug\subspace.exe`. It finds the game program and the files in `data` by itself.
 
+To build both from one Visual Studio Code window, open `.vscode/Subspace-All.code-workspace`. It needs the C/C++ and CMake Tools (1.24 or newer) extensions, and no command prompt. Choose a configure and a build preset once for each of the two projects: `game-win32` with Game (Debug), and `subspace-win64`. **CMake: Build All Projects** then builds both, and "Subspace + Game" debugs them together.
+
 [Architecture](docs/Architecture.md) explains how the two programs work together, and the [localization guide](docs/Localization.md) how to translate Subspace. Translating doesn't need a build.
 
 ## License
