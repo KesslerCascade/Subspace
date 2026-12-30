@@ -9,7 +9,7 @@ Create key:
 
 Sign update file:
 
-    tools/signupdate.ps1 -Key D:\keys\subspace-update.pem -Version 1.1 -Setup Subspace-Setup.exe
+    tools/signupdate.ps1 -Key D:\keys\subspace-update.pem -Version 1.1 -Setup Subspace-Setup.exe -AppImage Subspace-x86_64.AppImage
 
 Writes site/update.txt. Needs PowerShell 7.
 #>
@@ -21,6 +21,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = "Sign")] [string] $Key,
     [Parameter(Mandatory, ParameterSetName = "Sign")] [string] $Version,    # as in shared/version.h, such as 1.2-beta
     [Parameter(Mandatory, ParameterSetName = "Sign")] [string] $Setup,
+    [Parameter(ParameterSetName = "Sign")] [string] $AppImage,              # left out if there is none for Linux
     [Parameter(ParameterSetName = "Sign")] [string] $Tag = "v$Version",
     [Parameter(ParameterSetName = "Sign")] [string] $Releases = "https://github.com/KesslerCascade/Subspace/releases",
     [Parameter(ParameterSetName = "Sign")] [string] $Out,
@@ -79,27 +80,34 @@ if (-not $Test -and -not (Get-Content -Raw "$root/subspace/update/updatekey.h").
 }
 
 # What people will get has to be what was tested
-$url = "$Releases/download/$Tag/Subspace-Setup.exe"
-$hash = (Get-FileHash $Setup -Algorithm SHA256).Hash
-$served = New-TemporaryFile
-try {
-    Invoke-WebRequest $url -OutFile $served
-    if ((Get-FileHash $served -Algorithm SHA256).Hash -ne $hash) {
-        throw "$url is another file than $Setup"
+function Get-File([string] $Path, [string] $Name) {
+    $url = "$Releases/download/$Tag/$Name"
+    $hash = (Get-FileHash $Path -Algorithm SHA256).Hash
+    $served = New-TemporaryFile
+    try {
+        Invoke-WebRequest $url -OutFile $served
+        if ((Get-FileHash $served -Algorithm SHA256).Hash -ne $hash) {
+            throw "$url is another file than $Path"
+        }
+    } finally {
+        Remove-Item $served
     }
-} finally {
-    Remove-Item $served
+    [ordered]@{ url = $url; size = (Get-Item $Path).Length; sha256 = $hash.ToLower() }
 }
 
 # The setup program has both versions
-$file = [ordered]@{ url = $url; size = (Get-Item $Setup).Length; sha256 = $hash.ToLower() }
+$file = Get-File $Setup "Subspace-Setup.exe"
+$files = [ordered]@{ win64 = $file; win32 = $file }
+if ($AppImage) {
+    $files.linux64 = Get-File $AppImage "Subspace-x86_64.AppImage"
+}
 
 # On a single line, so that nothing on its way to the website can change the line endings in it
 $json = [ordered]@{
     product = "Subspace"
     version = $Version
     page    = "$Releases/tag/$Tag"
-    files   = [ordered]@{ win64 = $file; win32 = $file }
+    files   = $files
 } | ConvertTo-Json -Compress -Depth 4
 $sig = $ecdsa.SignData([Text.Encoding]::UTF8.GetBytes($json), "SHA256")    # r and s, 64 bytes
 
