@@ -160,6 +160,7 @@ add_executable(subspacegame
     feature/weapontraining.c
     ftl/graphics/colors.c
     ftl/ftl.c
+    ftl/soundcontrol.c
     ftl/struct.c
     hook/disasmtrace.c
     hook/module.c

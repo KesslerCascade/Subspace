@@ -148,7 +148,7 @@ bool tweaksOverrideGameOverMusic(SoundControl* sounds)
             logStr(Verbose, _S"Overriding credits music");
         }
 
-        SoundControl_StartPlaylist(sounds, &creditsVec);
+        soundStartPlaylist(sounds, &creditsVec);
         return true;
     }
 

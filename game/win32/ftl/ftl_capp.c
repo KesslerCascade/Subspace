@@ -710,17 +710,26 @@ DisasmTrace CApp_OnLoop_trace = {
               { DT_OP(SKIP), .imin = 2, .imax = 10 },
              { I_CMP },
              { DT_OP(JMP) },   // follow the JNE
-              { I_MOV,
-                .argf   = { ARG_REG },
+              // where the sound code is behind an interface, it gets the object and looks up the
+              // virtual function first
+              { DT_OP(SKIP), .imin = 0, .imax = 8 },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_ADDR },
                 .args   = { { REG_ECX } },
-                .argcap = { 0, DT_CAPTURE3 } },   // store CommandGui offset
-              { I_CALL,
+                .argcap = { 0, DT_CAPTURE3 },
+                .argsym = { 0, &SYM(CApp_gui_offset) } },   // this->gui
+              { DT_OP(SKIP), .imin = 0, .imax = 4 },
+             { I_CALL,
                 .argcap = { DT_CAPTURE1 },
                 .argout = { DT_OUT_SYM4 } },   // CALL CommandGui::IsPaused
               { DT_OP(SKIP), .imin = 3, .imax = 6 },
              { I_CALL },                      // CALL SoundControl::OnLoop
-              { I_MOV, .argf = { ARG_REG }, .args = { { REG_ECX } }, .argout = { 0, DT_OUT_SYM5 } },
-             { DT_OP(SKIP), .imin = 0, .imax = 2 },
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { REG_ECX }, { REG_UNDEF } },
+                .argout = { 0, DT_OUT_SYM5 } },   // MOV ECX, AchievementTracker::Tracker
+              { DT_OP(SKIP), .imin = 0, .imax = 2 },
              { I_CALL, .argout = { DT_OUT_SYM6 } },   // CALL AchievementTracker::OnLoop
               { DT_OP(SKIP), .imin = 0, .imax = 5 },
              { DT_OP(LABEL), .val = 1 },              // we want to trace both outcomes

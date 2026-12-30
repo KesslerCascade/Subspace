@@ -5,6 +5,8 @@
 #include "hook/function.h"
 
 extern DisasmTrace GameOver_OnLoop_trace;
+extern DisasmTrace GameOver_OnLoop_sound_trace;
+extern DisasmTrace GameOver_OnLoop_sound_trace_2;
 
 // FTL functions & wrappers below
 

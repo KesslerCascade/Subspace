@@ -165,8 +165,10 @@ static bool checkCandidate(addr_t base, DisasmTrace* trace, addr_t start)
                         continue;
 
                     if (dts.op->argsym[i]) {
-                        // if we have a symbol, see if the address matches
-                        if (disasm.arg[i].addr != _symAddr(base, dts.op->argsym[i]))
+                        // if we have a symbol, see if the address matches; one that can't be found
+                        // matches nothing
+                        if (!_symResolve(base, dts.op->argsym[i]) ||
+                            disasm.arg[i].addr != dts.op->argsym[i]->addr)
                             match = false;
                     } else if (dts.op->argstr[i]) {
                         // for a string we have to check every stringtable match because

@@ -15,8 +15,11 @@ DisasmTrace StoreBox_Purchase_trace = {
                 .argf = { 0, ARG_ADDR },
                 .args = { { 0 }, { .addr = 0x7562 } } },   // 62 75 = 'bu' from 'buy'
               { DT_OP(SKIP), .imin = 0, .imax = 24 },
-             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(SoundControl_PlaySoundMix) } },
-             { DT_OP(SKIP), .imin = 8, .imax = 19 },
+             { I_MOV,
+                .argf = { ARG_MATCH, ARG_ADDR },
+                .args = { { REG_ESP, .idx = REG_UNDEF, .disp = 4 },
+                          { .addr = 0xbf800000 } } },   // -1.0f, the volume for PlaySoundMix
+              { DT_OP(SKIP), .imin = 8, .imax = 24 },
              { I_MOV,
                 .argf = { 0, ARG_ADDR },
                 .args = { { 0 }, { .addr = 0x726f7473 } } },   // 'stor' from 'store_purchase'
@@ -27,6 +30,50 @@ DisasmTrace StoreBox_Purchase_trace = {
              { DT_OP(FINISH) } },
     .out  = { &SYM(StoreBox_Purchase),   // DT_OUT_SYM1
               &SYM(AchievementTracker_SetFlag) }
+};
+
+// The buying sound of StoreBox::Purchase, where it's a virtual function of an interface:
+// ISoundControl::Ref()->PlaySoundMix("buy", -1.0f, false)
+DisasmTrace StoreBox_Purchase_sound_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(StoreBox_Purchase),
+    .ops  = { { DT_OP(SKIP), .imin = 5, .imax = 25 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(ISoundControl_Ref) } },
+             { DT_OP(SKIP), .imin = 0, .imax = 6 },
+             { I_MOV,
+                .argf   = { 0, ARG_MATCH },
+                .args   = { { 0 }, { REG_EAX, .idx = REG_UNDEF } },
+                .argcap = { DT_CAPTURE1 } },   // virtual table
+              { DT_OP(SKIP), .imin = 0, .imax = 16 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { DT_CAPTURE2, DT_MATCH1 },
+                .argout = { 0, DT_OUT_SYM1 } },   // function
+              { DT_OP(SKIP), .imin = 0, .imax = 16 },
+             { I_CALL,
+                .argf   = { ARG_MATCH },
+                .argcap = { DT_MATCH2 } },   // CALL ISoundControl->PlaySoundMix
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ISoundControl_vtable_PlaySoundMix_offset) }
+};
+
+// the same, called through the table without loading the function first
+DisasmTrace StoreBox_Purchase_sound_trace_2 = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(StoreBox_Purchase),
+    .ops  = { { DT_OP(SKIP), .imin = 5, .imax = 25 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(ISoundControl_Ref) } },
+             { DT_OP(SKIP), .imin = 0, .imax = 6 },
+             { I_MOV,
+                .argf   = { 0, ARG_MATCH },
+                .args   = { { 0 }, { REG_EAX, .idx = REG_UNDEF } } },   // virtual table
+              { DT_OP(SKIP), .imin = 0, .imax = 24 },
+             { I_CALL,
+                .argf   = { ARG_PTRSIZE },
+                .args   = { { .ptrsize = 4 } },
+                .argout = { DT_OUT_SYM1 } },   // CALL ISoundControl->PlaySoundMix
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ISoundControl_vtable_PlaySoundMix_offset) }
 };
 
 Symbol SYM(StoreBox_Purchase) = {
@@ -46,9 +93,12 @@ DisasmTrace ItemStoreBox_Purchase_trace = {
     .csym = &SYM(ShipManager_AddItem),
     .mod  = DTRACE_MOD_FUNCSTART,
     .ops  = { { I_PUSH, .outip = DT_OUT_SYM1 },
-             { DT_OP(SKIP), .imin = 18, .imax = 28 },
-             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(SoundControl_PlaySoundMix) } },
-             { DT_OP(SKIP), .imin = 8, .imax = 18 },
+             { DT_OP(SKIP), .imin = 12, .imax = 28 },
+             { I_MOV,
+                .argf = { ARG_MATCH, ARG_ADDR },
+                .args = { { REG_ESP, .idx = REG_UNDEF, .disp = 4 },
+                          { .addr = 0xbf800000 } } },   // -1.0f, the volume for PlaySoundMix
+              { DT_OP(SKIP), .imin = 8, .imax = 24 },
              { I_MOV,
                 .argf = { 0, ARG_ADDR },
                 .args = { { 0 }, { .addr = 0x726f7473 } } },   // 'stor' from 'store_purchase'

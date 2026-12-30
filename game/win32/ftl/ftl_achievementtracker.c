@@ -153,9 +153,45 @@ DisasmTrace AchievementTracker_OnLoop_trace_2 = {
               &SYM(SoundControl_PlaySoundMix) }
 };
 
+// alternate version for the sound code behind an interface
+DisasmTrace AchievementTracker_OnLoop_trace_3 = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(AchievementTracker_OnLoop),
+    .ops  = { { DT_OP(SKIP), .imin = 5, .imax = 15 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // this pointer
+              { DT_OP(SKIP), .imin = 0, .imax = 5 },
+             { I_LEA,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argout = { 0, DT_OUT_SYM1 },
+                .argcap = { DT_CAPTURE2 } },   // this->achievementPopup
+              { DT_OP(LABEL),
+                .val = 1 },   // need to come back here later as we're tracing 2 different branches
+              { DT_OP(SKIP), .imin = 3, .imax = 10, .flow = DT_FLOW_JMP_BOTH },
+             { I_MOV,
+                .argf   = { ARG_REG, ARG_MATCH },
+                .args   = { { REG_ECX } },
+                .argcap = { 0, DT_MATCH2 } },
+             { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL AnimationTracker::Update
+              { DT_OP(GOTO), .val = 1 },
+             { DT_OP(SKIP), .imin = 19, .imax = 49, .flow = DT_FLOW_JMP_BOTH },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(ISoundControl_Ref) } },
+             { DT_OP(SKIP), .imin = 0, .imax = 16 },
+             { I_MOV,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .addr = 0x6f6c6e75 } } },   // 'unlo' from 'unlock'
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(AchievementTracker_achievementPopup_offset),   // DT_OUT_SYM1
+              &SYM(AnimationTracker_Update) }
+};
+
 Symbol SYM(AchievementTracker_achievementPopup_offset) = {
     SYMNAME("AchievementTracker->achievementPopup"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace_3 },
              { 0 } }
 };
