@@ -54,14 +54,14 @@ int controlRecvLaunchCmd(ControlState* cs)
     int ret     = RLC_Error;
     int retries = 5;
     fd_set rset;
-    struct timeval sto = { 0 };
-    sto.tv_sec         = 10;
     while (!controlMsgReady(cs)) {
         if (cs->closed)
             return RLC_Error;
 
         FD_ZERO(&rset);
         FD_SET(cs->sock, &rset);
+        // Linux changes it to the time that was left
+        struct timeval sto = { .tv_sec = 10 };
         select(cs->sock + 1, &rset, NULL, NULL, &sto);
 
         if (!FD_ISSET(cs->sock, &rset) && retries-- <= 0)

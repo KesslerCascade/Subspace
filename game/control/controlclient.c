@@ -30,8 +30,6 @@ ControlClient client;
 static int controlThread(void* data)
 {
     fd_set rset, wset;
-    struct timeval sto = { 0 };
-    sto.tv_sec         = 10;
 
     while (!atomicLoad(bool, &client.shouldExit, Relaxed)) {
         bool isconn = control.sock && !control.closed;
@@ -47,6 +45,8 @@ static int controlThread(void* data)
             maxfd = max(maxfd, control.sock + 1);
         }
 
+        // Linux changes it to the time that was left
+        struct timeval sto = { .tv_sec = 10 };
         select(maxfd, &rset, &wset, NULL, &sto);
 
         // clear out the single byte sent to the notify socket

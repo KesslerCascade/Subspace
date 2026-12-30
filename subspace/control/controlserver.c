@@ -44,8 +44,6 @@ static int controlThread(Thread* self)
     ControlServer* svr = stvlNextObj(&self->args, ControlServer);
     fd_set rset;
     fd_set wset;
-    struct timeval sto = { 0 };
-    sto.tv_sec         = 10;
     sa_int32 removedConns;
 
     if (!svr)
@@ -72,6 +70,8 @@ static int controlThread(Thread* self)
             maxfd = max(maxfd, sock + 1);
         }
 
+        // Linux changes it to the time that was left
+        struct timeval sto = { .tv_sec = 10 };
         select(maxfd, &rset, &wset, NULL, &sto);
 
         if (FD_ISSET(svr->svrsock, &rset)) {
