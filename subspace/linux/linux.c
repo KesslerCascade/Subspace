@@ -5,12 +5,34 @@
 
 #include <gtk/gtk.h>
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
 #include <unistd.h>
+
+// GTK reads this when it starts. It's set before there are other threads, and stays for what Subspace starts.
+static void __attribute__((constructor)) chooseOpenGL(void)
+{
+    // With GLX a new window can stay black until the mouse moves. Without it GTK uses EGL, or no OpenGL.
+    GString* off = g_string_new("glx");
+
+    // GTK prefers OpenGL ES, but ends the program if the library for that is missing
+    void* gles = dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_LOCAL);
+    if (gles)
+        dlclose(gles);
+    else
+        g_string_append(off, ",gles-api");
+
+    const char* old = getenv("GDK_DISABLE");
+    if (old && *old)
+        g_string_append_printf(off, ",%s", old);
+    setenv("GDK_DISABLE", off->str, 1);
+    g_string_free(off, TRUE);
+}
 
 void fatalError(strref msg, bool oserr)
 {

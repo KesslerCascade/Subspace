@@ -45,19 +45,6 @@ static void set(const char* name, const char* saved, char* value, size_t size)
     setenv(name, value, 1);
 }
 
-// GTK prefers OpenGL ES, but its loader ends the program if the system has no library for that. This stays
-// set for what Subspace starts, since other programs with GTK have the same trouble there.
-static void avoidGles(void)
-{
-    char value[1024] = "gles-api";
-    if (dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_LOCAL))
-        return;
-    const char* old = getenv("GDK_DISABLE");
-    if (old && *old)
-        snprintf(value, sizeof(value), "%s,gles-api", old);
-    setenv("GDK_DISABLE", value, 1);
-}
-
 int main(int argc, char** argv)
 {
     static char libs[32768], schemas[32768];
@@ -88,8 +75,6 @@ int main(int argc, char** argv)
     // subspace/linux/appimage.c puts them back
     set("LD_LIBRARY_PATH", "SUBSPACE_OLD_LIBRARY_PATH", libs, sizeof(libs));
     set("GSETTINGS_SCHEMA_DIR", "SUBSPACE_OLD_SCHEMA_DIR", schemas, sizeof(schemas));
-
-    avoidGles();
 
     snprintf(path, sizeof(path), "%s/usr/bin/subspace", root);
     argv[0] = path;
