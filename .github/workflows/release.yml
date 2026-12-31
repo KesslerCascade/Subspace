@@ -88,7 +88,7 @@ jobs:
           name: win64-exe
       - name: Build subspace.dat
         shell: cmd
-        run: mkdat subspace.dat data
+        run: mkdat subspace.dat data lang/en-pig.json
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:

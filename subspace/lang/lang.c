@@ -1,4 +1,5 @@
 #include "lang.h"
+#include <cx/container/foreach.h>
 #include <cx/serialize/jsonparse.h>
 
 static void langParseCB(_In_ JSONParseEvent* ev, _Inout_opt_ void* userdata)
@@ -11,20 +12,46 @@ static void langParseCB(_In_ JSONParseEvent* ev, _Inout_opt_ void* userdata)
     htInsert(tgt, string, ev->ctx->cdata.curKey, string, ev->edata.strData);
 }
 
+static void langPath(string* out, strref lang)
+{
+    pathJoin(out, LANGDIR_FILENAME, lang);
+    pathSetExt(out, *out, _S"json");
+}
+
+static bool langExists(Subspace* ss, strref lang)
+{
+    string filename = 0;
+    langPath(&filename, lang);
+    bool ret = vfsExist(ss->fs, filename);
+    strDestroy(&filename);
+    return ret;
+}
+
 bool langList(Subspace* ss, hashtable* out)
 {
     bool ret = false;
+    hashtable all;
+    htInit(&all, string, string, 16);
 
     VFSFile* lf = vfsOpen(ss->fs, LANGLIST_FILENAME, FS_Read);
-    if (!lf)
+    if (!lf) {
+        htDestroy(&all);
         return false;
+    }
 
     StreamBuffer* jsbuf = sbufCreate(4096);
-    if (sbufFilePRegisterPull(jsbuf, lf, false) && jsonParse(jsbuf, langParseCB, out))
+    if (sbufFilePRegisterPull(jsbuf, lf, false) && jsonParse(jsbuf, langParseCB, &all))
         ret = true;
+
+    // a release leaves out the languages that are only for testing
+    foreach (hashtable, hti, all) {
+        if (langExists(ss, htiKey(strref, hti)))
+            htInsert(out, strref, htiKey(strref, hti), strref, htiVal(strref, hti));
+    }
 
     fileClose(&lf);
     sbufRelease(&jsbuf);
+    htDestroy(&all);
     return ret;
 }
 
@@ -33,8 +60,7 @@ static bool langLoadOne(Subspace* ss, strref lang, bool fallback)
     bool ret = false;
 
     string filename = 0;
-    pathJoin(&filename, LANGDIR_FILENAME, lang);
-    pathSetExt(&filename, filename, _S"json");
+    langPath(&filename, lang);
     VFSFile* lf = vfsOpen(ss->fs, filename, FS_Read);
     if (!lf) {
         logFmt(Error, _S"Could not open language file ${string}", stvar(string, filename));
@@ -64,12 +90,14 @@ bool langLoad(Subspace* ss, strref lang)
 
     ret = langLoadOne(ss, lang, false);
 
-    // use English as a fallback database for missing translations
-    if (!strEq(lang, _S"en-us"))
-        ret |= langLoadOne(ss, _S"en-us", true);
-
     if (ret)
         strDup(&ss->langid, lang);
+
+    // use English as a fallback database for missing translations, or if the language is gone
+    if (!strEq(lang, _S"en-us") && langLoadOne(ss, _S"en-us", true) && !ret) {
+        strDup(&ss->langid, _S"en-us");
+        ret = true;
+    }
 
     return ret;
 }
