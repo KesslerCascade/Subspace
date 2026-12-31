@@ -130,9 +130,10 @@ bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
 // Finds the folder for what Subspace saves, if it isn't the one it's installed in
 bool dataFolder(string* out, strref installdir);
-bool fileInUse(strref path);   // by a program that keeps others from writing to it
+bool fileInUse(strref path);   // a program that runs, or on Windows, that another one has open to write to it
 bool lockFolder(strref path);  // false if another Subspace has it
 void unlockFolder(void);
+bool folderInUse(strref path);  // whether another Subspace runs with it
 void computerName(string* out);
 int64 toLocalTime(int64 time);
 // The language that the user has the system in, such as fr-FR

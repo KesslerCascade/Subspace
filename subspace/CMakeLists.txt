@@ -143,6 +143,7 @@ else()
         linux/linux.c
         linux/menuentry.c
         linux/process.c
+        linux/syncfolder.c
         linux/uimenu.c
         linux/updaterun.c
         ${CMAKE_CURRENT_BINARY_DIR}/resources.c)
@@ -325,6 +326,7 @@ add_executable(subspace
     update/updater.c
     util/pathfilter.c
     util/pathsubst.c
+    util/syncfolder.c
     util/uniqueid.c
     ${PLATFORM_SOURCES}
     filesys.c

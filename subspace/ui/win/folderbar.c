@@ -192,7 +192,7 @@ void FolderBar_update(_In_ FolderBar* self)
     string saves = 0, text = 0;
 
     restoreSavesFolder(ss->backup, &saves);
-    if (!self->started || !strEqi(saves, self->looked)) {
+    if (!self->started || !pathIsSame(saves, self->looked)) {
         self->started = true;
         strDup(&self->looked, saves);
         tqCall(ss->workq, closureCreate(lookTask, stvar(ptr, ss), stvar(string, saves)));

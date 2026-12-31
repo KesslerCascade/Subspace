@@ -26,6 +26,7 @@
 #include "gamemgr/gameinst.h"
 #include "run/runinfo.h"
 #include "ui/subspaceui.h"
+#include "util/syncfolder.h"
 #include "util/uniqueid.h"
 #include <sqlite3.h>
 
@@ -1435,7 +1436,7 @@ void Backup_setFolder(_In_ Backup* self, _In_opt_ strref path)
 {
     string def = 0;
     strConcat(&def, self->ss->basedir, DEFAULT_DIR);
-    if (strEmpty(path) || strEqi(path, def))
+    if (strEmpty(path) || pathIsSame(path, def))
         ssdRemove(self->ss->settings, SETTING_FOLDER);
     else
         ssdSet(self->ss->settings, SETTING_FOLDER, true, stvar(strref, path));
@@ -1528,7 +1529,7 @@ void Backup_saveFiles(_In_ Backup* self, GameInst* inst, _In_opt_ strref save, _
         pathNormalize(&path);
         ssdSet(settings, SETTING_SAVES "/folder", true, stvar(string, path));
         // there may be something to say about it
-        if (!strEqi(path, before))
+        if (!pathIsSame(path, before))
             subspaceUpdateUI(self->ss);
         strDestroy(&key);
         strDestroy(&path);

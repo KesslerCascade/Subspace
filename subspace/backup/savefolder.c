@@ -1,6 +1,7 @@
 #include <cx/log.h>
 #include "backup/backup_private.h"
 #include "backup/restore.h"
+#include "util/syncfolder.h"
 
 // Whatever FTL and we keep beside the profile. Anything else in the folder isn't needed.
 static const char* const endings[] = { ".sav", ".subspace", ".ini", ".inf" };
@@ -82,7 +83,7 @@ int32 restoreMoveSaves(Backup* self, strref to)
 
         // FTL may have that one somewhere else
         pathJoin(&path, where.folder, _S"continue.sav");
-        if (ret == RESTORE_Done && !strEqi(path, where.save)) {
+        if (ret == RESTORE_Done && !pathIsSame(path, where.save)) {
             if (fsExist(where.save) && !putCopy(where.save, dir, _S"continue.sav"))
                 ret = RESTORE_Failed;
             strConcat(&path, where.save, _S".subspace");

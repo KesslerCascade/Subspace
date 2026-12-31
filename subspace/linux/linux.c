@@ -5,6 +5,7 @@
 
 #include <gtk/gtk.h>
 
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -12,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 // GTK reads this when it starts. It's set before there are other threads, and stays for what Subspace starts.
@@ -85,22 +87,68 @@ out:
     return ret;
 }
 
-bool lockFolder(strref path)
+void computerName(string* out)
+{
+    strCopy(out, (strref)g_get_host_name());
+}
+
+static int folderlock = -1;
+
+// @param fd Receives the folder, which stays locked until that is closed
+static bool tryLock(strref path, int* fd)
 {
     string native = 0;
     pathToPlatform(&native, path);
-    // held until the program ends; what can't be locked goes without
-    int fd   = open(strC(native), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    bool ret = fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK;
+    // what can't be locked goes without
+    *fd      = open(strC(native), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool ret = *fd < 0 || flock(*fd, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK;
     strDestroy(&native);
+    return ret;
+}
+
+bool lockFolder(strref path)
+{
+    // It goes away with the program, however that ends
+    return tryLock(path, &folderlock);
+}
+
+void unlockFolder(void)
+{
+    if (folderlock >= 0)
+        close(folderlock);
+    folderlock = -1;
+}
+
+bool folderInUse(strref path)
+{
+    int fd;
+    bool ret = !tryLock(path, &fd);
+    if (fd >= 0)
+        close(fd);
     return ret;
 }
 
 bool fileInUse(strref path)
 {
-    // files don't keep others out
-    unused_noeval(path);
-    return false;
+    // Files don't keep others out, but a program that runs can be found
+    string native = 0;
+    struct stat file, exe;
+    char link[64];
+    bool ret = false;
+    pathToPlatform(&native, path);
+    DIR* proc = stat(strC(native), &file) == 0 ? opendir("/proc") : NULL;
+    if (proc) {
+        struct dirent* ent;
+        while (!ret && (ent = readdir(proc))) {
+            if (!g_ascii_isdigit(ent->d_name[0]))
+                continue;
+            snprintf(link, sizeof(link), "/proc/%.20s/exe", ent->d_name);
+            ret = stat(link, &exe) == 0 && exe.st_dev == file.st_dev && exe.st_ino == file.st_ino;
+        }
+        closedir(proc);
+    }
+    strDestroy(&native);
+    return ret;
 }
 
 int64 toLocalTime(int64 time)

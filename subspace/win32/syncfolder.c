@@ -7,36 +7,7 @@
 #define MAX_NAME_LEN 1024
 #define MAX_PATH_LEN 32768
 
-// What a program leaves in the folder that it synchronizes
-static const struct {
-    const char* name;
-    const char* service;
-} marks[] = {
-    { ".dropbox.cache", "Dropbox" },
-    { ".dropbox", "Dropbox" },
-    { ".stfolder", "Syncthing" },
-    { ".tmp.driveupload", "Google Drive" },
-    { ".tmp.drivedownload", "Google Drive" },
-    { ".nextcloudsync.log", "Nextcloud" },
-    { ".owncloudsync.log", "ownCloud" },
-    { ".sync/ID", "Resilio Sync" },
-};
-
 static const wchar_t* const onedrive[] = { L"OneDrive", L"OneDriveConsumer", L"OneDriveCommercial" };
-
-bool pathIsInside(strref path, strref dir)
-{
-    string base = 0, start = 0;
-    strDup(&base, dir);
-    while (strEndsWith(base, _S"/")) strSubStrI(&base, 0, (int32)strLen(base) - 1);
-    uint32 len = strLen(base);
-    strSubStr(&start, path, 0, (int32)len);
-    bool ret = len > 0 && strEqi(start, base) &&
-        (strLen(path) == len || strGetChar(path, len) == '/');
-    strDestroy(&base);
-    strDestroy(&start);
-    return ret;
-}
 
 static bool insideNative(strref path, const wchar_t* native)
 {
@@ -96,24 +67,6 @@ static bool findSyncRoot(string* service, strref path, wchar_t* buf)
     return ret;
 }
 
-static bool findMark(string* service, strref path)
-{
-    string dir = 0, file = 0;
-    bool ret   = false;
-    strDup(&dir, path);
-    do {
-        for (int i = 0; !ret && i < sizeof(marks) / sizeof(marks[0]); i++) {
-            pathJoin(&file, dir, (strref)marks[i].name);
-            ret = fsExist(file);
-            if (ret)
-                strCopy(service, (strref)marks[i].service);
-        }
-    } while (!ret && pathParent(&dir, dir));
-    strDestroy(&dir);
-    strDestroy(&file);
-    return ret;
-}
-
 // It has a drive of its own, unless the user has chosen a folder
 static bool isGoogleDrive(strref path, wchar_t* buf)
 {
@@ -141,7 +94,7 @@ bool syncFolderFind(string* service, strref path)
     bool ret     = findOneDrive(path, buf);
     if (ret)
         strDup(&name, _S"OneDrive");
-    ret = ret || findSyncRoot(&name, path, buf) || findMark(&name, path);
+    ret = ret || findSyncRoot(&name, path, buf) || syncFolderFindMark(&name, path);
     if (!ret && isGoogleDrive(path, buf)) {
         strDup(&name, _S"Google Drive");
         ret = true;

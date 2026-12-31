@@ -1,4 +1,5 @@
 #include "subspace.h"
+#include <cx/fs.h>
 #include <cx/log.h>
 #include <cx/platform/base.h>
 #include <cx/string.h>
@@ -109,6 +110,18 @@ void unlockFolder(void)
     if (folderlock != INVALID_HANDLE_VALUE)
         CloseHandle(folderlock);
     folderlock = INVALID_HANDLE_VALUE;
+}
+
+bool folderInUse(strref path)
+{
+    string file = 0;
+    strConcat(&file, path, LOCK_FILENAME);
+    bool ret = fsExist(file) && fileInUse(file);
+    // older versions don't have that, but Windows keeps others from writing to a program that runs
+    strConcat(&file, path, _S"/subspace.exe");
+    ret = ret || (fsExist(file) && fileInUse(file));
+    strDestroy(&file);
+    return ret;
 }
 
 static DYNAMIC_TIME_ZONE_INFORMATION dtzi;

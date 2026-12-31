@@ -1,5 +1,8 @@
 #include "process.h"
+#include "appimage.h"
 #include <cx/closure.h>
+#include <cx/debug/error.h>
+#include <cx/fs.h>
 #include <cx/log.h>
 #include <cx/string.h>
 #include <cx/sys.h>
@@ -10,6 +13,30 @@ bool procCloseHandle(ProcessHandle* h)
 {
     procRelease((Process**)h);
     return true;
+}
+
+ProcessHandle* procRun(string exe, sa_string args)
+{
+    string path = 0, dir = 0;
+    ProcessOpts opts;
+    // what is in the AppImage goes away with this program
+    pathParent(&dir, exe);
+    if (!appImagePath(&path, dir))
+        strDup(&path, exe);
+
+    procOptsInit(&opts);
+    opts.stdio = PROC_StdioNull;
+    opts.flags = PROC_Detached;
+    strDup(&opts.workdir, _S"/");
+    Process* proc = procLaunch(path, args, &opts);
+    if (!proc)
+        logFmt(Error, _S"Failed to start ${string}: ${string}",
+               stvar(string, path),
+               stvar(strref, (strref)cxErrMsg(cxerr)));
+    procOptsDestroy(&opts);
+    strDestroy(&path);
+    strDestroy(&dir);
+    return (ProcessHandle*)proc;
 }
 
 bool procGetID(ProcessHandle* h, uint32* id)

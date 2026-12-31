@@ -20,6 +20,7 @@
 #include "ui/win/importdialog.h"
 #include "ui/win/restorewin.h"
 #include "ui/win/settingswin.h"
+#include "util/syncfolder.h"
 
 // What is made in a folder that has other things in it
 #define SUBFOLDER _S"Subspace Backup"
@@ -86,7 +87,7 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
     backupGetFolder(self->ss->backup, &old);
     strDup(&dir, old);
     if (pageBrowseFolder(self->ui->settingsw->win, langGet(self->ss, _S"settings_backup_browse_title"), &dir) &&
-        !strEqi(dir, old)) {
+        !pathIsSame(dir, old)) {
         if (isForeign(dir)) {
             pathJoin(&dir, dir, SUBFOLDER);
             if (!fsIsDir(dir))
@@ -227,7 +228,12 @@ extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
 bool BackupPage_make(_In_ BackupPage* self)
 {
     Subspace* ss = self->ss;
-    CxUiBox* box = pageColumn();
+    // with everything that can be on it, it may be taller than the window
+    CxUiScrollBox* box = cxuiScrollBoxCreate(&(CxUiScrollBoxDesc){ .orient = CXUI_ORIENT_V,
+                                                                   .scroll = CXUI_EXPAND_V,
+                                                                   .margin = { 10, 12, 10, 10 },
+                                                                   .gap    = 7 });
+    cxuiWidgetSetExpand(box, CXUI_EXPAND_Both);
 
     pageTitle(box, langGet(ss, _S"settings_backup"));
     pageText(box, langGet(ss, _S"settings_backup_long"), 0);
