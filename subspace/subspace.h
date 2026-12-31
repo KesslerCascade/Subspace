@@ -121,5 +121,7 @@ bool lockFolder(strref path);  // false if another Subspace has it
 void unlockFolder(void);
 void computerName(string* out);
 int64 toLocalTime(int64 time);
+// The language that the user has the system in, such as fr-FR
+void systemLanguage(string* out);
 bool openFolder(strref fpath);
 bool openURL(strref url);   // in the web browser

@@ -52,6 +52,19 @@ void computerName(string* out)
         strClear(out);
 }
 
+void systemLanguage(string* out)
+{
+    wchar_t name[LOCALE_NAME_MAX_LENGTH];
+    int len = LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT),
+                               name,
+                               LOCALE_NAME_MAX_LENGTH,
+                               0);
+    if (len > 1)
+        strFromUTF16(out, name, len - 1);
+    else
+        strClear(out);
+}
+
 bool fileInUse(strref path)
 {
     string native = 0;

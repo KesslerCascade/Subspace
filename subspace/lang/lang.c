@@ -55,6 +55,25 @@ bool langList(Subspace* ss, hashtable* out)
     return ret;
 }
 
+void langChooseFirst(Subspace* ss)
+{
+    string lang = 0, exe = 0;
+    if (!ssdStringOut(ss->settings, _S"ui/lang", &lang) &&
+        !ssdStringOut(ss->settings, _S"ftl/exe", &exe)) {
+        systemLanguage(&lang);
+        strLower(&lang);
+
+        // that of the country, or else the language alone
+        int32 dash = strFind(lang, 0, _S"-");
+        if (!strEmpty(lang) && !langExists(ss, lang) && dash > 0)
+            strSubStr(&lang, lang, 0, dash);
+        if (!strEmpty(lang) && langExists(ss, lang))
+            ssdSet(ss->settings, _S"ui/lang", true, stvar(string, lang));
+    }
+    strDestroy(&lang);
+    strDestroy(&exe);
+}
+
 static bool langLoadOne(Subspace* ss, strref lang, bool fallback)
 {
     bool ret = false;

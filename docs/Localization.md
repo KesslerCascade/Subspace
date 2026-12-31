@@ -29,3 +29,5 @@ If new strings are added, the en-us language is used as a fallback for any missi
 ## Testing
 
 Esperanto and Pig Latin are for testing: Pig Latin has longer texts than English, which shows where they don't fit. It is only in development builds; releases leave it out.
+
+New users get the language of their system if there is a translation for it.

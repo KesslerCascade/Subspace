@@ -506,6 +506,7 @@ int entryPoint()
     }
 
     subspaceStartup();
+    langChooseFirst(&subspace);
 
     do {
         subspace.reloadui = false;
