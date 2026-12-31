@@ -277,6 +277,10 @@ typedef struct CxUiBackend {
     void (*textAppend)(CxUiPeer* p, strref text);
     // Scrolls an area to its last line; it may not have its size yet.
     void (*textScrollToEnd)(CxUiPeer* p);
+    // An area with _drawnBar set has no scroll bar of the platform's down its side, but scrolls as
+    // it would with one, and reports through _cxuiTextScrolled whenever its position, its height or
+    // that of its text changes. This scrolls it to pos, in the units it reports.
+    void (*textScrollTo)(CxUiPeer* p, int64 pos);
 
     // ---- labels and buttons ----
     // Text and titles come as given, with `&` mnemonics and `\n` line breaks, for the backend to
@@ -474,8 +478,8 @@ typedef struct CxUiBackend {
     bool (*testScrollPos)(CxUiPeer* p, CxUiPoint* out);
     // The tip the platform has for a peer; false where it can't be read back.
     bool (*testTip)(CxUiPeer* p, string* out);
-    // Turns the mouse wheel over a scroll box's view, as the user would; NULL where that can't be
-    // done.
+    // Turns the mouse wheel over a scroll box's view, or a text area, as the user would; false, or
+    // NULL, where that can't be done.
     bool (*testScrollWheel)(CxUiPeer* p, int32 notches);
     // Types s over the selection as the user would; NULL where that can't be done.
     bool (*testType)(CxUiPeer* p, strref s);

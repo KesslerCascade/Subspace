@@ -431,6 +431,10 @@ void _cxuiFocusByKey(_In_ CxUiWidget* w);
 
 // The user changed a text field's text; backends call it inside _cxuiNativeEnter/Leave.
 void _cxuiTextChanged(_In_ CxUiPeer* p, _In_ strref text);
+// What a text area whose scroll bar is drawn shows of its text, in lines, pixels, or whatever the
+// platform scrolls by; step is what a notch of the wheel over the bar moves. Backends may call it
+// while the platform lays out its widgets.
+void _cxuiTextScrolled(_In_ CxUiPeer* p, int64 range, int64 page, int64 pos, int64 step);
 // The widget starts a new line on Enter, which then goes no further: an editable text area
 bool _cxuiTakesEnter(_In_ CxUiWidget* w);
 

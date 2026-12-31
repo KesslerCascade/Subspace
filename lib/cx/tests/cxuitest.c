@@ -7525,6 +7525,98 @@ UI_TEST(textarea)
     return 0;
 }
 
+// A frame that draws its area's scroll bar: the area has none of the platform's; the bar has its
+// room at the edge beside the padding, whether it shows or not, and shows only when the text is
+// taller than the area; it follows the text, and clicking and dragging it scrolls the area. A
+// single-line field gets none.
+UI_TEST(textareabar)
+{
+    CxUiBox* col        = cxuiBoxCreateV();
+    CxUiTextArea* a     = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one\ntwo", .lines = 3 });
+    CxUiTextFrame* fr   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){
+                                     .field = CxUiTextField(a), .padding = { 6, 5 }, .drawnScrollBar = true }));
+    CxUiTextArea* plain = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one\ntwo", .lines = 3 });
+    CxUiTextFrame* pf   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = CxUiTextField(plain) }));
+    CxUiTextField* f    = cxuiTextFieldCreate(NULL);
+    CxUiTextFrame* ff   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = f, .drawnScrollBar = true }));
+    CxUiWindow* w       = startWindow(300, 300, CxUiWidget(col));
+    settle(w);
+
+    CxUiDScrollBar* sb = fr->_vbar;
+    CxUiTestTextInfo ai, pi;
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    cxuiTestTextInfo(CxUiTextField(plain), &pi);
+    bool bars = !ai.nativeBar && pi.nativeBar;
+    cxuiTestTextInfoDestroy(&ai);
+    cxuiTestTextInfoDestroy(&pi);
+    if (!bars || !sb || pf->_vbar || ff->_vbar)
+        TEST_FAIL(1, _SL("the wrong areas have a bar of the platform's, or a drawn one"), stvNone);
+    if (cxuiWidgetVisible(sb))
+        TEST_FAIL(1, _SL("a bar shows beside two lines of text"), stvNone);
+    CxUiRect fb, before, after, bb;
+    cxuiTestBounds(CxUiWidget(fr), &fb);
+    cxuiTestBounds(CxUiWidget(a), &before);
+    if (before.x != fb.x + 7 || before.w != fb.w - 7 * 2 - 12)
+        TEST_FAIL(1, _SL("the area is at ${int}, ${int} wide, in a frame at ${int}, ${int} wide"), stvar(int32, before.x),
+                  stvar(int32, before.w), stvar(int32, fb.x), stvar(int32, fb.w));
+
+    int32 passes = cxuiTestLayoutPasses(w);
+    for (int32 i = 0; i < 98; i++)
+        cxuiTextAreaAppend(a, _S"\nmore");
+    settle(w);
+    cxuiTestBounds(CxUiWidget(a), &after);
+    cxuiTestBounds(CxUiWidget(sb), &bb);
+    if (!cxuiWidgetVisible(sb) || sb->_range != 100 || sb->_page <= 0 || sb->_page >= 50 || cxuiDScrollBarPos(sb) != 0 ||
+        cxuiTestLayoutPasses(w) != passes + 1)
+        TEST_FAIL(1, _SL("100 lines: the bar shows ${int}, ${int} of ${int}, after ${int} layouts"),
+                  stvar(int32, cxuiWidgetVisible(sb)), stvar(int64, sb->_page), stvar(int64, sb->_range),
+                  stvar(int32, cxuiTestLayoutPasses(w) - passes));
+    if (after.x != before.x || after.w != before.w || bb.x != fb.x + fb.w - 13 || bb.w != 12 || bb.y != fb.y + 1 ||
+        bb.h != fb.h - 2)
+        TEST_FAIL(1, _SL("the bar is at ${int},${int} ${int}x${int}, or moved the text"), stvar(int32, bb.x),
+                  stvar(int32, bb.y), stvar(int32, bb.w), stvar(int32, bb.h));
+
+    int64 page = sb->_page;
+    cxuiTestPointer(CxUiCanvas(sb), CXUI_TESTPTR_Press, CXUI_BTN_Left, CXUI_BTN_Left, 0, 5, bb.h - 2);
+    cxuiTestPointer(CxUiCanvas(sb), CXUI_TESTPTR_Release, CXUI_BTN_Left, 0, 0, 5, bb.h - 2);
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    int64 paged = ai.scrollPos;
+    cxuiTestTextInfoDestroy(&ai);
+    cxuiTestWheel(CxUiCanvas(sb), 0, 1, 0, 5, 5);
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    int64 wheeled = ai.scrollPos;
+    cxuiTestTextInfoDestroy(&ai);
+    if (paged != page || wheeled != page + 3)
+        TEST_FAIL(1, _SL("a click below the thumb scrolled to ${int}, a page is ${int}; then a notch to ${int}"),
+                  stvar(int64, paged), stvar(int64, page), stvar(int64, wheeled));
+    cxuiTextAreaScrollToEnd(a);
+    if (cxuiDScrollBarPos(sb) != 100 - page)
+        TEST_FAIL(1, _SL("scrolled to the end, the bar is at ${int}"), stvar(int64, cxuiDScrollBarPos(sb)));
+
+    // A window tall enough for all of it, then a small one again, then little text
+    cxuiWindowSetSize(w, 300, 6000);
+    settle(w);
+    bool tall = cxuiWidgetVisible(sb);
+    cxuiWindowSetSize(w, 300, 300);
+    settle(w);
+    bool again = cxuiWidgetVisible(sb);
+    cxuiTextFieldSetText(CxUiTextField(a), _S"one");
+    settle(w);
+    if (tall || !again || cxuiWidgetVisible(sb))
+        TEST_FAIL(1, _SL("the bar shows with room for all ${int}, without ${int}, with one line ${int}"),
+                  stvar(int32, tall), stvar(int32, again), stvar(int32, cxuiWidgetVisible(sb)));
+
+    // The area can outlive its frame.
+    cxuiDestroy(fr);
+    cxuiTextFieldSetText(CxUiTextField(a), _S"two");
+    cxuiDestroy(w);
+    objRelease(&a);
+    objRelease(&plain);
+    objRelease(&f);
+    objRelease(&w);
+    return 0;
+}
+
 // ---- sliders and progress bars ----
 
 typedef struct SlideLog {
@@ -8703,7 +8795,7 @@ UI_TEST(tips)
 static int test_cxui_grp_text(void)
 {
     TEST_CHAIN(test_cxui_textbasic, test_cxui_textnative, test_cxui_textcommit, test_cxui_textfocus,
-               test_cxui_textframe, test_cxui_textarea);
+               test_cxui_textframe, test_cxui_textarea, test_cxui_textareabar);
 }
 
 static int test_cxui_grp_controls(void)
@@ -12233,6 +12325,7 @@ testfunc cxuitest_funcs[] = {
     { "renderview", test_cxui_renderview },
     { "grp_lists", test_cxui_grp_lists },
     { "textarea", test_cxui_textarea },
+    { "textareabar", test_cxui_textareabar },
     { "sliderbasic", test_cxui_sliderbasic },
     { "progressbasic", test_cxui_progressbasic },
     { "grp_sliders", test_cxui_grp_sliders },

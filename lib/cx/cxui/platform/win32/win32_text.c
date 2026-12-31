@@ -11,7 +11,9 @@
 // first letter.
 //
 // A text area is a multi-line EDIT, whose lines end in \r\n: text going to it has its \n made
-// \r\n, text coming from it the reverse, and positions skip each \r.
+// \r\n, text coming from it the reverse, and positions skip each \r. One whose frame draws the scroll
+// bar has none of its own; the control still scrolls by whole lines, and where it is is looked up
+// after every message, as it has no notification for most of the ways it scrolls.
 
 #ifndef EM_SETCUEBANNER
 #define EM_SETCUEBANNER 0x1501
@@ -37,6 +39,10 @@ typedef struct Win32Text {
     bool area;
     bool toEnd;         // an area to scroll to its end once it has a size
     bool dark;          // in a dark window
+    bool drawnBar;      // an area whose frame draws its scroll bar
+    int32 lineH;        // of its font
+    int32 lines, page, top;   // as last reported: all, those that fit, and the first shown
+    int32 wheel;        // what is left of the wheel's turn after whole lines
     TextColors own;     // a framed field's
     TextColors darkColors;
 } Win32Text;
@@ -152,6 +158,35 @@ static bool showsDrawnCue(Win32Text* t, HWND hwnd)
     return t->cue && !t->nativeCue && GetWindowTextLengthW(hwnd) == 0 && GetFocus() != hwnd;
 }
 
+// Asks the control itself, as going through textProc would check again.
+static int32 ask(Win32Text* t, UINT msg)
+{
+    return (int32)CallWindowProcW(t->oldProc, t->hwnd, msg, 0, 0);
+}
+
+static int32 wheelLines(int32 page)
+{
+    UINT lines = 3;
+    SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+    return lines == WHEEL_PAGESCROLL ? max(page, 1) : (int32)min(lines, 100u);
+}
+
+static void checkScroll(Win32Text* t)
+{
+    if (!t->sized || t->lineH <= 0)
+        return;
+    RECT rc;
+    CallWindowProcW(t->oldProc, t->hwnd, EM_GETRECT, 0, (LPARAM)&rc);
+    int32 lines = ask(t, EM_GETLINECOUNT), page = max((int32)(rc.bottom - rc.top) / t->lineH, 1);
+    int32 top   = ask(t, EM_GETFIRSTVISIBLELINE);
+    if (lines == t->lines && page == t->page && top == t->top)
+        return;
+    t->lines = lines;
+    t->page  = page;
+    t->top   = top;
+    _cxuiTextScrolled(&t->base, lines, page, top, max(wheelLines(page), 1));
+}
+
 static LRESULT textMessage(Win32Text* t, HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
@@ -224,6 +259,19 @@ static LRESULT textMessage(Win32Text* t, HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     case WM_MOUSEHWHEEL:
         if (_cxuiWin32Wheel(msg, wp, lp))
             return 0;
+        // The control scrolls for the wheel only with a scroll bar of its own.
+        if (t->drawnBar && msg == WM_MOUSEWHEEL && !(GET_KEYSTATE_WPARAM(wp) & (MK_CONTROL | MK_SHIFT))) {
+            int32 delta = GET_WHEEL_DELTA_WPARAM(wp), per = wheelLines(t->page);
+            if ((delta > 0) != (t->wheel > 0))
+                t->wheel = 0;
+            t->wheel += delta;
+            int32 lines = t->wheel * per / WHEEL_DELTA;
+            if (per > 0)
+                t->wheel -= lines * WHEEL_DELTA / per;
+            if (lines != 0)
+                SendMessageW(hwnd, EM_LINESCROLL, 0, -lines);
+            return 0;
+        }
         break;
     }
     return CallWindowProcW(t->oldProc, hwnd, msg, wp, lp);
@@ -238,6 +286,8 @@ static LRESULT CALLBACK textProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return DefWindowProcW(hwnd, msg, wp, lp);
     _cxuiNativeEnter();
     LRESULT r = textMessage(t, hwnd, msg, wp, lp);
+    if (t->drawnBar && msg != WM_NCDESTROY)
+        checkScroll(t);
     _cxuiNativeLeave();
     return r;
 }
@@ -275,7 +325,7 @@ CxUiPeer* _cxuiWin32TextCreate(CxUiTextField* tf, CxUiPeer* host, bool framed)
     Win32Text* t       = xaAllocStruct(Win32Text, XA_Zero);
     DWORD style        = WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP;
     if (area)
-        style |= ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL |
+        style |= ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | (area->_drawnBar ? 0 : WS_VSCROLL) |
                  (cxuiTextAreaWrap(area) ? 0 : ES_AUTOHSCROLL | WS_HSCROLL);
     else
         style |= ES_AUTOHSCROLL;
@@ -293,6 +343,7 @@ CxUiPeer* _cxuiWin32TextCreate(CxUiTextField* tf, CxUiPeer* host, bool framed)
     t->hwnd      = hwnd;
     t->framed    = framed;
     t->area      = area != NULL;
+    t->drawnBar  = area && area->_drawnBar;
     t->focusable = true;
     t->dark      = _cxuiWin32RootDark(hwnd);
     if (t->dark && (area || !framed))
@@ -369,11 +420,10 @@ CxUiSize _cxuiWin32TextMeasure(CxUiTextField* tf, CxUiFont* f, int32 columns, bo
 // Lines of the GDI font beside a scroll bar, with an edge and margins for an area of its own
 CxUiSize _cxuiWin32TextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed)
 {
-    unused_noeval(ta);
     TEXTMETRICW tm;
     _cxuiWin32GdiFont(f, &tm);
     float32 s = cxuiFontScale(f);
-    int32 w   = columns * tm.tmAveCharWidth + pxRound(17 * s) + pxRound(2 * s);
+    int32 w   = columns * tm.tmAveCharWidth + (ta->_drawnBar ? 0 : pxRound(17 * s)) + pxRound(2 * s);
     int32 h   = lines * tm.tmHeight;
     if (!framed) {
         int32 edge = pxRound(2 * s);
@@ -412,6 +462,12 @@ void _cxuiWin32TextScrollToEnd(CxUiPeer* p)
         SendMessageW(t->hwnd, WM_VSCROLL, SB_BOTTOM, 0);
     else
         t->toEnd = true;
+}
+
+void _cxuiWin32TextScrollTo(CxUiPeer* p, int64 pos)
+{
+    Win32Text* t = (Win32Text*)p;
+    SendMessageW(t->hwnd, EM_LINESCROLL, 0, (int32)pos - ask(t, EM_GETFIRSTVISIBLELINE));
 }
 
 void _cxuiWin32TextGetSelection(CxUiPeer* p, int32* start, int32* end, int32* caret)
@@ -458,7 +514,10 @@ void _cxuiWin32TextSetFont(CxUiPeer* p, CxUiFont* f)
 {
     Win32Text* t = (Win32Text*)p;
     objAcquire(f);
-    SendMessageW(t->hwnd, WM_SETFONT, (WPARAM)_cxuiWin32GdiFont(f, NULL), TRUE);
+    TEXTMETRICW tm;
+    HFONT hf = _cxuiWin32GdiFont(f, &tm);
+    t->lineH = tm.tmHeight;
+    SendMessageW(t->hwnd, WM_SETFONT, (WPARAM)hf, TRUE);
     objRelease(&t->font);
     t->font = f;
     // A framed field's frame has the padding; one of its own takes margins from the font.
@@ -529,8 +588,11 @@ bool _cxuiWin32TestTextInfo(CxUiPeer* p, CxUiTestTextInfo* out)
         SCROLLINFO si  = { sizeof(si), SIF_ALL };
         out->multiline = true;
         out->wrap      = !(GetWindowLongW(t->hwnd, GWL_STYLE) & ES_AUTOHSCROLL);
-        out->atEnd     = !GetScrollInfo(t->hwnd, SB_VERT, &si) || si.nMax <= 0 ||
-                     si.nPos + (int)si.nPage >= si.nMax;
+        out->nativeBar = (GetWindowLongW(t->hwnd, GWL_STYLE) & WS_VSCROLL) != 0;
+        out->scrollPos = t->drawnBar ? ask(t, EM_GETFIRSTVISIBLELINE) : 0;
+        out->atEnd     = t->drawnBar ? out->scrollPos + t->page >= ask(t, EM_GETLINECOUNT)
+                                     : !GetScrollInfo(t->hwnd, SB_VERT, &si) || si.nMax <= 0 ||
+                                       si.nPos + (int)si.nPage >= si.nMax;
     }
     if (t->cue)
         strFromUTF16(&out->cue, (const uint16*)t->cue, wcslen(t->cue));

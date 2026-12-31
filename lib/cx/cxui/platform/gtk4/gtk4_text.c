@@ -27,6 +27,9 @@ typedef struct Gtk4Text {
     // user scrolls away
     bool stickEnd;
     bool scrolling;          // the core is moving the area's scroll position
+    guint settle;            // set while GTK may still move an area at its end by itself, after a change of its height
+    bool showCaret;          // scroll to the caret once the area has a size
+    bool drawnBar;           // the frame draws the area's scroll bar, over logical pixels
     CxUiRect bounds;     // physical pixels, within the parent
     uint32 id;           // its CSS class: cxui-t<id>
     string fontCss;      // declarations for the field's font
@@ -66,6 +69,36 @@ static GtkAdjustment* areaAdjustment(Gtk4Text* t)
     return gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(t->widget));
 }
 
+static void areaReport(Gtk4Text* t)
+{
+    if (!t->drawnBar)
+        return;
+    GtkAdjustment* v = areaAdjustment(t);
+    double page      = gtk_adjustment_get_page_size(v);
+    // GTK's own step for a notch of the wheel
+    double step      = pow(page, 2.0 / 3.0);
+    _cxuiNativeEnter();
+    _cxuiTextScrolled(&t->base, (int64)ceil(gtk_adjustment_get_upper(v)), (int64)ceil(page),
+                      (int64)floor(gtk_adjustment_get_value(v) + 0.5), (int64)ceil(step));
+    _cxuiNativeLeave();
+}
+
+// GTK leaves out a new size while it animates the scroll position, and doesn't come back to it
+static void areaCheckSize(Gtk4Text* t)
+{
+    int h = gtk_widget_get_height(t->text);
+    if (h > 0 && (int)gtk_adjustment_get_page_size(areaAdjustment(t)) != h)
+        gtk_widget_queue_allocate(t->text);
+}
+
+static void areaShowCaret(Gtk4Text* t)
+{
+    // Without a size there is nowhere to scroll, but GTK would start an animation
+    t->showCaret = gtk_adjustment_get_page_size(areaAdjustment(t)) <= 0;
+    if (!t->showCaret)
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(t->text), gtk_text_buffer_get_insert(t->buffer));
+}
+
 static void areaToEnd(Gtk4Text* t)
 {
     GtkAdjustment* v = areaAdjustment(t);
@@ -74,20 +107,39 @@ static void areaToEnd(Gtk4Text* t)
     t->scrolling = false;
 }
 
+static gboolean areaSettled(gpointer ud)
+{
+    ((Gtk4Text*)ud)->settle = 0;
+    return G_SOURCE_REMOVE;
+}
+
 // The height of the lines, or of the view, changed.
 static void areaResized(GtkAdjustment* v, gpointer ud)
 {
     unused_noeval(v);
     Gtk4Text* t = ud;
-    if (t->stickEnd)
+    if (t->stickEnd) {
+        // GTK may go on to a position that it worked out before this
+        if (!t->settle)
+            t->settle = g_idle_add_full(G_PRIORITY_DEFAULT, areaSettled, t, NULL);
         areaToEnd(t);
+    } else if (t->showCaret) {
+        areaShowCaret(t);
+    }
+    areaReport(t);
 }
 
 static void areaScrolled(GtkAdjustment* v, gpointer ud)
 {
     Gtk4Text* t = ud;
-    if (!t->scrolling && gtk_adjustment_get_value(v) + gtk_adjustment_get_page_size(v) < gtk_adjustment_get_upper(v) - 1)
-        t->stickEnd = false;
+    if (!t->scrolling && gtk_adjustment_get_value(v) + gtk_adjustment_get_page_size(v) < gtk_adjustment_get_upper(v) - 1) {
+        if (t->stickEnd && t->settle)
+            areaToEnd(t);
+        else
+            t->stickEnd = false;
+    }
+    areaCheckSize(t);
+    areaReport(t);
 }
 
 // The length limit: an insertion that would pass it keeps as much as fits.
@@ -188,8 +240,9 @@ CxUiPeer* _cxuiGtk4TextCreate(CxUiTextField* tf, CxUiPeer* host, bool framed)
     t->id        = ++nextId;
     CxUiTextArea* area = objDynCast(CxUiTextArea, tf);
     if (area) {
-        bool wrap = cxuiTextAreaWrap(area);
-        t->area   = true;
+        bool wrap   = cxuiTextAreaWrap(area);
+        t->area     = true;
+        t->drawnBar = area->_drawnBar;
         t->widget = g_object_ref_sink(gtk_scrolled_window_new());
         t->text   = gtk_text_view_new();
         t->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(t->text));
@@ -203,7 +256,7 @@ CxUiPeer* _cxuiGtk4TextCreate(CxUiTextField* tf, CxUiPeer* host, bool framed)
         gtk_text_view_set_top_margin(GTK_TEXT_VIEW(t->text), AREA_MARGIN_Y);
         gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(t->text), AREA_MARGIN_Y);
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(t->widget), wrap ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC,
-                                       GTK_POLICY_AUTOMATIC);
+                                       t->drawnBar ? GTK_POLICY_EXTERNAL : GTK_POLICY_AUTOMATIC);
         gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(t->widget), !framed);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(t->widget), t->text);
     } else {
@@ -245,6 +298,8 @@ void _cxuiGtk4TextDestroy(CxUiPeer* p)
     if (t->buffer) {
         g_signal_handlers_disconnect_by_data(t->buffer, t);
         g_signal_handlers_disconnect_by_data(areaAdjustment(t), t);
+        if (t->settle)
+            g_source_remove(t->settle);
     }
     _cxuiGtk4ControllersRelease(t->widget, t);
     _cxuiGtk4ChildDetach(t->widget);
@@ -314,12 +369,11 @@ CxUiSize _cxuiGtk4TextMeasure(CxUiTextField* tf, CxUiFont* f, int32 columns, boo
 // character, beside room for a scroll bar.
 CxUiSize _cxuiGtk4TextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed)
 {
-    unused_noeval(ta);
     CxUiFontMetrics m;
     cxuiFontMetrics(f, &m);
     float32 s    = cxuiFontScale(f);
     int32 chrome = framed ? 0 : 2;
-    return (CxUiSize){ (int32)ceilf(columns * m.avgCharW / s) + 2 * AREA_MARGIN_X + 12 + chrome,
+    return (CxUiSize){ (int32)ceilf(columns * m.avgCharW / s) + 2 * AREA_MARGIN_X + (ta->_drawnBar ? 0 : 12) + chrome,
                        (int32)ceilf(lines * m.height / s) + 2 * AREA_MARGIN_Y + chrome };
 }
 
@@ -354,9 +408,15 @@ void _cxuiGtk4TextAppend(CxUiPeer* p, strref text)
 void _cxuiGtk4TextScrollToEnd(CxUiPeer* p)
 {
     Gtk4Text* t = (Gtk4Text*)p;
-    t->stickEnd = true;
+    t->stickEnd  = true;
+    t->showCaret = false;
     gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(t->text), t->end, 0, FALSE, 0, 0);
     areaToEnd(t);
+}
+
+void _cxuiGtk4TextScrollTo(CxUiPeer* p, int64 pos)
+{
+    gtk_adjustment_set_value(areaAdjustment((Gtk4Text*)p), (double)pos);
 }
 
 void _cxuiGtk4TextGetSelection(CxUiPeer* p, int32* start, int32* end, int32* caret)
@@ -389,7 +449,7 @@ void _cxuiGtk4TextSetSelection(CxUiPeer* p, int32 start, int32 end)
         gtk_text_buffer_get_iter_at_offset(t->buffer, &b, end);
         gtk_text_buffer_select_range(t->buffer, &b, &a);
         t->stickEnd = false;
-        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(t->text), gtk_text_buffer_get_insert(t->buffer));
+        areaShowCaret(t);
         return;
     }
     gtk_editable_select_region(editable(t), start, end);
@@ -506,6 +566,10 @@ bool _cxuiGtk4TestTextInfo(CxUiPeer* p, CxUiTestTextInfo* out)
         strDup(&out->text, (strref)text);
         g_free(text);
         GtkAdjustment* v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(t->widget));
+        GtkPolicyType bar;
+        gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(t->widget), NULL, &bar);
+        out->nativeBar   = bar != GTK_POLICY_EXTERNAL;
+        out->scrollPos   = t->drawnBar ? (int64)floor(gtk_adjustment_get_value(v) + 0.5) : 0;
         out->multiline   = true;
         out->wrap        = gtk_text_view_get_wrap_mode(GTK_TEXT_VIEW(t->text)) != GTK_WRAP_NONE;
         out->atEnd       = gtk_adjustment_get_value(v) + gtk_adjustment_get_page_size(v) >= gtk_adjustment_get_upper(v) - 1;

@@ -3851,6 +3851,125 @@ static int test_cxuid_textarea(void)
     return 0;
 }
 
+// ---- text areas with a drawn scroll bar ----
+
+typedef struct UiBarTest {
+    CxUiWindow* w;
+    CxUiTextArea* area;
+    CxUiTextFrame* frame;
+    CxUiRect at;     // the area's bounds, with little text
+    int64 from;      // where it was scrolled before a step
+    int32 step;
+    bool wheel;      // the wheel could be turned
+    string why;
+} UiBarTest;
+
+static bool uiBarBuild(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t = stvlAtPtr(cvars, 0);
+    t->w         = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui drawn scroll bar test" });
+    CxUiBox* col = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V, .margin = { 8, 8, 8, 8 } });
+    t->area      = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one", .lines = 8, .columns = 30, .wrap = true });
+    t->frame     = cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = CxUiTextField(t->area), .drawnScrollBar = true });
+    cxuiContainerAppend(col, t->frame);
+    cxuiContainerAppend(t->w, col);
+    objRelease(&col);
+    cxuiWindowShow(t->w, CXUI_SHOW_Normal);
+    return true;
+}
+
+// Whether the bar agrees with where the platform has the area
+static bool uiBarState(UiBarTest* t, CxUiTestTextInfo* ai)
+{
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    CxUiRect at        = { 0 };
+    bool ok = sb && cxuiTestTextInfo(CxUiTextField(t->area), ai) && cxuiTestBounds(CxUiWidget(t->area), &at) &&
+              !ai->nativeBar && ai->scrollPos == cxuiDScrollBarPos(sb);
+    cxuiTestTextInfoDestroy(ai);
+    strFormat(&t->why, _SL("step ${int}: the bar shows ${int}, ${int} and ${int} of ${int}; the area is at ${int}, its end ${int}, ${int} wide"),
+              stvar(int32, t->step), stvar(int32, sb && cxuiWidgetVisible(sb)), stvar(int64, sb ? cxuiDScrollBarPos(sb) : -1),
+              stvar(int64, sb ? sb->_page : -1), stvar(int64, sb ? sb->_range : -1), stvar(int64, ai->scrollPos),
+              stvar(int32, ai->atEnd), stvar(int32, at.w));
+    if (t->step > 0 && (at.x != t->at.x || at.w != t->at.w))
+        return false;
+    t->at = at;
+    return ok;
+}
+
+static bool uiBarDo(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t       = stvlAtPtr(cvars, 0);
+    CxUiTextField* f   = CxUiTextField(t->area);
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    t->step            = stvlAt(cvars, 1, int32);
+    t->from            = cxuiDScrollBarPos(sb);
+    switch (t->step) {
+    case 1:
+        for (int32 i = 0; i < 60; i++)
+            cxuiTextAreaAppend(t->area, _S"\na line that is long enough to be broken at a word into several of them");
+        cxuiTextFieldSetCaret(f, 0);
+        return true;
+    case 2: cxuiTextAreaScrollToEnd(t->area); return true;
+    case 3: return cxuiTestNativeClick(CxUiCanvas(sb), 5, 3);
+    case 4: cxuiTextFieldSetCaret(f, 0); return true;
+    case 5:
+        t->wheel = cxuiTestTextWheel(t->area, 2);
+        return t->wheel;
+    case 6: cxuiTextFieldSelectAll(f); return cxuiTestType(f, _S"short");
+    default: return false;
+    }
+}
+
+static bool uiBarDone(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t        = stvlAtPtr(cvars, 0);
+    CxUiTestTextInfo ai = { 0 };
+    if (!uiBarState(t, &ai))
+        return false;
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    int64 pos          = cxuiDScrollBarPos(sb), last = sb->_range - sb->_page;
+    bool shows         = cxuiWidgetVisible(sb) && CxUiWidget(sb)->peer && sb->_page > 0 && last > sb->_page;
+    switch (t->step) {
+    case 0: return !cxuiWidgetVisible(sb) && t->at.w > 0;
+    case 1: return shows && pos == 0 && !ai.atEnd;
+    case 2: return shows && ai.atEnd && pos >= last - 1;
+    case 3: return shows && pos >= t->from - sb->_page - 1 && pos < t->from - sb->_page / 2;
+    case 4: return shows && pos <= 4;   // GTK leaves out the margin above the first line
+    case 5: return shows && pos > 0;
+    default: return !cxuiWidgetVisible(sb) && pos == 0;
+    }
+}
+
+// A native text area whose frame draws its scroll bar: none of the platform's, and the bar agrees
+// with where the platform has the text after each step, without ever changing the text's width.
+// Lines appended bring the bar; scrolling to the end, a click on the bar's track, moving the caret,
+// and the wheel move it; typing over all of the text takes it away.
+static int test_cxuid_textareabar(void)
+{
+    UI_START_NATIVE();
+    UiBarTest t = { 0 };
+    cxuiCallSync(closureCreate(uiBarBuild, stvar(ptr, &t)));
+    bool ok = uiPollSync(uiBarDone, &t, timeS(5));
+    for (int32 i = 1; ok && i <= 6; i++) {
+        bool did = cxuiCallSync(closureCreate(uiBarDo, stvar(ptr, &t), stvar(int32, i)));
+        // Not every platform can be clicked or turn the wheel.
+        ok = did ? uiPollSync(uiBarDone, &t, timeS(5)) : i == 3 || i == 5;
+        TEST_INFO(_SL("did ${int}, ${string}"), stvar(int32, did), stvar(string, t.why));
+    }
+    cxuiShutdown();
+    objRelease(&t.area);
+    objRelease(&t.frame);
+    objRelease(&t.w);
+    int ret = 0;
+    if (!ok)
+        TEST_FAILV(ret, 1, _SL("${string}"), stvar(string, t.why));
+    strDestroy(&t.why);
+    return ret;
+}
+
 // ---- sliders and progress bars ----
 
 typedef struct UiSldTest {
@@ -6362,6 +6481,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "listmulti", test_cxuid_listmulti },
     { "renderview", test_cxuid_renderview },
     { "textarea", test_cxuid_textarea },
+    { "textareabar", test_cxuid_textareabar },
     { "sliders", test_cxuid_sliders },
     { "scrollbox", test_cxuid_scrollbox },
     { "frames", test_cxuid_frames },

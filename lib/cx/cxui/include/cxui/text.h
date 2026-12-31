@@ -25,7 +25,8 @@ CX_C_BEGIN
 ///   start.
 /// - **A text area** (CxUiTextArea) is a text field of several lines, with scroll bars, and is used
 ///   through the same calls. Enter starts a new line, so it doesn't commit, and doesn't reach the
-///   window's default button; Tab still moves focus. It has no cue. It can go in a CxUiTextFrame too.
+///   window's default button; Tab still moves focus. It has no cue. It can go in a CxUiTextFrame too,
+///   which can draw its scroll bar in the palette's colors as well (`.drawnScrollBar`).
 ///
 /// @code
 ///   CxUiTextField* find  = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .cue = _S"Find", .columns = 18 });

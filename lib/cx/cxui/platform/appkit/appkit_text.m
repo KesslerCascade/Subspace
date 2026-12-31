@@ -26,6 +26,7 @@ struct AppKitText {
     void* areaDelegate;   // an area's CxUiTextAreaDelegate, retained
     bool area;
     bool toEnd;           // an area to scroll to its end once it has a size
+    bool drawnBar;        // the frame draws the area's scroll bar, over points
     CxUiRect bounds;
     int32 maxLength;
     // Code points; while the field is being edited, the field editor has the selection
@@ -276,7 +277,23 @@ static void areaFocus(CxUiTextAreaView* v, bool gained)
 }
 @end
 
+static void areaReport(AppKitText* t)
+{
+    NSScrollView* sv = areaScroll(&t->base);
+    NSRect shown     = sv.contentView.documentVisibleRect;
+    _cxuiNativeEnter();
+    _cxuiTextScrolled(&t->base, (int64)ceil(NSHeight(sv.documentView.frame)), (int64)ceil(NSHeight(shown)),
+                      (int64)floor(NSMinY(shown) + 0.5), (int64)ceil(max(sv.verticalLineScroll, 1) * 3));
+    _cxuiNativeLeave();
+}
+
 @implementation CxUiTextAreaDelegate
+// The view scrolled, or it or its text changed size.
+- (void)areaMoved:(NSNotification*)n
+{
+    if (peer)
+        areaReport(peer);
+}
 - (void)textDidChange:(NSNotification*)n
 {
     if (!peer)
@@ -313,11 +330,11 @@ static void areaFocus(CxUiTextAreaView* v, bool gained)
 }
 @end
 
-static CxUiPeer* areaCreate(AppKitText* t, NSView* parent, bool wrap, bool framed)
+static CxUiPeer* areaCreate(AppKitText* t, NSView* parent, bool wrap, bool framed, bool drawnBar)
 {
     NSSize big             = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
     NSScrollView* sv       = [[NSScrollView alloc] initWithFrame:NSZeroRect];
-    sv.hasVerticalScroller = YES;
+    sv.hasVerticalScroller = !drawnBar;
     sv.hasHorizontalScroller = !wrap;
     sv.autohidesScrollers  = YES;
     sv.borderType          = framed ? NSNoBorder : NSBezelBorder;
@@ -349,6 +366,17 @@ static CxUiPeer* areaCreate(AppKitText* t, NSView* parent, bool wrap, bool frame
     t->area                 = true;
     t->view                 = (__bridge_retained void*)sv;
     t->areaDelegate         = (__bridge_retained void*)d;
+    t->drawnBar             = drawnBar;
+    if (drawnBar) {
+        NSNotificationCenter* nc = NSNotificationCenter.defaultCenter;
+        NSClipView* clip         = sv.contentView;
+        clip.postsBoundsChangedNotifications = YES;
+        clip.postsFrameChangedNotifications  = YES;
+        tv.postsFrameChangedNotifications    = YES;
+        [nc addObserver:d selector:@selector(areaMoved:) name:NSViewBoundsDidChangeNotification object:clip];
+        [nc addObserver:d selector:@selector(areaMoved:) name:NSViewFrameDidChangeNotification object:clip];
+        [nc addObserver:d selector:@selector(areaMoved:) name:NSViewFrameDidChangeNotification object:tv];
+    }
     [parent addSubview:sv];
     return &t->base;
 }
@@ -360,6 +388,7 @@ static void areaDestroy(AppKitText* t)
     CxUiTextAreaView* tv    = (CxUiTextAreaView*)sv.documentView;
     tv->peer                = NULL;
     d->peer                 = NULL;
+    [NSNotificationCenter.defaultCenter removeObserver:d];
     if (tv.window.firstResponder == tv)
         [tv.window makeFirstResponder:nil];
     tv.delegate = nil;
@@ -405,7 +434,7 @@ CxUiPeer* _cxuiAppKitTextCreate(CxUiTextField* tf, CxUiPeer* host, bool framed)
     t->framed            = framed;
     CxUiTextArea* area   = objDynCast(CxUiTextArea, tf);
     if (area)
-        return areaCreate(t, parent, cxuiTextAreaWrap(area), framed);
+        return areaCreate(t, parent, cxuiTextAreaWrap(area), framed, area->_drawnBar);
     CxUiTextFieldView* v = [[CxUiTextFieldView alloc] initWithFrame:NSZeroRect];
     v->peer              = t;
     v.delegate           = v;
@@ -470,14 +499,15 @@ void _cxuiAppKitTextSetBounds(CxUiPeer* p, CxUiRect px)
 // Lines of the font, with the text's padding, a scroll bar, and the bezel of an area of its own
 CxUiSize _cxuiAppKitTextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed)
 {
-    unused_noeval(ta);
     static NSLayoutManager* lm;
     if (!lm)
         lm = [NSLayoutManager new];
     NSFont* font  = fontFor(f);
     CGFloat line  = [lm defaultLineHeightForFont:font];
     CGFloat digit = [@"0" sizeWithAttributes:@{ NSFontAttributeName : font }].width;
-    CGFloat bar   = [NSScroller scrollerWidthForControlSize:NSControlSizeRegular scrollerStyle:NSScrollerStyleLegacy];
+    CGFloat bar   = ta->_drawnBar ? 0
+                                  : [NSScroller scrollerWidthForControlSize:NSControlSizeRegular
+                                                              scrollerStyle:NSScrollerStyleLegacy];
     CGFloat edge  = framed ? 0 : 2;
     return (CxUiSize){ (int32)ceil(digit * columns + 10 + bar + edge), (int32)ceil(line * lines + edge) };
 }
@@ -499,6 +529,13 @@ void _cxuiAppKitTextScrollToEnd(CxUiPeer* p)
         areaScrollEnd(t);
     else
         t->toEnd = true;
+}
+
+void _cxuiAppKitTextScrollTo(CxUiPeer* p, int64 pos)
+{
+    NSScrollView* sv = areaScroll(p);
+    [sv.contentView scrollToPoint:NSMakePoint(NSMinX(sv.contentView.bounds), pos)];
+    [sv reflectScrolledClipView:sv.contentView];
 }
 
 // A line of the font with the field's own insets, and columns of its digit width
@@ -704,6 +741,8 @@ bool _cxuiAppKitTestTextInfo(CxUiPeer* p, CxUiTestTextInfo* out)
         CxUiTextAreaView* tv = areaView(p);
         strDup(&out->text, (strref)tv.string.UTF8String);
         _cxuiAppKitTextGetSelection(p, &out->selStart, &out->selEnd, &out->caret);
+        out->nativeBar = sv.hasVerticalScroller;
+        out->scrollPos = t->drawnBar ? (int64)floor(NSMinY(sv.contentView.documentVisibleRect) + 0.5) : 0;
         out->multiline = true;
         out->wrap      = tv.textContainer.widthTracksTextView;
         out->atEnd     = NSMaxY(sv.contentView.documentVisibleRect) >= NSHeight(tv.frame) - 1;

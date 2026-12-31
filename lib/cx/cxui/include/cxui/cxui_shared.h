@@ -665,6 +665,10 @@ typedef struct CxUiTextFrameDesc {
     int32 border;
     /// No border; the background shows to the edges
     bool noBorder;
+    /// For a text area: scrolls it up and down with a scroll bar in the palette's colors, in place
+    /// of the platform's own. The bar shows only when the text is taller than the area; its room at
+    /// the right edge is always kept.
+    bool drawnScrollBar;
     CxUiLayoutParams lp;
     strref name;
 } CxUiTextFrameDesc;

@@ -231,6 +231,7 @@ const CxUiBackend _cxuiGtk4Backend = {
     .textAreaMeasure  = _cxuiGtk4TextAreaMeasure,
     .textAppend       = _cxuiGtk4TextAppend,
     .textScrollToEnd  = _cxuiGtk4TextScrollToEnd,
+    .textScrollTo     = _cxuiGtk4TextScrollTo,
 
     .labelCreate      = _cxuiGtk4LabelCreate,
     .labelSetText     = _cxuiGtk4LabelSetText,

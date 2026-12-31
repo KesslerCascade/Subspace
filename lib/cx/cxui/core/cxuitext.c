@@ -16,6 +16,7 @@
 #define DEFAULT_AREA_COLUMNS 40
 #define DEFAULT_AREA_LINES   4
 #define DEFAULT_COLUMNS 20
+#define FRAME_BAR 12   // a drawn scroll bar's thickness, in DIPs
 
 static bool live(void* w)
 {
@@ -74,6 +75,18 @@ void _cxuiTextChanged(CxUiPeer* p, strref text)
     self->_edited      = true;
     CxUiChangeEvent ev = { .base.kind = CXUI_EV_Change };
     _cxuiDispatch(CxUiWidget(self), &ev.base);
+}
+
+_Use_decl_annotations_
+void _cxuiTextScrolled(CxUiPeer* p, int64 range, int64 page, int64 pos, int64 step)
+{
+    CxUiTextField* self  = p->w ? objDynCast(CxUiTextField, p->w) : NULL;
+    CxUiTextFrame* frame = self && live(self) ? frameOf(self) : NULL;
+    if (!frame || !frame->_vbar)
+        return;
+    cxuiDScrollBarSetRange(frame->_vbar, range, page);
+    cxuiDScrollBarSetPos(frame->_vbar, pos);
+    cxuiDScrollBarSetStep(frame->_vbar, step);
 }
 
 // ---- CxUiTextField ----
@@ -402,7 +415,7 @@ CxUiSize CxUiTextArea_measure(_In_ CxUiTextArea* self)
     cxuiFontMetrics(f, &m);
     float32 s    = cxuiFontScale(f);
     int32 chrome = framed ? 0 : 4;
-    return (CxUiSize){ (int32)ceilf(field->_columns * m.avgCharW / s) + 16 + chrome * 2,
+    return (CxUiSize){ (int32)ceilf(field->_columns * m.avgCharW / s) + (self->_drawnBar ? 0 : 16) + chrome * 2,
                        (int32)ceilf(self->_lines * m.height / s) + chrome * 2 };
 }
 
@@ -446,6 +459,17 @@ bool _cxuiTakesEnter(CxUiWidget* w)
 
 // ---- CxUiTextFrame ----
 
+static CxUiResult frameBarScrolled(stvlist* cvars, CxUiScrollEvent* ev)
+{
+    unused_noeval(cvars);
+    CxUiWidget* parent   = ev->base.current->parent;
+    CxUiTextFrame* frame = parent ? objDynCast(CxUiTextFrame, parent) : NULL;
+    CxUiPeer* p          = frame && live(frame->_field) ? peerOf(frame->_field) : NULL;
+    if (p)
+        _cxui.backend->textScrollTo(p, ev->pos);
+    return CXUI_Handled;
+}
+
 _objfactory_guaranteed CxUiTextFrame* CxUiTextFrame_createWith(_In_ const CxUiTextFrameDesc* desc)
 {
     relAssertMsg(desc && desc->field, "a text frame needs a field");
@@ -469,6 +493,20 @@ _objfactory_guaranteed CxUiTextFrame* CxUiTextFrame_createWith(_In_ const CxUiTe
     objInstInit(self);
     self->_field = objAcquire(desc->field);
     cxuiContainerAppend(self, desc->field);
+
+    CxUiTextArea* area = desc->drawnScrollBar ? objDynCast(CxUiTextArea, desc->field) : NULL;
+    if (area && _cxui.backend->textScrollTo) {
+        area->_drawnBar = true;
+        // The bar goes beside the padding, against the border, and hides without giving up its room:
+        // text that got wider could then break into fewer lines, and need no bar.
+        base->_margin.right += FRAME_BAR;
+        self->_vbar = cxuiDScrollBarCreate(&(CxUiDScrollBarDesc){ .orient    = CXUI_ORIENT_V,
+                                                                  .thickness = FRAME_BAR,
+                                                                  .autoHide  = true,
+                                                                  .lp        = { .flags = CXUI_LP_Floating } });
+        cxuiOnScroll(self->_vbar, frameBarScrolled, stvNone);
+        cxuiContainerAppend(self, self->_vbar);
+    }
     return self;
 }
 
@@ -483,6 +521,19 @@ void CxUiTextFrame_setBad(_In_ CxUiTextFrame* self, bool bad)
         return;
     self->_bad = bad;
     _cxuiRestyleTree(CxUiWidget(self));
+}
+
+extern void CxUiBox_arrange(_In_ CxUiBox* self);   // parent
+#define parent_arrange() CxUiBox_arrange((CxUiBox*)(self))
+void CxUiTextFrame_arrange(_In_ CxUiTextFrame* self)
+{
+    parent_arrange();
+    if (!self->_vbar)
+        return;
+    CxUiLayoutRect r = CxUiWidget(self)->_lrect;
+    int32 border     = CxUiPanel(self)->_border;
+    CxUiWidget(self->_vbar)->_floatBounds = (CxUiRect){ r.w / CXUI_FIX - border - FRAME_BAR, border, FRAME_BAR,
+                                                        r.h / CXUI_FIX - border * 2 };
 }
 
 extern void CxUiPanel_restyle(_In_ CxUiPanel* self);   // parent
@@ -506,6 +557,7 @@ void CxUiTextFrame_destroy(_In_ CxUiTextFrame* self)
 {
     // Autogen begins -----
     objRelease(&self->_field);
+    objRelease(&self->_vbar);
     // Autogen ends -------
 }
 

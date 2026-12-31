@@ -142,6 +142,7 @@ GtkWidget* _cxuiGtk4TextFocusWidget(_In_ CxUiPeer* p);
 CxUiSize _cxuiGtk4TextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed);
 void _cxuiGtk4TextAppend(CxUiPeer* p, strref text);
 void _cxuiGtk4TextScrollToEnd(CxUiPeer* p);
+void _cxuiGtk4TextScrollTo(CxUiPeer* p, int64 pos);
 void _cxuiGtk4TextShutdown(void);
 void _cxuiGtk4TextSetBounds(CxUiPeer* p, CxUiRect px);
 CxUiSize _cxuiGtk4TextMeasure(CxUiTextField* t, CxUiFont* f, int32 columns, bool framed);

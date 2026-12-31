@@ -243,6 +243,8 @@ typedef struct CxUiTestTextInfo {
     bool multiline;   // a text area
     bool wrap;        // a text area's lines break to fit
     bool atEnd;       // a text area is scrolled to its last line, as far as the platform can tell
+    bool nativeBar;   // a text area has the platform's own scroll bar down its side
+    int64 scrollPos;  // where a text area is scrolled, if its frame draws the scroll bar
     bool hasColors;   // a framed field's colors were set; the colors below are those (null backend)
     CxUiColor textColor, bg, cueColor;
     CxUiRect bounds;  // in physical pixels, within its host (null backend)
@@ -311,6 +313,8 @@ bool cxuiTestScrollPos(_In_ CxUiScrollBox* sb, _Out_ CxUiPoint* out);
 // Turns the mouse wheel over a scroll box, toward the end for positive notches. False where the
 // platform can't be driven. UI thread only.
 bool cxuiTestScrollWheel(_In_ CxUiScrollBox* sb, int32 notches);
+// The same over a text area
+bool cxuiTestTextWheel(_In_ CxUiTextArea* ta, int32 notches);
 // The tip the platform has for a widget's peer, empty for none. False where the widget has no
 // peer or the platform can't tell. UI thread only.
 bool cxuiTestTip(_In_ CxUiWidget* w, _Inout_ string* out);

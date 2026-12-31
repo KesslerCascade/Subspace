@@ -397,6 +397,7 @@ const CxUiBackend _cxuiAppKitBackend = {
     .textAreaMeasure  = _cxuiAppKitTextAreaMeasure,
     .textAppend       = _cxuiAppKitTextAppend,
     .textScrollToEnd  = _cxuiAppKitTextScrollToEnd,
+    .textScrollTo     = _cxuiAppKitTextScrollTo,
 
     .labelCreate      = _cxuiAppKitLabelCreate,
     .labelSetText     = _cxuiAppKitLabelSetText,
