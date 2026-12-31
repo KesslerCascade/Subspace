@@ -8,6 +8,8 @@
     "license": "Ĉi tiu programo estas licencita laŭ la kondiĉoj de la Ĝenerala Publika Permesilo GNU, Versio 3.\n\nVidu la dosieron COPYING en la fontdistribuaĵo por plenaj detaloj.",
     "ok": "Bone",
     "cancel": "Nuligi",
+    "yes": "&Jes",
+    "no": "&Ne",
     "welcome": "Bonvenon al Subspaco!",
     "welcomesubheader": "Kadro por vivkvalito kaj datumspurado por la ludo Faster Than Light.",
     "welcomefirst": "Unue, elektu la ekzempleron de FTL, kiun vi volas ludi.",

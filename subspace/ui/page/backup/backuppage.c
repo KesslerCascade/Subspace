@@ -16,6 +16,7 @@
 #include "feature/tweaks/tweaks.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/util/runtext.h"
 #include "ui/win/importdialog.h"
 #include "ui/win/restorewin.h"
@@ -170,12 +171,12 @@ static CxUiResult onForget(stvlist* cvars, CxUiActivateEvent* ev)
     strFormat(&text,
               langGet(self->ss, _S"sync_forget_ask"),
               stvar(strref, cxuiListStoreText(self->store, row, 0)));
-    if (cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent        = self->ui->settingsw->win,
-                                              .title         = langGet(self->ss, _S"sync_title"),
-                                              .text          = text,
-                                              .kind          = CXUI_MB_Warning,
-                                              .buttons       = CXUI_MB_YesNo,
-                                              .defaultButton = 2 }) == 1)
+    if (msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent        = self->ui->settingsw->win,
+                                                .title         = langGet(self->ss, _S"sync_title"),
+                                                .text          = text,
+                                                .kind          = CXUI_MB_Warning,
+                                                .buttons       = CXUI_MB_YesNo,
+                                                .defaultButton = 2 }) == 1)
         backupForget(self->ss->backup, self->installs.a[row]);
     strDestroy(&text);
     return CXUI_Handled;

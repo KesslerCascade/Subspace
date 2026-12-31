@@ -15,6 +15,7 @@
 #include "gamemgr/gamemgr.h"
 #include "menuentry.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/widget/bars.h"
 #include "ui/win/settingswin.h"
 #include "update/updater.h"
@@ -88,12 +89,11 @@ static CxUiResult onLanguage(stvlist* cvars, CxUiChangeEvent* ev)
 
     ssdSet(self->ss->settings, _S"ui/lang", true, stvar(string, self->langids.a[item]));
 
-    int32 answer = cxuiMessageBox(
-        &(CxUiMessageBoxDesc){ .parent  = self->ui->settingsw->win,
-                               .title   = langGet(self->ss, _S"langconfirm_title"),
-                               .text    = langGet(self->ss, _S"langconfirm"),
-                               .kind    = CXUI_MB_Question,
-                               .buttons = CXUI_MB_YesNo });
+    int32 answer = msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent  = self->ui->settingsw->win,
+                                                           .title   = langGet(self->ss, _S"langconfirm_title"),
+                                                           .text    = langGet(self->ss, _S"langconfirm"),
+                                                           .kind    = CXUI_MB_Question,
+                                                           .buttons = CXUI_MB_YesNo });
     if (answer == 1) {
         self->ss->reloadui = true;
         eventSignal(&self->ss->notify);

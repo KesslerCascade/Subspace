@@ -18,6 +18,7 @@
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/util/runtext.h"
 
 // The inside of the window, in device-independent pixels
@@ -365,11 +366,11 @@ static bool confirm(RestoreWin* self, BackupState* state, bool profile, bool sav
     bool ret = true;
     if (!strEmpty(text)) {
         addParagraph(&text, langGet(ss, _S"restore_ask"));
-        ret = cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent  = self->win,
-                                                    .title   = langGet(ss, _S"restore_title"),
-                                                    .text    = text,
-                                                    .kind    = CXUI_MB_Question,
-                                                    .buttons = CXUI_MB_YesNo }) == 1;
+        ret = msgBox(ss, &(CxUiMessageBoxDesc){ .parent  = self->win,
+                                                .title   = langGet(ss, _S"restore_title"),
+                                                .text    = text,
+                                                .kind    = CXUI_MB_Question,
+                                                .buttons = CXUI_MB_YesNo }) == 1;
     }
     strDestroy(&text);
     strDestroy(&para);

@@ -8,6 +8,8 @@
     "license": "This program is licensed under the terms of the GNU General Public License, Version 3.\n\nSee the COPYING file in the source distribution for full details.",
     "ok": "OK",
     "cancel": "Cancel",
+    "yes": "&Yes",
+    "no": "&No",
     "welcome": "Welcome to Subspace!",
     "welcomesubheader": "A quality-of-life and data tracking framework for the game Faster Than Light.",
     "welcomefirst": "First, choose the copy of FTL that you want to play.",

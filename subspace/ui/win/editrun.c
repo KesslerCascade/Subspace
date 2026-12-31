@@ -5,6 +5,7 @@
 #include "run/runedit.h"
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
+#include "ui/util/msgbox.h"
 #include "ui/util/runtext.h"
 #include "ui/widget/categorybox.h"
 #include "ui/win/categorydialog.h"
@@ -97,12 +98,12 @@ static CxUiResult onRemove(stvlist* cvars, CxUiActivateEvent* ev)
     else
         strDup(&text, langGet(ss, _S"editrun_combat_confirm"));
 
-    if (cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent        = dlg->win,
-                                              .title         = langGet(ss, _S"editrun_title"),
-                                              .text          = text,
-                                              .kind          = CXUI_MB_Warning,
-                                              .buttons       = CXUI_MB_YesNo,
-                                              .defaultButton = 2 }) == 1) {
+    if (msgBox(ss, &(CxUiMessageBoxDesc){ .parent        = dlg->win,
+                                          .title         = langGet(ss, _S"editrun_title"),
+                                          .text          = text,
+                                          .kind          = CXUI_MB_Warning,
+                                          .buttons       = CXUI_MB_YesNo,
+                                          .defaultButton = 2 }) == 1) {
         // one of them may be played by now
         if (saFind(dlg->runids, int64, runeditActive(ss)) < 0)
             runeditDeleteCombat(ss, dlg->runids);

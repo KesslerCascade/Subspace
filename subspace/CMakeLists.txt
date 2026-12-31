@@ -293,6 +293,7 @@ add_executable(subspace
     ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
     ui/summaryimage/summaryimage.c
+    ui/util/msgbox.c
     ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c
