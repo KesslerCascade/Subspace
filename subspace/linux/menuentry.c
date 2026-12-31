@@ -130,18 +130,20 @@ static bool writeEntry(const char* image)
     bool ret       = text && icon && g_key_file_load_from_bytes(file, text, G_KEY_FILE_NONE, NULL);
 
     if (ret) {
-        char* exec = quoteExec(image);
+        char* exec  = quoteExec(image);
+        char* ipath = iconPath();
         g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_EXEC, exec);
         // desktops hide the entry if this is gone
         g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_TRY_EXEC, image);
         g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, KEY_IMAGE, image);
+        // by its name, desktops that are running may not find a new icon until they are started again
+        g_key_file_set_string(file, G_KEY_FILE_DESKTOP_GROUP, G_KEY_FILE_DESKTOP_KEY_ICON, ipath);
         g_free(exec);
 
         gsize len;
         char* path = entryPath();
         char* data = g_key_file_to_data(file, &len, NULL);
         // desktops look for the icon as soon as they see the entry
-        char* ipath = iconPath();
         ret = writeFile(ipath, g_bytes_get_data(icon, NULL), g_bytes_get_size(icon)) && writeFile(path, data, len);
         g_free(ipath);
         g_free(data);
