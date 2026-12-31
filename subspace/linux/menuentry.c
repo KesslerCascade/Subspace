@@ -127,7 +127,7 @@ static bool writeEntry(const char* image)
     GBytes* text   = g_resources_lookup_data(ENTRY_RESOURCE, G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
     GBytes* icon   = g_resources_lookup_data(ICON_RESOURCE, G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
     GKeyFile* file = g_key_file_new();
-    bool ret       = text && icon && g_key_file_load_from_bytes(file, text, G_KEY_FILE_NONE, NULL);
+    bool ret       = text && icon && g_key_file_load_from_bytes(file, text, G_KEY_FILE_KEEP_TRANSLATIONS, NULL);
 
     if (ret) {
         char* exec  = quoteExec(image);

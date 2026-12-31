@@ -2,6 +2,10 @@
 Type=Application
 Name=Subspace
 Comment=Stat tracker for FTL: Faster Than Light
+Comment[de]=Statistik-Tracker für FTL: Faster Than Light
+Comment[eo]=Statistikilo por FTL: Faster Than Light
+Comment[es]=Seguimiento de estadísticas para FTL: Faster Than Light
+Comment[fr]=Suivi de statistiques pour FTL: Faster Than Light
 Exec=subspace
 Icon=subspace
 Terminal=false

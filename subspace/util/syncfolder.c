@@ -62,7 +62,7 @@ bool syncFolderFindMark(string* service, strref path)
                 strCopy(service, (strref)marks[i].service);
         }
         if (!ret && fsIsDir(dir) && hasJournal(dir)) {
-            strDup(service, _S"Nextcloud or ownCloud");
+            strDup(service, _S"Nextcloud / ownCloud");
             ret = true;
         }
     } while (!ret && pathParent(&dir, dir));
