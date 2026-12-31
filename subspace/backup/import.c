@@ -16,6 +16,8 @@
 #include "backup/importjob.h"
 #include "backup/record.h"
 #include "backup/restore.h"
+#include "db/database.h"
+#include "run/categories.h"
 #include "util/syncfolder.h"
 #include "util/uniqueid.h"
 
@@ -181,7 +183,8 @@ static int64 importOne(Import* imp, strref path, const RunPrint* theirs, const R
     Buffer data = NULL, local = NULL;
     string uid = 0;
     int64 rows, replaced = 0, ret = 0;
-    bool own = imp->same || imp->fresh;
+    bool own     = imp->same || imp->fresh;
+    bool changed = false;
     if (!recordBuildFrom(&data, &rows, path, theirs->runid))
         return 0;
 
@@ -191,7 +194,11 @@ static int64 importOne(Import* imp, strref path, const RunPrint* theirs, const R
         if (!recordBuild(&local, &rows, ss, mine->runid)) {
             ret = 0;
         } else if (recordContinues(local, data)) {
-            // what is here has all of it
+            // what is here has all of it, unless it was edited there
+            if (!recordTakeEdits(ss, mine->runid, data, &changed))
+                ret = 0;
+            else if (changed)
+                saPush(&imp->changed, int64, mine->runid);
             bufDestroy(&data);
         } else if (recordContinues(data, local)) {
             replaced = mine->runid;
@@ -220,6 +227,19 @@ static int64 importOne(Import* imp, strref path, const RunPrint* theirs, const R
     return ret;
 }
 
+// The ones that runs are in come with those
+static void importCategories(Import* imp, sqlite3* other)
+{
+    sqlite3_stmt* s = NULL;
+    if (sqlite3_prepare_v2(other, "SELECT name FROM categories", -1, &s, NULL) == SQLITE_OK) {
+        withMutex (&imp->self->ss->db->transaction) {
+            while (sqlite3_step(s) == SQLITE_ROW)
+                categoriesAdd(imp->self->ss, (strref)sqlite3_column_text(s, 0));
+        }
+    }
+    sqlite3_finalize(s);
+}
+
 static bool importRuns(Import* imp, sqlite3* other, strref path)
 {
     sa_RunPrint theirs = saInitNone, ours = saInitNone;
@@ -230,6 +250,7 @@ static bool importRuns(Import* imp, sqlite3* other, strref path)
         htInsert(&index, string, run.uid, int32, idx);
     }
 
+    importCategories(imp, other);
     setStage(imp, IMPORTSTAGE_Runs, saSize(theirs));
     for (int32 i = 0; ret && i < saSize(theirs) && !stopped(imp); i++) {
         RunPrint* run  = &theirs.a[i];
