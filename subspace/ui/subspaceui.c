@@ -89,11 +89,17 @@ _objinit_guaranteed bool SubspaceUI_init(_In_ SubspaceUI* self)
     // Autogen ends -------
 }
 
+static bool styleFunc(stvlist* cvars, stvlist* args)
+{
+    styleControls();
+    return true;
+}
+
 bool SubspaceUI_initialize(_In_ SubspaceUI* self)
 {
     if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace", .appId = _S"subspace" }))
         return false;
-    styleControls();
+    cxuiCallSync(closureCreate(styleFunc, stvNone));
 
     self->uiq = cxuiQueue();
     return self->uiq != NULL;

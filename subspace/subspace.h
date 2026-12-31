@@ -139,4 +139,4 @@ int64 toLocalTime(int64 time);
 void systemLanguage(string* out);
 bool openFolder(strref fpath);
 bool openURL(strref url);   // in the web browser
-void styleControls(void);   // after the UI has started
+void styleControls(void);   // on the UI thread, before there are windows
