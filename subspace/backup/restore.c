@@ -16,7 +16,7 @@ bool restorePlaying(Subspace* ss)
 {
     string exe = 0;
     bool ret   = gmgrIsPlaying(ss->gmgr);
-    // Windows keeps others from writing to a program that runs
+    // it may have been started without Subspace
     if (!ret && ssdStringOut(ss->settings, _S"ftl/exe", &exe) && !strEmpty(exe))
         ret = fileInUse(exe);
     strDestroy(&exe);

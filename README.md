@@ -24,6 +24,10 @@ It needs Windows and FTL 1.6.3 or later.
 
 ## Building
 
+[Architecture](docs/Architecture.md) explains how the two programs work together, and the [localization guide](docs/Localization.md) how to translate Subspace. Translating doesn't need a build.
+
+### Windows
+
 You need Visual Studio with the C++ tools, which include CMake and Ninja. There are two programs: `subspace.exe`, the main one, and `subspacegame.exe`, which runs FTL and is always 32-bit.
 
 In an "x86 Native Tools Command Prompt":
@@ -46,7 +50,29 @@ Then run `build\subspace-win64\Debug\subspace.exe`. It finds the game program an
 
 To build both from one Visual Studio Code window, open `.vscode/Subspace-All.code-workspace`. It needs the C/C++ and CMake Tools (1.24 or newer) extensions, and no command prompt. Choose a configure and a build preset once for each of the two projects: `game-win32` with Game (Debug), and `subspace-win64`. **CMake: Build All Projects** then builds both, and "Subspace + Game" debugs them together.
 
-[Architecture](docs/Architecture.md) explains how the two programs work together, and the [localization guide](docs/Localization.md) how to translate Subspace. Translating doesn't need a build.
+### Linux
+
+You need GCC, CMake, Ninja, and the development files of GTK 4.14 or newer (`libgtk-4-dev` on Debian and Ubuntu), all for x86-64. FTL loads its part of Subspace, `libsubspacegame.so`, as a library.
+
+```
+cd game
+cmake --preset game-linux
+cmake --build --preset game-linux-debug
+cd ../subspace
+cmake --preset subspace-linux
+cmake --build --preset subspace-linux-debug
+```
+
+Then run `build/subspace-linux/Debug/subspace`.
+
+The AppImage is built in a container that has its own GTK, so that it runs on older distributions too. In the root of the repository:
+
+```
+docker build -t subspace-linux installer/linux
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" subspace-linux /src/installer/linux/package.py
+```
+
+It ends up in `build/appimage`.
 
 ## License
 

@@ -3,7 +3,11 @@
 #include "subspace.h"
 
 /// Where the downloaded program goes, for the system to run
+#if defined(_PLATFORM_WIN)
 #define UPDATE_PROGRAM _S"/cache/update/Subspace-Setup.exe"
+#else
+#define UPDATE_PROGRAM _S"/cache/update/Subspace.AppImage"
+#endif
 
 /// Whether this copy of Subspace is one that an update can replace, and not a development tree
 bool updateCanRun(Subspace* ss);

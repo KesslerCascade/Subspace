@@ -22,7 +22,9 @@
 #include "osdep.h"
 #include "version.h"
 
+#ifdef WIN32
 DEFINE_ENTRY_POINT
+#endif
 
 SubspaceGameSettings settings = {
     .addr = 0x7f000001,   // 127.0.0.1
@@ -30,6 +32,7 @@ SubspaceGameSettings settings = {
 GameGlobalState gs;
 GameGlobalContext gc;
 
+#ifdef WIN32
 static void parseArgs(void)
 {
     int argc = saSize(cmdArgs);
@@ -49,11 +52,14 @@ static void parseArgs(void)
         }
     }
 }
+#endif
 
 entrypoint ftlentry;
 int entryPoint()
 {
+#ifdef WIN32
     parseArgs();
+#endif
     netInit();
 
     if (settings.port == 0 || settings.cookie == 0) {
@@ -107,6 +113,12 @@ int entryPoint()
         controlDisconnect(&sock);
         return 0;
     }
+
+#ifndef WIN32
+    // Features list only what they can't do without, and rely on traces to find the rest along the way.
+    // By name, only what is asked for is found.
+    symbolResolveAll(ftlbase);
+#endif
 
     registerAllFeatures();
 

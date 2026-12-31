@@ -14,6 +14,8 @@ Then, add an entry to `languages.json` to map the language code (which should be
 
 After restarting Subspace, your new language should appear in the list of languages to choose from.
 
+The description in the applications menu on Linux is a `Comment` line of `installer/linux/subspace.desktop`, one for each language.
+
 ## Translating
 
 This is as simple as editing the json file to enter the appropriate text for the new language. The English file can be used as a reference for which strings are needed.

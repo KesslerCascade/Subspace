@@ -118,6 +118,49 @@ set(SUBSPACE_AUTOGEN
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
 
+if(WIN32)
+    set(PLATFORM_SOURCES
+        win32/certtrust.c
+        win32/dropmark.c
+        win32/gamefinder.c
+        win32/gamestart.c
+        win32/keychar.c
+        win32/menuentry.c
+        win32/process.c
+        win32/subspace.manifest
+        win32/subspace.rc
+        win32/syncfolder.c
+        win32/uimenu.c
+        win32/updaterun.c
+        win32/win32.c)
+else()
+    set(PLATFORM_SOURCES
+        linux/appimage.c
+        linux/dropmark.c
+        linux/gamefinder.c
+        linux/gamestart.c
+        linux/keychar.c
+        linux/linux.c
+        linux/menuentry.c
+        linux/process.c
+        linux/syncfolder.c
+        linux/uimenu.c
+        linux/updaterun.c
+        ${CMAKE_CURRENT_BINARY_DIR}/resources.c)
+
+    find_package(PkgConfig REQUIRED)
+    pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/resources.c
+        COMMAND ${GLIB_COMPILE_RESOURCES} --generate-source --sourcedir=${TOP_SOURCE_DIR}/site
+            --sourcedir=${TOP_SOURCE_DIR}/installer/linux
+            --target=${CMAKE_CURRENT_BINARY_DIR}/resources.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/linux/subspace.gresource.xml
+        DEPENDS linux/subspace.gresource.xml ${TOP_SOURCE_DIR}/site/icon.svg
+            ${TOP_SOURCE_DIR}/installer/linux/subspace.desktop
+        VERBATIM)
+endif()
+
 add_executable(subspace
     backup/backup.c
     backup/backuplist.c
@@ -196,6 +239,7 @@ add_executable(subspace
     gamedata/loadblueprints.c
     gamedata/loadtext.c
     gamedata/loadxml.c
+    gamemgr/finder.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
     kbmgr/kbmgr.c
@@ -249,6 +293,7 @@ add_executable(subspace
     ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
     ui/summaryimage/summaryimage.c
+    ui/util/msgbox.c
     ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c
@@ -282,18 +327,9 @@ add_executable(subspace
     update/updater.c
     util/pathfilter.c
     util/pathsubst.c
+    util/syncfolder.c
     util/uniqueid.c
-    win32/certtrust.c
-    win32/gamefinder.c
-    win32/keychar.c
-    win32/process.c
-    win32/subspace.manifest
-    win32/subspace.rc
-    win32/dropmark.c
-    win32/syncfolder.c
-    win32/uimenu.c
-    win32/updaterun.c
-    win32/win32.c
+    ${PLATFORM_SOURCES}
     filesys.c
     log.c
     misc.c
@@ -315,4 +351,9 @@ if(WIN32)
     target_compile_options(subspace PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
     target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
+else()
+    pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.14)
+    target_link_libraries(subspace PkgConfig::GTK4 m)
+    # or GTK would use our zlib, libpng, and libjpeg instead of its own
+    target_link_options(subspace PRIVATE LINKER:--exclude-libs,ALL)
 endif()

@@ -36,8 +36,8 @@ DECLSYM(WeaponBlueprint_chargeLevels_offset);
 DECLSYM(Blueprint_cost_offset);
 #define Blueprint_cost(bprint) MEMBER(ftlbase, Blueprint, bprint, int, cost)
 
-// fixed offset that is the same across all versions
-#define Blueprint_name(bprint) (&MEMBER_FIXED(ftlbase, Blueprint, bprint, basic_string, 4))
+// right after the vtable in all versions
+#define Blueprint_name(bprint) (&MEMBER_FIXED(ftlbase, Blueprint, bprint, basic_string, sizeof(void*)))
 
 // Returns out
 typedef basic_string* (*FUNCTYPE(BlueprintManager_GetUnusedCrewName))(basic_string* out,

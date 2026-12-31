@@ -38,6 +38,7 @@ void seededRunEndLoad(void);
 
 void seededRunSectorMap(StarMap* map);
 void seededRunBeginSector(StarMap* map);
+void seededRunLoadSector(void);   // begins one of a saved game, which has the seed
 void seededRunEndSector(StarMap* map);
 void seededRunLeaveSector(StarMap* map);
 void seededRunSortTexts(EventGenerator* gen);

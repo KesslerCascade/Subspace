@@ -142,9 +142,9 @@ bool ScrapGraphPanel_make(_In_ ScrapGraphPanel* self)
     self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the scrap tracker
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapUpdate, _S"Scrap_Update");
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapReset, _S"Scrap_Reset");
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapRefresh, _S"Scrap_Refresh");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapReset, _S"Scrap_Reset");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapRefresh, _S"Scrap_Refresh");
 
     loadRun(self);
     return parent_make();

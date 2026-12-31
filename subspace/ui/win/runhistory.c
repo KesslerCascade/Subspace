@@ -20,6 +20,7 @@
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/util/runtext.h"
 #include "ui/win/editrun.h"
 #include "ui/win/exportdialog.h"
@@ -145,10 +146,10 @@ static bool exportDone(stvlist* cvars, stvlist* args)
     } else if (count < 0) {
         pathToPlatform(&name, path);
         strFormat(&text, langGet(self->ss, _S"export_failed"), stvar(strref, name));
-        cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = self->win,
-                                              .title  = langGet(self->ss, _S"export_title"),
-                                              .text   = text,
-                                              .kind   = CXUI_MB_Error });
+        msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent = self->win,
+                                                .title  = langGet(self->ss, _S"export_title"),
+                                                .text   = text,
+                                                .kind   = CXUI_MB_Error });
     }
     strDestroy(&name);
     strDestroy(&text);
@@ -203,13 +204,12 @@ static CxUiResult onCloseButton(stvlist* cvars, CxUiActivateEvent* ev)
 
 static bool confirm(RunHistoryWin* self, strref text, uint32 kind)
 {
-    return cxuiMessageBox(
-               &(CxUiMessageBoxDesc){ .parent        = self->win,
-                                      .title         = langGet(self->ss, _S"runhistory_title"),
-                                      .text          = text,
-                                      .kind          = kind,
-                                      .buttons       = CXUI_MB_YesNo,
-                                      .defaultButton = 2 }) == 1;
+    return msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent        = self->win,
+                                                   .title         = langGet(self->ss, _S"runhistory_title"),
+                                                   .text          = text,
+                                                   .kind          = kind,
+                                                   .buttons       = CXUI_MB_YesNo,
+                                                   .defaultButton = 2 }) == 1;
 }
 
 static CxUiResult onAbandon(stvlist* cvars, CxUiActivateEvent* ev)

@@ -12,8 +12,19 @@
 #define DB_FILENAME          _S "subspace.db"
 #define DEVMODE_FILENAME     _S "/is-dev-tree"
 #define DATADIR_FILENAME     _S "/data"
+#ifdef _PLATFORM_WIN
 #define GAMEEXE_FILENAME     _S "/subspacegame.exe"
 #define GAMEEXE_DEV_FILENAME _S "/build/game-win32/Debug/subspacegame.exe"
+#define NATIVE_SEP           "\\"
+#define SAVEOVERRIDE_TIP     _S "settings_saveoverride_tip"
+#define NOWRITE_HINT         "Please move it somewhere writable, such as C:\\Games. Not under Program Files, or to a folder that a service such as OneDrive synchronizes."
+#else
+#define GAMEEXE_FILENAME     _S "/libsubspacegame.so"
+#define GAMEEXE_DEV_FILENAME _S "/build/game-linux/Debug/libsubspacegame.so"
+#define NATIVE_SEP           "/"
+#define SAVEOVERRIDE_TIP     _S "settings_saveoverride_tip_linux"
+#define NOWRITE_HINT         "Please check the permissions of the folder, and that there is free space."
+#endif
 #define FTLDAT_FILENAME      _S "ftl.dat"
 #define LOG_FILENAME         _S "/log/subspace.log"
 #define LANGDIR_FILENAME     _S "subspace:/lang"
@@ -54,8 +65,9 @@ typedef struct Updater Updater;
 typedef struct Backup Backup;
 
 typedef struct Subspace {
-    string basedir;
-    VFS* fs;       // Subspace install dir
+    string basedir;      // where Subspace keeps what it saves
+    string installdir;   // what it came with, usually the same
+    VFS* fs;       // basedir
     VFS* rootfs;   // Native FS
     string gamepath;
 
@@ -116,12 +128,16 @@ bool subspaceLoadData(Subspace* ss, strref ftldir);
 bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
-bool fileInUse(strref path);   // by a program that keeps others from writing to it
+// Finds the folder for what Subspace saves, if it isn't the one it's installed in
+bool dataFolder(string* out, strref installdir);
+bool fileInUse(strref path);   // a program that runs, or on Windows, that another one has open to write to it
 bool lockFolder(strref path);  // false if another Subspace has it
 void unlockFolder(void);
+bool folderInUse(strref path);  // whether another Subspace runs with it
 void computerName(string* out);
 int64 toLocalTime(int64 time);
 // The language that the user has the system in, such as fr-FR
 void systemLanguage(string* out);
 bool openFolder(strref fpath);
 bool openURL(strref url);   // in the web browser
+void styleControls(void);   // on the UI thread, before there are windows

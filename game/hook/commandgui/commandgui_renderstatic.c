@@ -1,3 +1,4 @@
+#include "feature/practicemode.h"
 #include "ftl/commandgui.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"

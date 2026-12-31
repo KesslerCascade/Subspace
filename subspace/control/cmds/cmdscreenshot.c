@@ -13,8 +13,10 @@ void cmdScreenshot(GameInst* inst, ControlClient* client, ControlMsg* msg, hasht
     if (!fname || !ss || !cfieldVal(bool, fields, _S"auto", &automatic))
         goto out;
 
-    pathFromPlatform(&fname, fname);
-    screenshotProcess(ss, fname, run, msg->hdr.timestamp, automatic, fields);
+    string path = 0;
+    pathFromPlatform(&path, fname);
+    screenshotProcess(ss, path, run, msg->hdr.timestamp, automatic, fields);
+    strDestroy(&path);
 
 out:
     objRelease(&run);

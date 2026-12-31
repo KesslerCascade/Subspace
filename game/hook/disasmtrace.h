@@ -1,9 +1,13 @@
 #pragma once
 
 #include "loader/loader.h"
-#include "disasm.h"
 
 typedef struct Symbol Symbol;
+typedef struct DisasmTrace DisasmTrace;
+
+// The disassembler is for x86, the only architecture that has traces
+#ifdef WIN32
+#include "disasm.h"
 
 typedef enum DisasmOpType {
     DT_INST = 0,   // Instruction to match
@@ -140,3 +144,4 @@ typedef struct DisasmTrace {
 #define DT_OP(name) .op = DT_##name
 
 bool disasmTrace(addr_t base, DisasmTrace* trace);
+#endif

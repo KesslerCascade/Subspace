@@ -30,15 +30,21 @@ typedef struct Pointf {
     float x, y;
 } Pointf;
 
+// std::string. On Linux, FTL is built with the older kind, which is only a pointer: the length and the
+// number of owners are in front of the text.
 typedef struct basic_string {
     char* buf;
+#ifdef WIN32
     unsigned long len;
     char stackbuf[16];
+#endif
 } basic_string;
 
+size_t basic_string_len(const basic_string* str);
 void basic_string_reset(basic_string* str);
 void basic_string_set(basic_string* str, const char* src);
 void basic_string_set_str(basic_string* str, strref src);
+void basic_string_swap(basic_string* a, basic_string* b);
 void basic_string_destroy(basic_string* str);
 
 typedef struct vector {

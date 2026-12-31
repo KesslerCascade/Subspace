@@ -3,9 +3,7 @@
 #include <cx/cx.h>
 #include <cx/platform.h>
 
-#ifdef _PLATFORM_WIN
 typedef void* ProcessHandle;
-#endif
 saDeclare(ProcessHandle);
 
 bool procCloseHandle(ProcessHandle* h);

@@ -495,8 +495,8 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
     makeInfo(self);
 
     // the value of an item can change when nothing else about the run does
-    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
-    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
+    ssuiListen(self->ui, self, (uiNotifyCallback)GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
 
     self->zbox = cxuiZBoxCreate(NULL);
     cxuiWidgetSetExpand(self->zbox, CXUI_EXPAND_Both);

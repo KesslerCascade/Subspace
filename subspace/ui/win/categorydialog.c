@@ -3,6 +3,7 @@
 #include "lang/lang.h"
 #include "run/categories.h"
 #include "ui/page/pageform.h"
+#include "ui/util/msgbox.h"
 
 /* ---------- A name ---------- */
 
@@ -148,12 +149,12 @@ static void selectedName(ManageDialog* dlg, string* out)
 
 static bool confirm(ManageDialog* dlg, strref text)
 {
-    return cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = dlg->win,
-                                                 .title  = langGet(dlg->ss, _S"category_manage_title"),
-                                                 .text   = text,
-                                                 .kind   = CXUI_MB_Question,
-                                                 .buttons       = CXUI_MB_YesNo,
-                                                 .defaultButton = 2 }) == 1;
+    return msgBox(dlg->ss, &(CxUiMessageBoxDesc){ .parent = dlg->win,
+                                                  .title  = langGet(dlg->ss, _S"category_manage_title"),
+                                                  .text   = text,
+                                                  .kind   = CXUI_MB_Question,
+                                                  .buttons       = CXUI_MB_YesNo,
+                                                  .defaultButton = 2 }) == 1;
 }
 
 static CxUiResult onAdd(stvlist* cvars, CxUiActivateEvent* ev)

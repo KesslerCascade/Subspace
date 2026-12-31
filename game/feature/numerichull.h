@@ -1,5 +1,6 @@
 #pragma once
 #include "ftl/shipmanager.h"
+#include "ftl/shipstatus.h"
 #include "ftl/textlibrary.h"
 #include "feature.h"
 #include "subspacegame.h"

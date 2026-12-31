@@ -23,6 +23,7 @@
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
 #include "ui/summaryimage/share.h"
+#include "ui/util/msgbox.h"
 #include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
 #include "ui/win/folderbar.h"
@@ -143,7 +144,7 @@ static void shareRun(SubspaceUI* ui)
         updateShareButton(self, true);
         cxuiTimerStart(self->sharetimer);
     } else {
-        cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = self->win,
+        msgBox(ui->ss, &(CxUiMessageBoxDesc){ .parent = self->win,
                                               .title  = langGet(ui->ss, _S"subspace_title"),
                                               .text   = langGet(ui->ss, _S"share_failed"),
                                               .kind   = CXUI_MB_Error });

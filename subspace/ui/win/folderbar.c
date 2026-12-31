@@ -16,6 +16,7 @@
 #include "ui/page/pageform.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/widget/colors.h"
 #include "ui/win/mainwin.h"
 #include "util/syncfolder.h"
@@ -124,11 +125,11 @@ static void moveSaves(FolderBar* self)
         strConcat(&shown, ss->basedir, SAVEDIR_FILENAME);
     pathToPlatform(&shown, ours ? shown : dir);
     strFormat(&text, langGet(ss, _S"movesaves_ask"), stvar(string, shown));
-    if (cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent  = self->mainw->win,
-                                              .title   = langGet(ss, _S"movesaves_title"),
-                                              .text    = text,
-                                              .kind    = CXUI_MB_Question,
-                                              .buttons = CXUI_MB_OkCancel }) == 1)
+    if (msgBox(ss, &(CxUiMessageBoxDesc){ .parent  = self->mainw->win,
+                                          .title   = langGet(ss, _S"movesaves_title"),
+                                          .text    = text,
+                                          .kind    = CXUI_MB_Question,
+                                          .buttons = CXUI_MB_OkCancel }) == 1)
         self->moving =
             restoreQueue(ss->backup, closureCreate(moveTask, stvar(ptr, ss), stvar(string, dir)));
     strDestroy(&dir);
@@ -192,7 +193,7 @@ void FolderBar_update(_In_ FolderBar* self)
     string saves = 0, text = 0;
 
     restoreSavesFolder(ss->backup, &saves);
-    if (!self->started || !strEqi(saves, self->looked)) {
+    if (!self->started || !pathIsSame(saves, self->looked)) {
         self->started = true;
         strDup(&self->looked, saves);
         tqCall(ss->workq, closureCreate(lookTask, stvar(ptr, ss), stvar(string, saves)));

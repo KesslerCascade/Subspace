@@ -16,10 +16,12 @@
 #include "feature/tweaks/tweaks.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/util/runtext.h"
 #include "ui/win/importdialog.h"
 #include "ui/win/restorewin.h"
 #include "ui/win/settingswin.h"
+#include "util/syncfolder.h"
 
 // What is made in a folder that has other things in it
 #define SUBFOLDER _S"Subspace Backup"
@@ -86,7 +88,7 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
     backupGetFolder(self->ss->backup, &old);
     strDup(&dir, old);
     if (pageBrowseFolder(self->ui->settingsw->win, langGet(self->ss, _S"settings_backup_browse_title"), &dir) &&
-        !strEqi(dir, old)) {
+        !pathIsSame(dir, old)) {
         if (isForeign(dir)) {
             pathJoin(&dir, dir, SUBFOLDER);
             if (!fsIsDir(dir))
@@ -169,12 +171,12 @@ static CxUiResult onForget(stvlist* cvars, CxUiActivateEvent* ev)
     strFormat(&text,
               langGet(self->ss, _S"sync_forget_ask"),
               stvar(strref, cxuiListStoreText(self->store, row, 0)));
-    if (cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent        = self->ui->settingsw->win,
-                                              .title         = langGet(self->ss, _S"sync_title"),
-                                              .text          = text,
-                                              .kind          = CXUI_MB_Warning,
-                                              .buttons       = CXUI_MB_YesNo,
-                                              .defaultButton = 2 }) == 1)
+    if (msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent        = self->ui->settingsw->win,
+                                                .title         = langGet(self->ss, _S"sync_title"),
+                                                .text          = text,
+                                                .kind          = CXUI_MB_Warning,
+                                                .buttons       = CXUI_MB_YesNo,
+                                                .defaultButton = 2 }) == 1)
         backupForget(self->ss->backup, self->installs.a[row]);
     strDestroy(&text);
     return CXUI_Handled;
@@ -227,7 +229,12 @@ extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
 bool BackupPage_make(_In_ BackupPage* self)
 {
     Subspace* ss = self->ss;
-    CxUiBox* box = pageColumn();
+    // with everything that can be on it, it may be taller than the window
+    CxUiScrollBox* box = cxuiScrollBoxCreate(&(CxUiScrollBoxDesc){ .orient = CXUI_ORIENT_V,
+                                                                   .scroll = CXUI_EXPAND_V,
+                                                                   .margin = { 10, 12, 10, 10 },
+                                                                   .gap    = 7 });
+    cxuiWidgetSetExpand(box, CXUI_EXPAND_Both);
 
     pageTitle(box, langGet(ss, _S"settings_backup"));
     pageText(box, langGet(ss, _S"settings_backup_long"), 0);

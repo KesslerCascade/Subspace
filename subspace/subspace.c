@@ -12,6 +12,7 @@
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
 #include "process.h"
+#include "menuentry.h"
 #include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
@@ -23,6 +24,10 @@
 #include <cx/settings.h>
 #include <cx/sys.h>
 #include <cxui/entry.h>
+
+#ifndef _PLATFORM_WIN
+#include <arpa/inet.h>
+#endif
 
 CXUI_DEFINE_ENTRY_POINT;
 
@@ -272,11 +277,11 @@ static void openDatabase(void)
     if (status == DB_TooNew)
         folderError(
             _S
-            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}\\db");
+            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}" NATIVE_SEP "db");
     if (status == DB_NoBackup)
         folderError(
             _S
-            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}\\db");
+            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}" NATIVE_SEP "db");
     if (status != DB_Ready)
         fatalError(_S"Failed to open database.", false);
 }
@@ -320,11 +325,13 @@ static void subspaceStartup(void)
             fatalError(_S"Subspace is already running.", false);
         folderError(
             _S
-            "Subspace can't write to its folder:\n\n${string}\n\nPlease move it somewhere writable, such as C:\\Games. Not under Program Files, or to a folder that a service such as OneDrive synchronizes.");
+            "Subspace can't write to its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
     logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
-    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.basedir));
+    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.installdir));
+    if (!strEq(subspace.basedir, subspace.installdir))
+        logFmt(Info, _S"Data directory is ${string}.", stvar(string, subspace.basedir));
     if (subspace.devmode)
         logStr(Notice, _S"Developer mode engaged. Good luck and have fun!");
 
@@ -391,6 +398,9 @@ static void subspaceStartup(void)
             quantumslipstreamChanged(qs);
     }
     strDestroy(&ftldir);
+
+    // corrects the entry in the applications menu if this program has moved
+    menuEntryState(&subspace);
 
     // Misc extra - startup validation
     gmgrCheckGame(subspace.gmgr);
@@ -503,6 +513,8 @@ int entryPoint()
                 "Could not find Subspace installation folder. Please ensure that the required files are present.",
                 false);
         }
+        if (!dataFolder(&subspace.basedir, subspace.installdir))
+            folderError(_S"Subspace can't create its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
 
     subspaceStartup();

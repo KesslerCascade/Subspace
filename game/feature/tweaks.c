@@ -16,6 +16,7 @@
 #include "tweaks.h"
 
 static basic_string creditsStr;
+static bool creditsInit;
 static vector creditsVec;
 
 int tweaksGetTargetFPS()
@@ -78,10 +79,10 @@ void tweaksFinalizeSave()
         basic_string_set_str(&nfile, gs.saveFileOverride);
 
         basic_string ofile;
-        ofile.buf = ftl_malloc(sfile.len + 14);
-        memcpy(ofile.buf, sfile.buf, sfile.len);
-        memcpy(ofile.buf + sfile.len, ".subspace-old", 14);
-        ofile.len = sfile.len + 13;
+        string oldname = 0;
+        strConcat(&oldname, (strref)sfile.buf, _S".subspace-old");
+        basic_string_set_str(&ofile, oldname);
+        strDestroy(&oldname);
 
         // clear out any lingering old files that couldn't be deleted
         if (FileHelper_fileExists(&ofile)) {
@@ -140,7 +141,8 @@ bool tweaksOverrideGameOverMusic(SoundControl* sounds)
 
     if (gc.inGameOverLoop && settings->creditsmusic &&
         quantumSlipstreamHasCredits()) {
-        if (creditsStr.len == 0) {
+        if (!creditsInit) {
+            creditsInit = true;
             basic_string_set(&creditsStr, "credits");
             creditsVec.start          = &creditsStr;
             creditsVec.finish         = (unsigned char*)&creditsStr + sizeof(basic_string);

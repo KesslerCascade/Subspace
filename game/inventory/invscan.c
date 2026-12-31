@@ -71,7 +71,7 @@ static void invScanPopulateAugmentRecurse(AugListItem* item)
     if (item->node.left)
         invScanPopulateAugmentRecurse((AugListItem*)item->node.left);
 
-    if (item->key.len > 0) {
+    if (basic_string_len(&item->key) > 0) {
         // break out multiple of the same augmentation into seprate items
         for (int i = 0; i < item->value; i++) {
             invScanAdd(INVT_Augment, item->key.buf, INVL_Augments, NULL);

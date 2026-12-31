@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef _DEBUG
 extern void osWriteDbg(const char* str);
@@ -27,3 +28,6 @@ void osNextFrame();
 bool osAbsolutePathUTF8(const char* fname, char* buf, size_t bufsz);
 
 bool osIsUsingDirect3D();
+
+// before FTL creates its window
+void osSetWindowIcon();

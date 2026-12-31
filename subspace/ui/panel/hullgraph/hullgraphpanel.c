@@ -140,9 +140,9 @@ bool HullGraphPanel_make(_In_ HullGraphPanel* self)
     self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the hull tracker
-    ssuiListen(self->ui, self, HullGraphPanel_onHullUpdate, _S"Hull_Update");
-    ssuiListen(self->ui, self, HullGraphPanel_onHullReset, _S"Hull_Reset");
-    ssuiListen(self->ui, self, HullGraphPanel_onHullRefresh, _S"Hull_Refresh");
+    ssuiListen(self->ui, self, (uiNotifyCallback)HullGraphPanel_onHullUpdate, _S"Hull_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)HullGraphPanel_onHullReset, _S"Hull_Reset");
+    ssuiListen(self->ui, self, (uiNotifyCallback)HullGraphPanel_onHullRefresh, _S"Hull_Refresh");
 
     loadRun(self);
     return parent_make();

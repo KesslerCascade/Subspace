@@ -11,6 +11,7 @@ extern DisasmTrace ShipStatus_LinkShip_trace_v2;
 
 int subspace_ShipStatus_RenderHealth_pre(ShipStatus* self, bool renderText);
 void subspace_ShipStatus_RenderHealth_post(ShipStatus* self, bool renderText);
+int subspace_ShipStatus_OnRender_pre(ShipStatus* self);
 void subspace_ShipStatus_OnRender_post(ShipStatus* self);
 
 // FTL functions & wrappers below

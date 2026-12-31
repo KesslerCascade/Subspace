@@ -1,6 +1,8 @@
 #include "ftl/stdlib.h"
 
+#include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/seededruns.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/bossship.h"
 #include "ftl/capp.h"
@@ -375,9 +377,7 @@ Patch* Screenshot_patches[] = {
     &patch_CommandGui_RenderPause,
     &patch_AchievementTracker_OnLoop,
     &patch_GameOver_OnLoop,
-#ifdef WIN32
     &patch_SILTextureLock,
-#endif
     0
 };
 

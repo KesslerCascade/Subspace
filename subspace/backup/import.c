@@ -11,6 +11,7 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include <cx/log.h>
+#include <ctype.h>
 #include <sqlite3.h>
 #include "backup/backup_private.h"
 #include "backup/importjob.h"
@@ -349,6 +350,17 @@ static bool importDb(Import* imp, strref dir, strref name)
 
 /* ---------- Settings ---------- */
 
+// A path from Windows, which leads nowhere elsewhere
+static bool isForeign(strref path)
+{
+#ifdef _PLATFORM_WIN
+    return false;
+#else
+    char sep = strGetChar(path, 2);
+    return isalpha((uint8)strGetChar(path, 0)) && strGetChar(path, 1) == ':' && (sep == '/' || sep == '\\');
+#endif
+}
+
 // Paths in the other folder become the same in this one
 static void movePaths(SSDNode* node, strref from, strref to)
 {
@@ -364,7 +376,9 @@ static void movePaths(SSDNode* node, strref from, strref to)
             movePaths(child, from, to);
         } else if (ssdStringOut(node, key, &path)) {
             pathFromPlatform(&path, path);
-            if (pathIsInside(path, from)) {
+            if (isForeign(path)) {
+                ssdRemove(node, key);
+            } else if (pathIsInside(path, from)) {
                 strSubStrI(&path, (int32)strLen(from), strEnd);
                 strPrepend(to, &path);
                 ssdSet(node, key, true, stvar(string, path));
@@ -449,18 +463,6 @@ bool importPossible(strref dir)
     return ret;
 }
 
-static bool isRunning(strref dir)
-{
-    string path = 0;
-    strConcat(&path, dir, LOCK_FILENAME);
-    bool ret = fsExist(path) && fileInUse(path);
-    // older versions don't have that, but Windows keeps others from writing to a program that runs
-    strConcat(&path, dir, _S"/subspace.exe");
-    ret = ret || (fsExist(path) && fileInUse(path));
-    strDestroy(&path);
-    return ret;
-}
-
 static void copyFolder(Import* imp, strref name, bool both)
 {
     string from = 0, to = 0;
@@ -483,14 +485,14 @@ static bool hasRuns(sqlite3* db)
 
 void importRun(Backup* self, ImportJob* job)
 {
-    Import imp = { .self = self, .job = job, .same = strEqi(job->dir, self->ss->basedir) };
+    Import imp = { .self = self, .job = job, .same = pathIsSame(job->dir, self->ss->basedir) };
     string dir = 0;
     job->result = IMPORT_Done;
     if (!importPossible(job->dir))
         job->result = IMPORT_Nothing;
     else if (restorePlaying(self->ss))
         job->result = IMPORT_Playing;
-    else if (!imp.same && isRunning(job->dir))
+    else if (!imp.same && folderInUse(job->dir))
         job->result = IMPORT_InUse;
     if (job->result != IMPORT_Done)
         return;

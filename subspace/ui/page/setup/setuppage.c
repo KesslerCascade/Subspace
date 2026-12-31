@@ -11,8 +11,11 @@
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
 #include "feature/featureregistry.h"
+#include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
+#include "menuentry.h"
 #include "ui/subspaceui.h"
+#include "ui/util/msgbox.h"
 #include "ui/widget/bars.h"
 #include "ui/win/settingswin.h"
 #include "update/updater.h"
@@ -86,12 +89,11 @@ static CxUiResult onLanguage(stvlist* cvars, CxUiChangeEvent* ev)
 
     ssdSet(self->ss->settings, _S"ui/lang", true, stvar(string, self->langids.a[item]));
 
-    int32 answer = cxuiMessageBox(
-        &(CxUiMessageBoxDesc){ .parent  = self->ui->settingsw->win,
-                               .title   = langGet(self->ss, _S"langconfirm_title"),
-                               .text    = langGet(self->ss, _S"langconfirm"),
-                               .kind    = CXUI_MB_Question,
-                               .buttons = CXUI_MB_YesNo });
+    int32 answer = msgBox(self->ss, &(CxUiMessageBoxDesc){ .parent  = self->ui->settingsw->win,
+                                                           .title   = langGet(self->ss, _S"langconfirm_title"),
+                                                           .text    = langGet(self->ss, _S"langconfirm"),
+                                                           .kind    = CXUI_MB_Question,
+                                                           .buttons = CXUI_MB_YesNo });
     if (answer == 1) {
         self->ss->reloadui = true;
         eventSignal(&self->ss->notify);
@@ -120,7 +122,7 @@ static CxUiResult onBrowseFTL(stvlist* cvars, CxUiActivateEvent* ev)
     if (ssdStringOut(self->ss->settings, _S"ftl/exe", &dir))
         pathParent(&dir, dir);
 
-    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), _S"*.exe" };
+    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), FTL_FILTER };
     if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent = self->ui->settingsw->win,
                                               .title  = langGet(self->ss, _S"ftl_browse_title"),
                                               .filters    = &filter,
@@ -196,6 +198,14 @@ static CxUiResult onBrowseSaveOverride(stvlist* cvars, CxUiActivateEvent* ev)
     }
 
     strDestroy(&dir);
+    return CXUI_Handled;
+}
+
+static CxUiResult onMenu(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    menuEntrySet(self->ss, cxuiCheckValue(self->menucheck));
+    subspaceUpdateUI(self->ss);
     return CXUI_Handled;
 }
 
@@ -289,11 +299,22 @@ bool SetupPage_make(_In_ SetupPage* self)
                                       onColorBlind,
                                       self);
 
+    if (menuEntryState(ss) != MENU_Unavailable) {
+        self->menucheck = pageCheck(box,
+                                    langGet(ss, _S"settings_menu"),
+                                    langGet(ss, _S"settings_menu_tip"),
+                                    onMenu,
+                                    self);
+    }
+
     pageSpace(box, 1, 5);
     pageSeparator(box);
 
     pageTitle(box, langGet(ss, _S"settings_ftl_loc"));
-    pageText(box, langGet(ss, _S"settings_ftl_loc_long"), 60);
+    string loctext = 0;
+    strFormat(&loctext, langGet(ss, _S"settings_ftl_loc_long"), stvar(strref, FTL_FILENAME));
+    pageText(box, loctext, 60);
+    strDestroy(&loctext);
 
     CxUiBox* ftlrow  = pageRow(box, 10);
     self->ftlloctext = pageTextField(ftlrow, 0, NULL, self);
@@ -319,7 +340,7 @@ bool SetupPage_make(_In_ SetupPage* self)
 
     self->saveoverridecheck = pageCheck(box,
                                         langGet(ss, _S"settings_saveoverride"),
-                                        langGet(ss, _S"settings_saveoverride_tip"),
+                                        langGet(ss, SAVEOVERRIDE_TIP),
                                         onSaveOverride,
                                         self);
     self->saveoverridekind = pageRadioGroup(box, 2, onSaveOverride, self);
@@ -360,8 +381,8 @@ bool SetupPage_make(_In_ SetupPage* self)
 
     self->h = CxUiWidget(box);
 
-    ssuiListen(self->ui, self, SetupPage_onValidateStart, _S"Validate_Start");
-    ssuiListen(self->ui, self, SetupPage_onValidateFinish, _S"Validate_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)SetupPage_onValidateStart, _S"Validate_Start");
+    ssuiListen(self->ui, self, (uiNotifyCallback)SetupPage_onValidateFinish, _S"Validate_Finish");
     return true;
 }
 
@@ -422,6 +443,13 @@ bool SetupPage_update(_In_ SetupPage* self)
 
     cxuiCheckSetValue(self->colorblindcheck,
                       ssdVal(bool, self->ss->settings, SETTING_COLORBLIND, false));
+
+    if (self->menucheck) {
+        // one that something else made isn't ours to remove
+        MenuEntry entry = menuEntryState(self->ss);
+        cxuiCheckSetValue(self->menucheck, entry != MENU_None);
+        cxuiWidgetSetEnabled(self->menucheck, entry != MENU_Other);
+    }
 
     setuppageUpdateCompatState(self);
     setuppageUpdateUpdates(self);
