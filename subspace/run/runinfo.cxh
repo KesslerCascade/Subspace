@@ -68,6 +68,8 @@ class RunInfo {
     int64 modified;
 
     string runDir;
+    string category;        // empty if it isn't in any
+    string notes;           // that the user has written; see runedit.h for changing these two
 
     [sorted] sarray[object[SectorInfo]] sectors;
     [sorted] sarray[int64] beacons;     // sector and position of each one explored

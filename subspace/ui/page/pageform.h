@@ -19,6 +19,10 @@ CxUiRadioGroup* _pageRadioGroup(CxUiWidget* parent, int32 gap, CxUiChangeFn chan
 #define pageRadioGroup(parent, gap, changed, self) \
     _pageRadioGroup(CxUiWidget(parent), gap, changed, self)
 
+/// Gives a widget the focus once its window is shown
+void _pageFocusFirst(CxUiWidget* w);
+#define pageFocusFirst(w) _pageFocusFirst(CxUiWidget(w))
+
 /// A heading
 // Doubles every `&`, for a text in a label that isn't ours
 void pageLiteral(string* text);

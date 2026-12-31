@@ -15,6 +15,7 @@
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
+#include "run/categories.h"
 #include "run/combatdb.h"
 #include "run/hulltracker.h"
 #include "run/livelog.h"
@@ -82,14 +83,16 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
                                int difficulty)
 {
     int64 now  = clockWall();
-    string uid = 0, origin = 0;
+    string uid = 0, origin = 0, category = 0;
     uniqueidNew(&uid, UNIQUEID_Run);
     uniqueidInstall(&origin, self->ss);
+    categoriesDefault(&category, self->ss);
 
     withWriteLock (&self->lock) {
         self->seed = seed;
         strDup(&self->shipType, shipType);
         strDup(&self->shipName, shipName);
+        strDup(&self->category, category);
         self->difficulty  = difficulty;
         self->sectorpoint = 256;
         self->startTime   = now;
@@ -99,7 +102,8 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     DbStmt*
         stmt = dbPrepare(self->ss->db,
                          _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, "
-                          "stableid, ae, ftlver, uid, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                          "stableid, ae, ftlver, uid, origin, category, category_time) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     dbstmtBind(stmt, 1, stvar(int32, seed));
     dbstmtBind(stmt, 2, stvar(strref, shipType));
     dbstmtBind(stmt, 3, stvar(strref, shipName));
@@ -110,6 +114,8 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     dbstmtBind(stmt, 8, stvar(strref, strEmpty(self->ftlVersion) ? _S"" : self->ftlVersion));
     dbstmtBind(stmt, 9, stvar(string, uid));
     dbstmtBind(stmt, 10, stvar(string, origin));
+    dbstmtBind(stmt, 11, stvar(strref, strEmpty(category) ? _S"" : category));
+    dbstmtBind(stmt, 12, stvar(int64, strEmpty(category) ? 0 : now));
     if (dbstmtExec(stmt)) {
         withWriteLock (&self->lock) {
             self->runid = dbLastId(self->ss->db);
@@ -127,6 +133,7 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     objRelease(&stmt);
     strDestroy(&uid);
     strDestroy(&origin);
+    strDestroy(&category);
 }
 
 static void loadBeacons(Database* db, int64 runid, sa_int64* out)
@@ -189,8 +196,9 @@ static void saveVersion(RunInfo* self)
 
 #define TRACKED_SQL                                                        \
     "runid, start, savepoint, sectorpoint, beacons_explored, "             \
-    "ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
-#define TRACKED_COLUMNS 11
+    "ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, " \
+    "category, notes "
+#define TRACKED_COLUMNS 13
 
 // Selects the run that the saved game is from. If that continued from there, or has ended, it is a copy
 // of the run up to the time when the game was saved.
@@ -279,6 +287,8 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
             stConvert(int32, &self->scrapActual, stvar, stmt->row.a[8]);
             stConvert(int32, &self->damageTaken, stvar, stmt->row.a[9]);
             stConvert(string, &self->runDir, stvar, stmt->row.a[10]);
+            stConvert(string, &self->category, stvar, stmt->row.a[11]);
+            stConvert(string, &self->notes, stvar, stmt->row.a[12]);
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
@@ -309,7 +319,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
         self->ss->db,
         _S
         "SELECT start, end, savepoint, sectorpoint, seed, shiptype, shipname, difficulty, result, beacons_explored, ships_defeated, "
-        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae, ftlver "
+        "scrap_collected, crew_hired, scrap_actual, damage_taken, rundir, stableid, ae, ftlver, category, notes "
         "FROM runs WHERE runid = ?");
     if (!stmt)
         return false;
@@ -318,7 +328,7 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to load run!");
 
-    if (saSize(stmt->row) == 19) {
+    if (saSize(stmt->row) == 21) {
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, runid, &loadsectors);
@@ -348,6 +358,8 @@ bool RunInfo_loadHistoric(_In_ RunInfo* self, int64 runid)
             stConvert(int64, &self->stableid, stvar, stmt->row.a[16]);
             stConvert(int32, &self->ae, stvar, stmt->row.a[17]);
             stConvert(string, &self->ftlVersion, stvar, stmt->row.a[18]);
+            stConvert(string, &self->category, stvar, stmt->row.a[19]);
+            stConvert(string, &self->notes, stvar, stmt->row.a[20]);
 
             saDestroy(&self->sectors);
             self->sectors = loadsectors;
@@ -1093,6 +1105,8 @@ void RunInfo_destroy(_In_ RunInfo* self)
     strDestroy(&self->initialEvent);
     strDestroy(&self->otherShip);
     strDestroy(&self->runDir);
+    strDestroy(&self->category);
+    strDestroy(&self->notes);
     saDestroy(&self->sectors);
     saDestroy(&self->beacons);
     objRelease(&self->hull);

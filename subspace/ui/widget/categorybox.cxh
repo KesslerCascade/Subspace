@@ -1,0 +1,25 @@
+#include <cxui.h>
+#include "subspace.h"
+
+typedef void (*CategoryBoxFn)(void* ctx);
+
+// A drop-down to choose a category, or make a new one
+class CategoryBox {
+    Subspace *ss;
+    object[CxUiDropdown] box;
+    CxUiWindow *win;        // that it's in, for asking about a new one; borrowed
+
+    string value;           // empty for none
+    bool different;         // the runs have different ones, and none was chosen for them
+    bool mixed;             // that was so at first, so it can be chosen again
+    sarray[string] names;
+
+    CategoryBoxFn changed;
+    void *ctx;
+
+    // @param changed Called when the user has chosen something, or NULL
+    factory create(Subspace *ss, CategoryBoxFn changed, void *ctx);
+    // Chooses one, and gets the list again
+    void setValue(strref value);
+    void setDifferent();
+}

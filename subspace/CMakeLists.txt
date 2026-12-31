@@ -91,6 +91,7 @@ set(SUBSPACE_AUTOGEN
     ui/panel/gameinfo/gameinfopanel.cxh
     ui/panel/gameinfo/statlayoutinfo.cxh
     ui/panel/hullgraph/hullgraphpanel.cxh
+    ui/panel/notes/notespanel.cxh
     ui/panel/runsummary/runsummarypanel.cxh
     ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
@@ -101,6 +102,7 @@ set(SUBSPACE_AUTOGEN
     ui/util/uiupdatedispatch.cxh
     ui/widget/barchart.cxh
     ui/widget/card.cxh
+    ui/widget/categorybox.cxh
     ui/widget/dock.cxh
     ui/widget/flowtext.cxh
     ui/widget/imagebutton.cxh
@@ -201,6 +203,7 @@ add_executable(subspace
     kbmgr/keymap.c
     lang/lang.c
     lang/langdb.c
+    run/categories.c
     run/combatdb.c
     run/hulltracker.c
     run/livelog.c
@@ -210,6 +213,7 @@ add_executable(subspace
     run/logspec.c
     run/logrelay.c
     run/rundb.c
+    run/runedit.c
     run/runinfo.c
     run/runinforundir.c
     run/scraptracker.c
@@ -235,6 +239,7 @@ add_executable(subspace
     ui/panel/gameinfo/statlayoutinfo.c
     ui/panel/hullgraph/hullgraphpanel.c
     ui/panel/hullgraph/hullseries.c
+    ui/panel/notes/notespanel.c
     ui/panel/runsummary/runsummarypanel.c
     ui/panel/runsummary/summaryrow.c
     ui/panel/runsummary/upgradestrip.c
@@ -248,11 +253,14 @@ add_executable(subspace
     ui/widget/barchart.c
     ui/widget/bars.c
     ui/widget/card.c
+    ui/widget/categorybox.c
     ui/widget/dock.c
     ui/widget/flowtext.c
     ui/widget/imagebutton.c
     ui/widget/uitext.c
     ui/win/about.c
+    ui/win/categorydialog.c
+    ui/win/editrun.c
     ui/win/folderbar.c
     ui/win/importdialog.c
     ui/win/mainwin.c

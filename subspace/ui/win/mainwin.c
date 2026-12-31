@@ -16,6 +16,7 @@
 #include "run/runinfo.h"
 #include "ui/panel/gameinfo/gameinfopanel.h"
 #include "ui/panel/hullgraph/hullgraphpanel.h"
+#include "ui/panel/notes/notespanel.h"
 #include "ui/panel/runsummary/runsummarypanel.h"
 #include "ui/panel/scrapgraph/scrapgraphpanel.h"
 #include "ui/panel/sectordetail/sectordetailpanel.h"
@@ -48,6 +49,7 @@ static void MainWin_registerPanels(MainWin* self, SubspaceUI* ui)
 
     REGISTERPANEL(gameinfopanel);
     REGISTERPANEL(hullgraphpanel);
+    REGISTERPANEL(notespanel);
     REGISTERPANEL(runsummarypanel);
     REGISTERPANEL(scrapgraphpanel);
     // Hidden until it shows something. Layouts skip it as long as it isn't here.
@@ -406,6 +408,10 @@ bool MainWin_updatePanel(_In_ MainWin* self, _In_opt_ strref name)
 void MainWin_finish(_In_ MainWin* self)
 {
     checkLayout(self);
+    Panel* notes = NULL;
+    if (self->win && htFind(self->panels, strref, _S"notes", object, &notes))
+        notespanelSave(objDynCast(NotesPanel, notes));
+    objRelease(&notes);
     if (self->timer)
         cxuiTimerStop(self->timer);
     if (self->sharetimer)

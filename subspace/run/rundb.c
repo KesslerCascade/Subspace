@@ -199,9 +199,9 @@ static int64 copyRun(Subspace* ss, const SavedRun* from, int beacons)
     DbStmt* stmt = dbstmtCreate(
         ss->db,
         _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, savepoint, beacons_explored, "
-        "stableid, ae, ftlver, uid, origin, fromuid, frompoint) "
-        "SELECT seed, shiptype, shipname, difficulty, start, ?2, ?3, stableid, ae, ftlver, ?4, ?5, uid, ?2 "
-        "FROM runs WHERE runid = ?1");
+        "stableid, ae, ftlver, uid, origin, fromuid, frompoint, category, category_time, notes, notes_time) "
+        "SELECT seed, shiptype, shipname, difficulty, start, ?2, ?3, stableid, ae, ftlver, ?4, ?5, uid, ?2, "
+        "category, category_time, notes, notes_time FROM runs WHERE runid = ?1");
     if (stmt) {
         dbstmtBind(stmt, 1, stvar(int64, from->runid));
         dbstmtBind(stmt, 2, stvar(int64, from->savepoint));

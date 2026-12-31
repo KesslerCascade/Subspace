@@ -3,6 +3,7 @@ class StatLayoutInfo {
     string value;
 
     bool span;      // takes a whole row
+    bool menu;      // opens a menu when it is clicked
 
     factory create(strref title, strref value, bool span);
 }

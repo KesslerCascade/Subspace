@@ -40,6 +40,17 @@ CxUiRadioGroup* _pageRadioGroup(CxUiWidget* parent, int32 gap, CxUiChangeFn chan
     return group;
 }
 
+static bool focusTask(stvlist* cvars, stvlist* args)
+{
+    cxuiFocus(stvlNextObj(cvars, CxUiWidget));
+    return true;
+}
+
+void _pageFocusFirst(CxUiWidget* w)
+{
+    cxuiPost(closureCreate(focusTask, stvar(object, w)));
+}
+
 void pageLiteral(string* text)
 {
     if (strFind(*text, 0, _S"&") == strEnd)

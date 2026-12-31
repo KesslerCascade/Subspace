@@ -14,11 +14,14 @@
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "gamemgr/gameinst.h"
+#include "run/categories.h"
 #include "run/rundb.h"
+#include "run/runedit.h"
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
 #include "ui/util/runtext.h"
+#include "ui/win/editrun.h"
 #include "ui/win/exportdialog.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/seeddialog.h"
@@ -64,6 +67,7 @@ _objfactory_guaranteed RunHistoryWin* RunHistoryWin_create(SubspaceUI* ui)
 _objinit_guaranteed bool RunHistoryWin_init(_In_ RunHistoryWin* self)
 {
     // Autogen begins -----
+    saInit(&self->categories, string, 1);
     saInit(&self->runids, int64, 1);
     saInit(&self->results, int32, 1);
     saInit(&self->seeds, int32, 1);
@@ -72,15 +76,11 @@ _objinit_guaranteed bool RunHistoryWin_init(_In_ RunHistoryWin* self)
     // Autogen ends -------
 }
 
-// Gets the run the game is in, or -1
-static int64 activeRunId(RunHistoryWin* self)
+// Gets the row that is selected, or -1 unless it is exactly one
+static int64 selectedRow(RunHistoryWin* self)
 {
-    GameInst* inst = subspaceGame(self->ss);
-    RunInfo* irun  = inst ? ginstRun(inst) : NULL;
-    int64 ret      = irun ? irun->runid : -1;
-    objRelease(&irun);
-    objRelease(&inst);
-    return ret;
+    int64 row = cxuiGridSelectedCount(self->grid) == 1 ? cxuiGridSelected(self->grid) : -1;
+    return row < saSize(self->runids) ? row : -1;
 }
 
 static void loadSelected(RunHistoryWin* self)
@@ -118,9 +118,9 @@ static CxUiResult onLoad(stvlist* cvars, CxUiActivateEvent* ev)
 static CxUiResult onUseSeed(stvlist* cvars, CxUiActivateEvent* ev)
 {
     RunHistoryWin* self = stvlNextPtr(cvars);
-    int64 row           = cxuiGridSelected(self->grid);
+    int64 row           = selectedRow(self);
 
-    if (row >= 0 && row < saSize(self->seeds))
+    if (row >= 0)
         changeSeedTo(self->ss, self->win, self->seeds.a[row], self->stable.a[row]);
     return CXUI_Handled;
 }
@@ -206,7 +206,7 @@ static bool confirm(RunHistoryWin* self, strref text, uint32 kind)
     return cxuiMessageBox(
                &(CxUiMessageBoxDesc){ .parent        = self->win,
                                       .title         = langGet(self->ss, _S"runhistory_title"),
-                                      .text          = langGet(self->ss, text),
+                                      .text          = text,
                                       .kind          = kind,
                                       .buttons       = CXUI_MB_YesNo,
                                       .defaultButton = 2 }) == 1;
@@ -217,9 +217,10 @@ static CxUiResult onAbandon(stvlist* cvars, CxUiActivateEvent* ev)
     RunHistoryWin* self = stvlNextPtr(cvars);
     int64 runid         = runhistorywinSelectedRunId(self);
 
-    if (runid > 0 && confirm(self, _S"runhistory_abandon_confirm", CXUI_MB_Question)) {
+    if (runid > 0 &&
+        confirm(self, langGet(self->ss, _S"runhistory_abandon_confirm"), CXUI_MB_Question)) {
         rundbSetAbandoned(self->ss, runid);
-        runhistorywinQuery(self);
+        runhistorywinRefresh(self);
     }
     return CXUI_Handled;
 }
@@ -227,14 +228,40 @@ static CxUiResult onAbandon(stvlist* cvars, CxUiActivateEvent* ev)
 static CxUiResult onDelete(stvlist* cvars, CxUiActivateEvent* ev)
 {
     RunHistoryWin* self = stvlNextPtr(cvars);
-    int64 runid         = runhistorywinSelectedRunId(self);
+    Subspace* ss        = self->ss;
+    bool kept           = backupEnabled(ss->backup);
+    string text         = 0;
+    sa_int64 runids;
+    runhistorywinGetSelected(self, &runids);
 
-    bool kept = backupEnabled(self->ss->backup);
-    if (runid > 0 &&
-        confirm(self, kept ? _S"runhistory_delete_kept" : _S"runhistory_delete_confirm", CXUI_MB_Warning)) {
-        rundbDelete(self->ss, runid);
-        runhistorywinQuery(self);
+    if (saSize(runids) > 1)
+        strFormat(&text,
+                  langGet(ss, kept ? _S"runhistory_delete_many_kept" : _S"runhistory_delete_many_confirm"),
+                  stvar(int32, saSize(runids)));
+    else
+        strDup(&text, langGet(ss, kept ? _S"runhistory_delete_kept" : _S"runhistory_delete_confirm"));
+
+    if (saSize(runids) > 0 && confirm(self, text, CXUI_MB_Warning)) {
+        foreach (sarray, idx, int64, runid, runids) {
+            // one may be played by now
+            if (runid != runeditActive(ss))
+                rundbDelete(ss, runid);
+        }
+        runhistorywinRefresh(self);
     }
+    saDestroy(&runids);
+    strDestroy(&text);
+    return CXUI_Handled;
+}
+
+static CxUiResult onEdit(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    RunHistoryWin* self = stvlNextPtr(cvars);
+    sa_int64 runids;
+    runhistorywinGetSelected(self, &runids);
+    if (editRunDialog(self->ss, self->win, runids))
+        runhistorywinRefresh(self);
+    saDestroy(&runids);
     return CXUI_Handled;
 }
 
@@ -289,6 +316,37 @@ static CxUiResult onSearchTimer(stvlist* cvars, CxUiTimerEvent* ev)
     return CXUI_Handled;
 }
 
+// Gets the categories again, and goes back to all runs if the one that was chosen is gone
+static void fillCategories(RunHistoryWin* self)
+{
+    saDestroy(&self->categories);
+    categoriesList(&self->categories, self->ss);
+
+    cxuiDropdownClear(self->category);
+    cxuiDropdownAppend(self->category, langGet(self->ss, _S"runhistory_category_all"));
+    cxuiDropdownAppend(self->category, langGet(self->ss, _S"category_none"));
+    int32 chosen = self->filter == RHF_None ? 1 : 0;
+    foreach (sarray, idx, string, name, self->categories) {
+        cxuiDropdownAppend(self->category, name);
+        if (self->filter == RHF_Category && strEqi(name, self->filtername))
+            chosen = idx + RHF_Category;
+    }
+    if (chosen == 0)
+        self->filter = RHF_All;
+    cxuiDropdownSetValue(self->category, chosen);
+}
+
+static CxUiResult onCategory(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    RunHistoryWin* self = stvlNextPtr(cvars);
+    int32 chosen        = cxuiDropdownValue(self->category);
+    self->filter        = (RunHistoryFilter)clamp(chosen, RHF_All, RHF_Category);
+    if (chosen >= RHF_Category && chosen - RHF_Category < saSize(self->categories))
+        strDup(&self->filtername, self->categories.a[chosen - RHF_Category]);
+    search(self);
+    return CXUI_Handled;
+}
+
 static CxUiResult onPageUp(stvlist* cvars, CxUiActivateEvent* ev)
 {
     RunHistoryWin* self = stvlNextPtr(cvars);
@@ -320,7 +378,8 @@ static void makeGrid(RunHistoryWin* self)
     self->store = cxuiListStoreCreate(RHC_Count);
     self->grid  = cxuiGridCreate(&(CxUiGridDesc){ .columns   = cols,
                                                  .ncolumns  = RHC_Count,
-                                                 .rowHeight = cxuiLen(23) });
+                                                 .rowHeight = cxuiLen(23),
+                                                 .select    = CXUI_SELECT_Multi });
     cxuiGridSetSource(self->grid, ObjInst(self->store));
     cxuiWidgetSetExpand(self->grid, CXUI_EXPAND_Both);
     cxuiOnChange(self->grid, onSelect, stvar(ptr, self));
@@ -351,10 +410,10 @@ bool RunHistoryWin_make(_In_ RunHistoryWin* self)
     cxuiOnKey(self->search, onSearchKey, stvar(ptr, self));
     pageSpace(row, 25, 1);
     pageLabel(row, langGet(ss, _S"runhistory_category"));
-    CxUiDropdown* category = cxuiDropdownCreate(
-        &(CxUiDropdownDesc){ .items = (strref[]){ langGet(ss, _S"runhistory_category_all"), NULL } });
-    cxuiWidgetSetEnabled(category, false);
+    CxUiDropdown* category = cxuiDropdownCreate(&(CxUiDropdownDesc){ .columns = 20 });
+    cxuiOnChange(category, onCategory, stvar(ptr, self));
     cxuiContainerAppend(row, category);
+    self->category = category;
 
     makeGrid(self);
     CxUiPanel* frame = cxuiPanelCreate(&(CxUiPanelDesc){ .border = 1 });
@@ -373,9 +432,8 @@ bool RunHistoryWin_make(_In_ RunHistoryWin* self)
 
     row = pageRow(box, 5);
     pageWinButton(row, langGet(ss, _S"runhistory_close"), onCloseButton, self);
-    self->loadbtn       = pageWinButton(row, langGet(ss, _S"runhistory_load"), onLoad, self);
-    CxUiButton* editbtn = pageWinButton(row, langGet(ss, _S"runhistory_edit"), NULL, self);
-    cxuiWidgetSetEnabled(editbtn, false);
+    self->loadbtn = pageWinButton(row, langGet(ss, _S"runhistory_load"), onLoad, self);
+    self->editbtn = pageWinButton(row, langGet(ss, _S"runhistory_edit"), onEdit, self);
     self->seedbtn = pageWinButton(row, langGet(ss, _S"runhistory_useseed"), onUseSeed, self);
     self->exportbtn = pageWinButton(row, langGet(ss, _S"runhistory_export"), onExport, self);
     pageFill(row);
@@ -392,6 +450,7 @@ void RunHistoryWin_show(_In_ RunHistoryWin* self)
     if (!self->win)
         runhistorywinMake(self);
 
+    fillCategories(self);
     runhistorywinQuery(self);
     cxuiWindowShowModal(self->win, self->ui->mainw->win, NULL);
 }
@@ -420,14 +479,17 @@ static DbStmt* runQuery(RunHistoryWin* self, int limit, int offset, bool counton
     else
         strDup(
             &sql,
-            _S"SELECT runid, start, result, shiptype, shipname, sectorpoint, difficulty, seed, stableid "
-              "FROM runs");
+            _S"SELECT runid, start, result, shiptype, shipname, sectorpoint, difficulty, seed, stableid, "
+              "category, substr(notes, 1, 200) FROM runs");
 
+    strAppend(&sql, _S" WHERE true");
     if (!strEmpty(searchlike)) {
         strAppend(&sql,
-                  _S" WHERE shiptype LIKE ? OR shipname LIKE ? "
-                    "OR (CASE WHEN stableid THEN 'S-' ELSE '' END || seed) LIKE ?");
+                  _S" AND (shiptype LIKE ? OR shipname LIKE ? "
+                    "OR (CASE WHEN stableid THEN 'S-' ELSE '' END || seed) LIKE ?)");
     }
+    if (self->filter != RHF_All)
+        strAppend(&sql, _S" AND category = ? COLLATE NOCASE");
 
     if (!countonly) {
         strAppend(&sql, _S" ORDER BY ");
@@ -450,6 +512,10 @@ static DbStmt* runQuery(RunHistoryWin* self, int limit, int offset, bool counton
     if (!strEmpty(searchlike)) {
         for (int i = 0; i < 3; i++) dbstmtBind(ret, bc++, stvar(strref, searchlike));
     }
+    if (self->filter != RHF_All)
+        dbstmtBind(ret,
+                   bc++,
+                   stvar(strref, self->filter == RHF_Category ? (strref)self->filtername : _S""));
 
     if (limit > 0)
         dbstmtBind(ret, bc++, stvar(int32, limit));
@@ -499,6 +565,7 @@ static strref difficultyName(RunHistoryWin* self, int32 difficulty)
 static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
 {
     string start = 0, shiptype = 0, shipkey = 0, shipname = 0, seedtext = 0, sector = 0;
+    string category = 0, notes = 0;
     int64 runid = 0, starttime = 0, sectorpoint = 0, stableid = 0;
     int32 result = 0, difficulty = 0, seed = 0;
 
@@ -511,11 +578,16 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
     stConvert(int32, &difficulty, stvar, cols.a[6]);
     stConvert(int32, &seed, stvar, cols.a[7]);
     stConvert(int64, &stableid, stvar, cols.a[8]);
+    stConvert(string, &category, stvar, cols.a[9]);
+    stConvert(string, &notes, stvar, cols.a[10]);
 
     formatStart(self, &start, starttime);
     strConcat(&shipkey, _S"ship_shortname_", shiptype);
     seedFormat(&seedtext, seed, stableid != 0);
     spointFormat(&sector, sectorpoint);
+    int32 line = strFindAny(notes, 0, _S"\r\n");
+    if (line >= 0)
+        strSubStr(&notes, notes, 0, line);
 
     int64 row = cxuiListStoreAppend(self->store,
                                     start,
@@ -524,7 +596,9 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
                                     shipname,
                                     seedtext,
                                     sector,
-                                    difficultyName(self, difficulty));
+                                    difficultyName(self, difficulty),
+                                    category,
+                                    notes);
     if (runid == activeid)
         cxuiListStoreSetColors(self->store, row, (CxUiColor){ 0 }, activecolor);
 
@@ -539,6 +613,8 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
     strDestroy(&shipname);
     strDestroy(&seedtext);
     strDestroy(&sector);
+    strDestroy(&category);
+    strDestroy(&notes);
 }
 
 static void fitColumns(RunHistoryWin* self)
@@ -565,14 +641,14 @@ void RunHistoryWin_query(_In_ RunHistoryWin* self)
     if (!stmt)
         return;
 
-    int64 activeid = activeRunId(self);
+    int64 activeid = runeditActive(self->ss);
 
     saClear(&self->runids);
     saClear(&self->results);
     saClear(&self->seeds);
     saClear(&self->stable);
     cxuiListStoreClear(self->store);
-    while (dbstmtExec(stmt) && saSize(stmt->row) == 9) {
+    while (dbstmtExec(stmt) && saSize(stmt->row) == 11) {
         addRow(self, stmt->row, activeid);
     }
     objRelease(&stmt);
@@ -605,24 +681,60 @@ void RunHistoryWin_query(_In_ RunHistoryWin* self)
     cxuiWidgetSetEnabled(self->pgdown, self->page < self->npages);
 }
 
+void RunHistoryWin_refresh(_In_ RunHistoryWin* self)
+{
+    sa_int64 selected;
+    int64 top = cxuiGridTop(self->grid);
+    runhistorywinGetSelected(self, &selected);
+
+    fillCategories(self);
+    runhistorywinQuery(self);
+    if (self->page > max(self->npages, 1)) {
+        self->page = max(self->npages, 1);
+        runhistorywinQuery(self);
+    }
+
+    foreach (sarray, idx, int64, runid, self->runids) {
+        if (saFind(selected, int64, runid) >= 0)
+            cxuiGridSetSelected(self->grid, idx, 1, true);
+    }
+    cxuiGridSetTop(self->grid, top);
+    runhistorywinUpdateButtons(self);
+    saDestroy(&selected);
+}
+
 void RunHistoryWin_updateButtons(_In_ RunHistoryWin* self)
 {
-    int64 row    = cxuiGridSelected(self->grid);
-    bool valid   = row >= 0 && row < saSize(self->runids);
-    bool active  = valid && self->runids.a[row] == activeRunId(self);
+    int64 row    = selectedRow(self);
+    bool valid   = row >= 0;
     bool ongoing = valid && self->results.a[row] == RUN_Active;
+    sa_int64 selected;
+    runhistorywinGetSelected(self, &selected);
+    bool any    = saSize(selected) > 0;
+    bool active = saFind(selected, int64, runeditActive(self->ss)) >= 0;
+    saDestroy(&selected);
 
+    cxuiWidgetSetEnabled(self->editbtn, any);
     cxuiWidgetSetEnabled(self->loadbtn, valid);
     cxuiWidgetSetEnabled(self->seedbtn, valid && fregIsEnabled(self->ss->freg, _S"SeededRuns"));
     cxuiWidgetSetEnabled(self->exportbtn, valid);
     cxuiWidgetSetEnabled(self->abandonbtn, ongoing && !active);
-    cxuiWidgetSetEnabled(self->deletebtn, valid && !active);
+    cxuiWidgetSetEnabled(self->deletebtn, any && !active);
 }
 
 int64 RunHistoryWin_selectedRunId(_In_ RunHistoryWin* self)
 {
+    int64 row = selectedRow(self);
+    return row >= 0 ? self->runids.a[row] : 0;
+}
+
+void RunHistoryWin_getSelected(_In_ RunHistoryWin* self, _Out_ sa_int64* out)
+{
+    saInit(out, int64, 8);
     int64 row = cxuiGridSelected(self->grid);
-    return row >= 0 && row < saSize(self->runids) ? self->runids.a[row] : 0;
+    for (; row >= 0 && row < saSize(self->runids); row = cxuiGridNextSelected(self->grid, row)) {
+        saPush(out, int64, self->runids.a[row]);
+    }
 }
 
 void RunHistoryWin_destroy(_In_ RunHistoryWin* self)
@@ -633,6 +745,8 @@ void RunHistoryWin_destroy(_In_ RunHistoryWin* self)
     objRelease(&self->grid);
     objRelease(&self->store);
     objRelease(&self->searchtimer);
+    strDestroy(&self->filtername);
+    saDestroy(&self->categories);
     saDestroy(&self->runids);
     saDestroy(&self->results);
     saDestroy(&self->seeds);

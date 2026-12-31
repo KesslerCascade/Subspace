@@ -1,0 +1,25 @@
+#include "ui/panel/panel.cxh"
+
+class CxUiPanel;
+class CxUiTextArea;
+class CxUiTextFrame;
+class CxUiTimer;
+class CxUiZBox;
+
+// The notes of the run that is shown, which are saved while they are written
+class NotesPanel extends Panel {
+    object[CxUiZBox] zbox;
+    object[CxUiPanel] empty;        // shown while there is no run that can have any
+    object[CxUiTextFrame] frame;
+    object[CxUiTextArea] area;
+    object[CxUiTimer] timer;
+
+    int64 runid;        // whose notes these are; 0 for none
+    bool edited;        // since they were last saved
+
+    factory create(SubspaceUI *ui);
+    override make;
+    override update;
+    // Saves what isn't saved yet
+    unbound void save();
+}

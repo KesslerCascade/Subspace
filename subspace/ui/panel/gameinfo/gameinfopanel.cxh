@@ -36,6 +36,7 @@ class GameInfoPanel extends Panel {
     sarray[object[StatLayoutInfo]] items;
     int64 runupdate;
     int32 itemvalue;        // as shown
+    bool hover;             // the mouse is over the category
 
     factory create(SubspaceUI *ui);
     override make;
