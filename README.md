@@ -6,11 +6,11 @@ Subspace is a run tracker and quality-of-life mod for [FTL: Faster Than Light](h
 
 ![The main window after a victory with the Kestrel A: statistics of the run, scrap by sector, and what became of every item](site/window.png)
 
-It needs Windows and FTL 1.6.3 or later.
+It needs FTL 1.6.3 or later on Windows, or FTL 1.6.12 or 1.6.13 for Linux on 64-bit Linux.
 
 ## What does it do?
 
-* **Keep track of runs:** scrap, hull damage, stores, items, systems, and crew, sector by sector, with a summary image to share. A combat log can record every shot.
+* **Keep track of runs:** scrap, hull damage, stores, items, systems, and crew, sector by sector, with a summary image to share. A combat log can record every shot. Sort runs into categories, add notes, and back up your profile and runs or sync them between computers.
 * **Less tedium:** speed up time, train weapons without depowering them by hand, see hull as numbers, and take screenshots automatically.
 * **Play it your way:** seeded runs, practicing a single fight, a copy of the save at each beacon, and Slipstream mods without modding your game.
 

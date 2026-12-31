@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Backup and sync - Subspace</title>
+    <meta name="description" content="How to back up your FTL profile and runs with Subspace, restore them, and share them between computers.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <a class="home" href="./"><img src="icon.svg" alt="" width="36" height="36">Subspace</a>
+    <nav>
+        <a href="./#features">Features</a>
+        <a href="./#install">Install</a>
+        <a href="./#uninstall">Uninstall</a>
+        <a href="https://github.com/KesslerCascade/Subspace">GitHub</a>
+    </nav>
+</header>
+<main class="wide text">
+<h1>Backup and sync</h1>
+<p class="lead">Subspace keeps copies of your FTL profile, the run in progress, and your run history. It can also share them between your computers.</p>
+<p>Everything on this page is in the settings, under <b>Backup &amp; Sync</b>.</p>
+
+<h2 id="backup">Backups</h2>
+<p>Backups are on by default. Subspace makes one when you return to the menu or close FTL, and every few minutes during
+    a run. Older ones are removed over time.</p>
+<p>They go to a folder inside the Subspace data, which is wherever you installed it on Windows (Local AppData in your
+    user profile by default), or <code>~/.local/share/subspace</code> on Linux. That protects
+    you from mistakes and damaged files, but not from disk failure. For that, change the backup folder to one on another
+    drive, or somewhere that a service such as OneDrive or Dropbox keeps cloud copies of.</p>
+<p>Screenshots and the saves in your run folders aren't part of the backups. They are only shared by syncing.</p>
+
+<h2 id="restore">Restoring</h2>
+<p>Close FTL, then choose <b>Restore</b>. There are two lists:</p>
+<ul>
+    <li><b>Profile and saved game</b> goes back to an earlier state of either one. What you have now is backed up first, so you can change your mind.</li>
+    <li><b>Run history</b> brings back runs that are missing from the history. Runs that you delete can be restored for 30 days.</li>
+</ul>
+<p>If you go back to an earlier point of a run, it becomes a new run in the history to keep it separate from the
+    original. To only try something, open the save in practice mode instead.</p>
+<p>After a crash, Subspace offers to restore the last save by itself.</p>
+
+<h2 id="sync">Syncing between computers</h2>
+<p>Subspace has no accounts or servers of its own. You need a service that keeps a folder synchronized on all your
+    computers. Examples of this are cloud-based storage services such as OneDrive, Dropbox, or Google Drive. Alternatively,
+    software such as Syncthing can synchronize folders directly without needing a third-party service. Of these,
+    Dropbox and Syncthing have programs for both Windows and Linux if you need to go cross-platform.</p>
+<ol>
+    <li>Install Subspace on each computer, <b>outside</b> of the synchronized folder.</li>
+    <li>On each one, choose the same folder in the synchronized folder as the backup folder.</li>
+    <li>Turn on <b>Sync with other computers</b>. To share run folders and screenshots too, check those as well.</li>
+</ol>
+<p>When you start FTL from Subspace, it continues from wherever you played last. Play on one computer at a time, close FTL when you're done, and give the service a moment before you play elsewhere. If the newest save hasn't arrived yet, or FTL is still running on another computer, Subspace tells you.</p>
+<p>If you did play on two computers at once, you choose which profile and saved game to use. No runs are lost: the history gets them all.</p>
+<p>Deleting a run deletes it from the history on every computer. Deleting a screenshot doesn't.</p>
+<p>If you use Steam Cloud for FTL, turn it off, or it may put an older save back. In Steam, right-click FTL and choose <b>Properties</b>, and it's under <b>General</b>.</p>
+<p>Thinking of putting Subspace itself, or FTL's save files, in the synchronized folder? <b>Don't do that!</b> If they're already in one, here's <a href="sync-troubleshooting.html">how to move them out</a>.</p>
+</main>
+<footer>
+    <ul>
+        <li><a href="code-signing.html">Code signing policy</a></li>
+        <li><a href="privacy.html">Privacy policy</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/issues">Report a problem</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/blob/main/COPYING">License (GPL 3)</a></li>
+    </ul>
+    <p>Subspace is a fan project. It isn't affiliated with or endorsed by Subset Games, the makers of FTL.</p>
+</footer>
+</body>
+</html>

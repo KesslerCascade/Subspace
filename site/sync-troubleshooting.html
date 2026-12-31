@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sync troubleshooting - Subspace</title>
+    <meta name="description" content="How to move Subspace or FTL's save files out of a synchronized folder.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <a class="home" href="./"><img src="icon.svg" alt="" width="36" height="36">Subspace</a>
+    <nav>
+        <a href="./#features">Features</a>
+        <a href="./#install">Install</a>
+        <a href="./#uninstall">Uninstall</a>
+        <a href="https://github.com/KesslerCascade/Subspace">GitHub</a>
+    </nav>
+</header>
+<main class="wide text">
+<h1>Sync troubleshooting</h1>
+<p class="lead">How to move Subspace or FTL's save files out of a synchronized folder. If Subspace hasn't warned you about one, you don't need this page.</p>
+<p>To back up your runs or play on several computers, see <a href="backup.html">Backup and sync</a>.</p>
+
+<h2 id="move">If Subspace is in a synchronized folder</h2>
+<p>Only the backup folder should be synchronized, not Subspace itself. The run history is a database that changes while Subspace runs, and the service may upload it half-written or make two versions of it.</p>
+<p>On Linux, Subspace keeps its data in <code>~/.local/share/subspace</code>, and it doesn't matter where the AppImage is. This is only about a portable copy, with a <code>subspace-data</code> folder beside the AppImage.</p>
+<p>To move Subspace out:</p>
+<ol>
+    <li>Close Subspace and FTL on all your computers, and wait until the service is done.</li>
+    <li>If you used the installer on Windows, uninstall Subspace. When it asks whether to delete your settings and run history, choose <b>No</b>.</li>
+    <li><a href="./#install">Install Subspace</a> again, in a folder that isn't synchronized. The one that the installer suggests is fine. On Linux, download the AppImage again to another folder.</li>
+    <li>On the first page, choose <b>Import From Another Copy</b>, and select the old folder. On Linux, that's <code>subspace-data</code>. This brings your settings, runs, screenshots, mods, and save files. Subspace then starts again.</li>
+    <li>If you used Subspace on several computers, do the same on each. Then <a href="backup.html#sync">turn on syncing</a>.</li>
+</ol>
+<p>The old folder isn't changed. Once you've seen that everything is there, on every computer, you can delete it.</p>
+
+<h3>If a service made two versions of the run history</h3>
+<p>You may find a file such as <code>subspace-LAPTOP.db</code>, <code>subspace (conflicted copy).db</code>, or <code>subspace.sync-conflict-20270101.db</code> in Subspace's <code>db</code> folder. The import reads those too, and adds the runs that are missing. If you don't want to move Subspace, choose <b>Import</b> in the settings and select the folder that it's in now.</p>
+
+<h2 id="saves">If FTL's save files are in a synchronized folder</h2>
+<p>On Windows, FTL keeps its files in your Documents folder, and OneDrive often synchronizes that. If OneDrive has a file open just when FTL wants to replace it, FTL can lose progress. On Linux they're in <code>~/.local/share/FasterThanLight</code>, which isn't synchronized unless you set that up yourself.</p>
+<p>If Subspace finds them in a synchronized folder, it offers to move them. It copies your profile and saved game to its own folder, and has FTL use them there. The old files stay, and FTL uses those if you start it without Subspace. To go back, change <b>Override save file location</b> in the settings.</p>
+</main>
+<footer>
+    <ul>
+        <li><a href="code-signing.html">Code signing policy</a></li>
+        <li><a href="privacy.html">Privacy policy</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/issues">Report a problem</a></li>
+        <li><a href="https://github.com/KesslerCascade/Subspace/blob/main/COPYING">License (GPL 3)</a></li>
+    </ul>
+    <p>Subspace is a fan project. It isn't affiliated with or endorsed by Subset Games, the makers of FTL.</p>
+</footer>
+</body>
+</html>
