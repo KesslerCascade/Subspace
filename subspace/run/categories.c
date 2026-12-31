@@ -1,5 +1,6 @@
 #include "categories.h"
 #include <cx/time.h>
+#include "backup/backup.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
@@ -98,7 +99,7 @@ static bool replace(Subspace* ss, strref from, strref to)
             ret = runSql(ss, _S"DELETE FROM categories WHERE name = ?1", from, NULL) &&
                 (strEmpty(to) || categoriesAdd(ss, to)) &&
                 runSql(ss,
-                       _S"UPDATE runs SET category = ?2, category_time = ?3 "
+                       _S"UPDATE runs SET category = ?2, category_time = max(?3, category_time + 1) "
                          "WHERE category = ?1 COLLATE NOCASE",
                        from,
                        to);
@@ -107,6 +108,8 @@ static bool replace(Subspace* ss, strref from, strref to)
     }
     if (!ret)
         logFmt(Error, _S"Could not change the category ${string}", stvar(strref, from));
+    else
+        backupRunsEdited(ss->backup);
 
     string def = 0;
     categoriesDefault(&def, ss);

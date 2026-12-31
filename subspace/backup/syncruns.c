@@ -20,6 +20,7 @@ typedef struct RunVer {
     string print;     // empty if it was made with other tables
     Buffer data;
     bool local;
+    bool edited;      // data has a category or notes from another one
 } RunVer;
 saDeclare(RunVer);
 
@@ -238,6 +239,16 @@ static bool readLocal(SyncRuns* s, RunVer* ver, int64 runid)
     return ver->data || recordBuild(&ver->data, &rows, s->self->ss, runid);
 }
 
+// The user may have edited the same run on two computers
+static void takeEdits(RunVer* ver, const RunVer* from)
+{
+    bool changed;
+    if (sameVer(ver, from) || !recordMergeEdits(&ver->data, from->data, &changed) || !changed)
+        return;
+    ver->edited = true;
+    strClear(&ver->print);
+}
+
 // Leaves those that nothing else has everything of
 // @param was The one that has what is here, or -1
 static void newestOnly(SyncRuns* s, sa_RunVer* list, int64 runid, int32* was)
@@ -255,8 +266,10 @@ static void newestOnly(SyncRuns* s, sa_RunVer* list, int64 runid, int32* was)
                 if (!covers && (!a->local || readLocal(s, a, runid)) && (!b->local || readLocal(s, b, runid)))
                     covers = recordContinues(a->data, b->data) &&
                         (!recordContinues(b->data, a->data) || strCmp(a->by, b->by) < 0);
-                if (covers)
+                if (covers) {
+                    takeEdits(a, b);
                     partsMerge(a->parts, b->parts, NULL);
+                }
             }
             if (!covers)
                 continue;
@@ -342,6 +355,13 @@ static bool mergeRun(SyncRuns* s, strref uid, sa_RunVer* in)
         ret = put(s, uid, &in->a[first], runid);
     else if (ret)
         setLocal(s, uid, &in->a[first]);
+    if (ret && in->a[first].local && in->a[first].edited) {
+        // this one has both edits now, and writes that for everyone
+        bool changed;
+        ret      = recordTakeEdits(s->self->ss, runid, in->a[first].data, &changed);
+        s->again = true;
+        saPush(&s->changed, int64, runid);
+    }
     if (ret && replace)
         dropOwn(s, uid);
     strDestroy(&fork);

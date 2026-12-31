@@ -17,7 +17,8 @@ static const struct {
     const char* order;
     const char* count;
 } tables[] = {
-    { "runs", "rowid", "count(*)" },
+    // what the user has deleted isn't missing
+    { "runs", "rowid", "count(*) + ifnull(sum(combat_removed), 0)" },
     { "sectors", "rowid", "count(*)" },
     { "beacons", "rowid", "count(*)" },
     { "saves", "rowid", "count(*)" },
@@ -222,6 +223,17 @@ static bool copyRun(sqlite3* db, int64 runid, int64* rows)
     return ret;
 }
 
+static bool writeOut(Buffer* out, sqlite3* db)
+{
+    sqlite3_int64 size  = 0;
+    unsigned char* data = sqlite3_serialize(db, "main", &size, 0);
+    bool ret            = data && size > 0;
+    if (ret)
+        bufAppendBytes(out, data, (size_t)size);
+    sqlite3_free(data);
+    return ret;
+}
+
 bool recordBuild(_Inout_ Buffer* out, _Out_ int64* rows, Subspace* ss, int64 runid)
 {
     return recordBuildFrom(out, rows, ss->db->path, runid);
@@ -246,16 +258,7 @@ bool recordBuildFrom(_Inout_ Buffer* out, _Out_ int64* rows, strref from, int64 
         }
         sqlite3_finalize(s);
     }
-    ret = ret && exec(db, "BEGIN") && copyRun(db, runid, rows) && exec(db, "COMMIT");
-
-    if (ret) {
-        sqlite3_int64 size  = 0;
-        unsigned char* data = sqlite3_serialize(db, "main", &size, 0);
-        ret                 = data && size > 0;
-        if (ret)
-            bufAppendBytes(out, data, (size_t)size);
-        sqlite3_free(data);
-    }
+    ret = ret && exec(db, "BEGIN") && copyRun(db, runid, rows) && exec(db, "COMMIT") && writeOut(out, db);
     if (!ret)
         failed(db, "Can't copy a run");
 
@@ -504,6 +507,95 @@ bool recordContinues(Buffer data, Buffer from)
     return ret;
 }
 
+// Gives a run the category and the notes of another one, if they were set later. The time of an edit is always
+// later than that of the one before it, so this never undoes one that was made knowing the other. If both have
+// the same time, all computers have to choose the same.
+// @param toid 0 for the only run of a record, as is fromid
+static bool takeEdits(sqlite3* to, int64 toid, sqlite3* from, int64 fromid, bool* changed)
+{
+    static const char* const sqls[][2] = {
+        { "SELECT category, category_time FROM runs WHERE ?1 = 0 OR runid = ?1",
+          "UPDATE runs SET category = ?2, category_time = ?3 WHERE (?1 = 0 OR runid = ?1) AND "
+          "(category_time < ?3 OR (category_time = ?3 AND category < ?2))" },
+        { "SELECT notes, notes_time FROM runs WHERE ?1 = 0 OR runid = ?1",
+          "UPDATE runs SET notes = ?2, notes_time = ?3 WHERE (?1 = 0 OR runid = ?1) AND "
+          "(notes_time < ?3 OR (notes_time = ?3 AND notes < ?2))" },
+    };
+    bool ret = true;
+    for (int i = 0; ret && i < 2; i++) {
+        sqlite3_stmt *in = NULL, *out = NULL;
+        ret = sqlite3_prepare_v2(from, sqls[i][0], -1, &in, NULL) == SQLITE_OK &&
+            sqlite3_prepare_v2(to, sqls[i][1], -1, &out, NULL) == SQLITE_OK;
+        if (ret) {
+            sqlite3_bind_int64(in, 1, fromid);
+            ret = sqlite3_step(in) == SQLITE_ROW;
+        }
+        if (ret) {
+            sqlite3_bind_int64(out, 1, toid);
+            sqlite3_bind_value(out, 2, sqlite3_column_value(in, 0));
+            sqlite3_bind_value(out, 3, sqlite3_column_value(in, 1));
+            ret      = sqlite3_step(out) == SQLITE_DONE;
+            *changed = *changed || (ret && sqlite3_changes(to) > 0);
+        }
+        sqlite3_finalize(in);
+        sqlite3_finalize(out);
+    }
+    return ret;
+}
+
+// Opens a record that may be from an older version, and brings it up to date
+static sqlite3* openCurrent(Buffer data)
+{
+    int ver;
+    sqlite3* db = openRecord(data, &ver);
+    if (db && ver != DB_CURRENT_SCHEMA_VER && !dbUpgradeSchema(db, ver)) {
+        sqlite3_close(db);
+        db = NULL;
+    }
+    return db;
+}
+
+bool recordMergeEdits(_Inout_ Buffer* data, Buffer from, _Out_ bool* changed)
+{
+    *changed   = false;
+    sqlite3 *a = openCurrent(*data), *b = openCurrent(from);
+    bool ret   = a && b && takeEdits(a, 0, b, 0, changed);
+    if (ret && *changed) {
+        Buffer merged = NULL;
+        ret           = writeOut(&merged, a);
+        if (ret) {
+            bufDestroy(data);
+            *data = merged;
+        } else {
+            bufDestroy(&merged);
+        }
+    }
+    if (!ret && a)
+        failed(a, "Can't merge the edits of a run");
+    sqlite3_close(a);
+    sqlite3_close(b);
+    return ret;
+}
+
+bool recordTakeEdits(Subspace* ss, int64 runid, Buffer from, _Out_ bool* changed)
+{
+    *changed    = false;
+    sqlite3* to = ss->db->db;
+    sqlite3* db = openCurrent(from);
+    bool ret    = false;
+    if (!db)
+        return false;
+    withMutex (&ss->db->transaction) {
+        ret = exec(to, "BEGIN") && takeEdits(to, runid, db, 0, changed);
+        if (!ret)
+            failed(to, "Can't take the edits of a run");
+        if (!sqlite3_get_autocommit(to))
+            ret = exec(to, ret ? "COMMIT" : "ROLLBACK") && ret;
+    }
+    sqlite3_close(db);
+    return ret;
+}
+
 static bool clearRun(sqlite3* db, int64 runid)
 {
     bool ret   = true;
@@ -594,9 +686,11 @@ int64 recordImport(Subspace* ss, Buffer data, int64 runid, strref uid, bool own)
         (strEmpty(uid) || setId(from, 0, uid));
     if (ret) {
         withMutex (&ss->db->transaction) {
+            bool edited = false;
             if (runid > 0)
                 recordGetFolder(&folder, to, runid);
-            ret = exec(to, "BEGIN") && (runid == 0 || clearRun(to, runid));
+            ret = (runid == 0 || takeEdits(from, 0, to, runid, &edited)) && exec(to, "BEGIN") &&
+                (runid == 0 || clearRun(to, runid));
             for (int i = 0; ret && i < sizeof(tables) / sizeof(tables[0]); i++) {
                 // the first one is runs
                 ret = copyTable(to, from, (strref)tables[i].name, (strref)tables[i].order, &runid) && runid > 0;

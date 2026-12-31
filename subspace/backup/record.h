@@ -48,7 +48,7 @@ bool recordCopyDb(Subspace* ss, strref path);
 bool recordDescribe(_Inout_ BackupRun* out, Buffer data);
 
 // Puts a run back into the database, from what recordBuild made. An older version may have done that.
-// @param runid The run that it replaces, or 0
+// @param runid The run that it replaces, or 0. A category or notes that were set later there stay.
 // @param uid The id that it gets, if that may be another
 // @param own Whether it was made here, so that the run has the folder that it says
 // @return Its number, or 0 if that failed
@@ -58,6 +58,12 @@ int64 recordImport(Subspace* ss, Buffer data, int64 runid, _In_opt_ strref uid, 
 // @param wanted What to call it if it has none yet; it gets another name if that one is taken
 // @return false if there is none, or if it can't be used as the name of a folder
 bool recordFolder(_Inout_ string* out, Subspace* ss, int64 runid, _In_opt_ strref wanted);
+
+// Takes over the category and the notes from another record of the same run, each if it was set later there
+// @param changed Receives whether that was so
+bool recordMergeEdits(_Inout_ Buffer* data, Buffer from, _Out_ bool* changed);
+// The same for a run in the database
+bool recordTakeEdits(Subspace* ss, int64 runid, Buffer from, _Out_ bool* changed);
 
 // Whether a run continues where another one ends, by their logs
 bool recordContinues(Buffer data, Buffer from);

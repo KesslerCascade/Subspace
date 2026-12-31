@@ -45,6 +45,7 @@
 #define SETTING_SAVES   _S"backup/saves"   // where FTL last had its files
 
 #define SAVE_INTERVAL timeS(5 * 60)        // between states while playing
+#define EDIT_DELAY    timeS(60)            // after the last edit of a run
 #define COPY_INTERVAL timeS(7 * 24 * 60 * 60)
 #define DELETED_KEPT  timeS(30 * 24 * 60 * 60LL)
 #define REPLACED_KEPT timeS(30 * 24 * 60 * 60LL)
@@ -1472,7 +1473,12 @@ void Backup_tick(_In_ Backup* self)
 
     GameInst* inst = NULL;
     bool due       = false;
+    bool edited    = false;
     withWriteLock (&self->lock) {
+        if (self->editdue > 0 && clockTimer() >= self->editdue) {
+            edited        = true;
+            self->editdue = 0;
+        }
         if (self->due > 0 && clockTimer() >= self->due) {
             due           = true;
             inst          = self->dueinst;
@@ -1483,6 +1489,8 @@ void Backup_tick(_In_ Backup* self)
     }
     if (due)
         start(self, BACKUP_Saved, inst);
+    else if (edited)
+        start(self, BACKUP_Deleted, NULL);
     objRelease(&inst);
 
     if (clockTimer() >= self->nextlook) {
@@ -1552,6 +1560,13 @@ void Backup_saveFiles(_In_ Backup* self, GameInst* inst, _In_opt_ strref save, _
 void Backup_gameExited(_In_ Backup* self, GameInst* inst)
 {
     gameEvent(self, inst, BACKUP_Exit);
+}
+
+void Backup_runsEdited(_In_ Backup* self)
+{
+    withWriteLock (&self->lock) {
+        self->editdue = clockTimer() + EDIT_DELAY;
+    }
 }
 
 void Backup_runDeleted(_In_ Backup* self, _In_opt_ strref uid)

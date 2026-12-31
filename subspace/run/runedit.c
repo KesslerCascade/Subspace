@@ -1,6 +1,7 @@
 #include "runedit.h"
 #include <cx/string.h>
 #include <cx/time.h>
+#include "backup/backup.h"
 #include "db/database.h"
 #include "gamemgr/gameinst.h"
 #include "run/runinfo.h"
@@ -55,7 +56,8 @@ void runeditRefresh(Subspace* ss)
     objRelease(&inst);
 }
 
-// ?1 is the run, ?2 the text, and ?3 the time
+// ?1 is the run, ?2 the text, and ?3 the time. An edit gets a later time than the one before, even if that was
+// on a computer whose clock is ahead.
 static bool runSql(Subspace* ss, strref sql, int64 runid, strref text)
 {
     DbStmt* stmt = dbPrepare(ss->db, sql);
@@ -95,13 +97,15 @@ static bool editRuns(Subspace* ss, sa_int64 runids, const strref* sqls, int coun
     }
     if (!ret)
         logStr(Error, _S"Could not change runs in the database");
+    else
+        backupRunsEdited(ss->backup);
     runeditRefresh(ss);
     return ret;
 }
 
 bool runeditSetCategory(Subspace* ss, sa_int64 runids, _In_opt_ strref category)
 {
-    strref sql = _S"UPDATE runs SET category = ?2, category_time = ?3 WHERE runid = ?1 AND category <> ?2";
+    strref sql = _S"UPDATE runs SET category = ?2, category_time = max(?3, category_time + 1) WHERE runid = ?1 AND category <> ?2";
     return editRuns(ss, runids, &sql, 1, category ? category : _S"");
 }
 
@@ -133,7 +137,7 @@ bool runeditGetCategory(_Inout_ string* out, Subspace* ss, sa_int64 runids)
 
 bool runeditSetNotes(Subspace* ss, int64 runid, _In_opt_ strref notes)
 {
-    strref sql = _S"UPDATE runs SET notes = ?2, notes_time = ?3 WHERE runid = ?1 AND notes <> ?2";
+    strref sql = _S"UPDATE runs SET notes = ?2, notes_time = max(?3, notes_time + 1) WHERE runid = ?1 AND notes <> ?2";
     sa_int64 runids;
     saInit(&runids, int64, 1);
     saPush(&runids, int64, runid);

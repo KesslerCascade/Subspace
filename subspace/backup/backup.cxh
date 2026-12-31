@@ -10,7 +10,7 @@ enum BackupReason {
     BACKUP_Menu,        // FTL is at its main menu
     BACKUP_Exit,        // FTL has ended
     BACKUP_Asked,       // by the user
-    BACKUP_Deleted,     // a run was deleted
+    BACKUP_Deleted,     // a run was deleted, or edited
     BACKUP_Stop,        // the end of Subspace
     BACKUP_Replaced,    // an older state is about to be restored
     BACKUP_Restored,    // and was
@@ -62,6 +62,7 @@ class Backup {
     int64 next;             // when the run may be backed up again
     int64 due;              // when to do that, as it was saved since, or 0
     object[GameInst] dueinst;
+    int64 editdue;          // when to back up the runs that the user has edited, or 0
     object[BackupState] offer;      // the last state of a run whose saved game is gone
     bool crashed;                   // because FTL ended while it was played
     sarray[object[SyncComputer]] computers; // that use the folder, this one too
@@ -117,6 +118,8 @@ class Backup {
     // Looks for what other computers have done, without waiting for the next time
     void look();
     void runDeleted(strref uid);
+    // The user has changed something about runs. They are backed up once nothing follows for a while.
+    void runsEdited();
 
     // Whether other computers use the folder too. That needs one outside of this installation.
     bool syncEnabled();
