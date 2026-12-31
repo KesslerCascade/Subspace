@@ -455,8 +455,12 @@ void _cxuiLayoutPlace(CxUiWidget* w, CxUiLayoutRect r)
 static void setPeerShown(CxUiPeer* p, bool shown)
 {
     if (p->hidden == shown && _cxui.backend->peerSetVisible) {
-        if (!shown && p->kind == CXUI_PEER_Canvas && p->w)
-            _cxuiInputHidden(p->w);
+        CxUiWidget* w = p->w;
+        if (!shown && p->kind == CXUI_PEER_Canvas && w) {
+            _cxuiInputHidden(w);
+            if (w->peer != p)
+                return;   // a handler destroyed it
+        }
         p->hidden = !shown;
         _cxui.backend->peerSetVisible(p, shown);
     }
@@ -471,6 +475,7 @@ static void walk(CxUiWidget* w, CxUiPeer* host, bool visible, bool active, bool 
     visible = visible && !(w->state & CXUI_WS_Hidden);
     eager   = eager || (w->_lp.flags & CXUI_LP_RealizeEager);
     bool shown = visible && active;
+    objAcquire(w);   // a handler may destroy it
     if (w->peer) {
         setPeerShown(w->peer, shown);
     } else if (visible && (active || eager) && (w->state & CXUI_WS_Placed)) {
@@ -495,6 +500,7 @@ static void walk(CxUiWidget* w, CxUiPeer* host, bool visible, bool active, bool 
         if (child)
             walk(child, inner, visible, active && cxuiWidgetShowsChild(w, child), eager);
     }
+    objRelease(&w);
 }
 
 _Use_decl_annotations_

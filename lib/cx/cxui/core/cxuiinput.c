@@ -201,6 +201,13 @@ static void loseCapture(CxUiCanvas* cv)
     objRelease(&cv);
 }
 
+static void captureCancel(CxUiCanvas* cv)
+{
+    if (cv->peer && _cxui.backend->canvasCapture)
+        _cxui.backend->canvasCapture(cv->peer, false);
+    loseCapture(cv);
+}
+
 _Use_decl_annotations_
 void _cxuiCanvasCaptureLost(CxUiPeer* p)
 {
@@ -215,9 +222,7 @@ bool _cxuiCaptureCancel(CxUiWindow* win)
     CxUiCanvas* cv = _cxui.capture;
     if (!cv || _cxuiWindowOf(CxUiWidget(cv)) != win)
         return false;
-    if (cv->peer && _cxui.backend->canvasCapture)
-        _cxui.backend->canvasCapture(cv->peer, false);
-    loseCapture(cv);
+    captureCancel(cv);
     return true;
 }
 
@@ -455,6 +460,10 @@ _Use_decl_annotations_
 void _cxuiInputHidden(CxUiWidget* w)
 {
     CxUiWindow* win = objDynCast(CxUiWindow, w);
+    // Not every platform says so, and no other canvas gets the mouse while one has it.
+    CxUiCanvas* cap = _cxui.capture;
+    if (cap && (CxUiWidget(cap) == w || (win && _cxuiWindowOf(CxUiWidget(cap)) == win)))
+        captureCancel(cap);
     CxUiCanvas* each[2] = { _cxui.lock, _cxui.lockIdle };
     for (int32 i = 0; i < 2; i++) {
         CxUiCanvas* cv = each[i];

@@ -413,7 +413,8 @@ void _cxuiInputForget(_In_ CxUiWidget* w);
 void _cxuiCanvasWarped(_In_ CxUiCanvas* cv, CxUiPoint px);
 // cxuiCanvasSetPointerLock() on a live canvas
 bool _cxuiPointerLockSet(_In_ CxUiCanvas* cv, uint32 mode);
-// A canvas's peer is being hidden, or its window is: a pointer lock on it ends.
+// A canvas's peer is being hidden, or its window is: a press on it ends as when the capture is
+// lost, and a pointer lock ends. The handlers of that may destroy w.
 void _cxuiInputHidden(_In_ CxUiWidget* w);
 // The window became active or inactive: a pointer lock in it is let go or taken again, and the
 // capture of a locked canvas ends. Returns CxUiFocusFlags for the window's focus event.

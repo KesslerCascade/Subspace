@@ -3433,6 +3433,7 @@ typedef struct InputLog {
     CxUiKeyEvent lastKey;
     CxUiWidget* keyAt;
     bool destroyOnDown;
+    bool destroyOnUp;
     CxUiWindow* dragOnDown;   // a Down moves this window
     int32 drags;              // moves cxuiWindowBeginDrag() started
     bool unlockOnUp;          // an Up lets go of the pointer lock
@@ -3454,6 +3455,8 @@ static CxUiResult inMouse(stvlist* cvars, CxUiMouseEvent* ev)
                                                 ev->x,      ev->y,      ev->dx,      ev->dy };
     inlog.nmouse++;
     if (inlog.destroyOnDown && ev->action == CXUI_MOUSE_Down)
+        cxuiDestroy(ev->base.current);
+    if (inlog.destroyOnUp && ev->action == CXUI_MOUSE_Up)
         cxuiDestroy(ev->base.current);
     if (inlog.dragOnDown && ev->action == CXUI_MOUSE_Down && cxuiWindowBeginDrag(inlog.dragOnDown))
         inlog.drags++;
@@ -3696,6 +3699,65 @@ UI_TEST(inputlost)
     cxuiDestroy(w);
     objRelease(&cv);
     objRelease(&w);
+    return 0;
+}
+
+// Hiding a window or a canvas ends a press on it, so that others get the mouse again. A window
+// that closes on a double click is hidden before the button comes up.
+UI_TEST(inputhidden)
+{
+    CxUiWindow *w, *other;
+    CxUiCanvas* cv2 = inputCanvas(&other, NULL);
+    CxUiCanvas* cv  = inputCanvas(&w, NULL);
+    for (int32 round = 0; round < 2; round++) {
+        int32 at = 10 + 30 * round;   // apart, or the second is a double click
+        MouseRec lost[] = {
+            { M_Enter, 0, 0, 0, at, at },
+            { M_Down, L, L, 0, at, at },
+            { M_Up, L, 0, CXUI_MOUSE_CaptureLost, -1, -1 },
+            { M_Leave, 0, 0, 0, -1, -1 },
+            // the release goes nowhere, then the other canvas gets a press
+            { M_Enter, 0, 0, 0, at, at },
+            { M_Down, L, L, 0, at, at },
+            { M_Up, L, 0, 0, at, at },
+        };
+        cxuiTestPointer(cv2, P_Left, 0, 0, 0, 0, 0);
+        inlogReset();
+        cxuiTestPointer(cv, P_Press, L, 0, 0, at, at);
+        if (round == 0) {
+            cxuiWindowHide(w);
+        } else {
+            cxuiWidgetSetVisible(cv, false);
+            cxuiFlush();
+        }
+        CxUiTestCanvasInfo info;
+        cxuiTestCanvasInfo(cv, &info);
+        if (info.captured)
+            TEST_FAIL(1, _SL("round ${int}: still captured after hiding it"), stvar(int32, round));
+        cxuiTestPointer(cv, P_Release, L, L, 0, at, at);
+        cxuiTestPointer(cv2, P_Press, L, 0, 0, at, at);
+        cxuiTestPointer(cv2, P_Release, L, L, 0, at, at);
+        if (checkMouse(0, lost, sizeof(lost) / sizeof(lost[0])))
+            return 1;
+        cxuiWindowShow(w, CXUI_SHOW_Normal);
+    }
+
+    // The handler of the lost press destroys the canvas that is being hidden.
+    cxuiWidgetSetVisible(cv, true);
+    cxuiFlush();
+    cxuiTestPointer(cv, P_Press, L, 0, 0, 70, 70);
+    inlog.destroyOnUp = true;
+    cxuiWidgetSetVisible(cv, false);
+    cxuiFlush();
+    if (!(CxUiWidget(cv)->state & CXUI_WS_Dead))
+        TEST_FAIL(1, _SL("not destroyed by its handler"), stvNone);
+
+    cxuiDestroy(w);
+    cxuiDestroy(other);
+    objRelease(&cv);
+    objRelease(&cv2);
+    objRelease(&w);
+    objRelease(&other);
     return 0;
 }
 
@@ -8712,7 +8774,7 @@ static int test_cxui_grp_frames(void)
 
 static int test_cxui_grp_input(void)
 {
-    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputupleave, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputdrag,
+    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputupleave, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputhidden, test_cxui_inputdrag,
                test_cxui_inputdip, test_cxui_inputkeys, test_cxui_inputunmapped, test_cxui_inputtext,
                test_cxui_pointerdelta, test_cxui_pointerlock, test_cxui_pointerlockdrag, test_cxui_keycapture,
                test_cxui_cursorimage);
@@ -12075,6 +12137,7 @@ testfunc cxuitest_funcs[] = {
     { "inputupleave", test_cxui_inputupleave },
     { "inputdouble", test_cxui_inputdouble },
     { "inputlost", test_cxui_inputlost },
+    { "inputhidden", test_cxui_inputhidden },
     { "inputdrag", test_cxui_inputdrag },
     { "inputdip", test_cxui_inputdip },
     { "inputkeys", test_cxui_inputkeys },

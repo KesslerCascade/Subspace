@@ -414,6 +414,57 @@ static int test_cxuid_window(void)
     return 0;
 }
 
+// ---- light and dark ----
+
+typedef struct UiModeTest {
+    CxUiWindow* w[3];
+    int32 dark[3];   // -1 where the platform can't tell
+} UiModeTest;
+
+// The theme is read once GTK has restyled the window, so each is made and read in calls of their own.
+static bool uiModeBuild(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiModeTest* t = stvlAtPtr(cvars, 0);
+    int32 i       = stvlAt(cvars, 1, int32);
+    t->w[i]       = cxuiWindowCreate(&(CxUiWindowDesc){ .size  = { 200, 100 },
+                                                        .theme = i == 1 ? CXUI_Theme_Dark : CXUI_Theme_Light });
+    cxuiWindowShow(t->w[i], CXUI_SHOW_Normal);
+    return true;
+}
+
+static bool uiModeRead(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiModeTest* t = stvlAtPtr(cvars, 0);
+    int32 i       = stvlAt(cvars, 1, int32);
+    bool dark     = false;
+    t->dark[i]    = cxuiTestFrameDark(t->w[i], &dark) ? dark : -1;
+    return true;
+}
+
+// A window's own mode holds whatever the system's theme is. CTest gives this one a system theme that
+// is dark by its name alone.
+static int test_cxuid_thememode(void)
+{
+    UI_START_NATIVE();
+    UiModeTest t = { 0 };
+    for (int32 i = 0; i < 3; i++) {
+        cxuiCallSync(closureCreate(uiModeBuild, stvar(ptr, &t), stvar(int32, i)));
+        osSleep(timeMS(100));
+        cxuiCallSync(closureCreate(uiModeRead, stvar(ptr, &t), stvar(int32, i)));
+    }
+    cxuiShutdown();
+    for (int32 i = 0; i < 3; i++)
+        objRelease(&t.w[i]);
+    if (t.dark[0] < 0)
+        TEST_SKIP(_SL("the platform can't report whether the frame is dark"), stvNone);
+    if (t.dark[0] || !t.dark[1] || t.dark[2])
+        TEST_FAIL(1, _SL("light window dark ${int}, dark one ${int}, second light one ${int}"), stvar(int32, t.dark[0]),
+                  stvar(int32, t.dark[1]), stvar(int32, t.dark[2]));
+    return 0;
+}
+
 // ---- raising ----
 
 typedef struct UiRaiseTest {
@@ -6293,6 +6344,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "flood", test_cxuid_flood },
     { "grp_loop", test_cxuid_grp_loop },
     { "window", test_cxuid_window },
+    { "thememode", test_cxuid_thememode },
     { "raise", test_cxuid_raise },
     { "canvas", test_cxuid_canvas },
     { "layout", test_cxuid_layout },

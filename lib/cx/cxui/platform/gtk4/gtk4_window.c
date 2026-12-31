@@ -48,57 +48,92 @@ static bool schemeIsEnum(GtkSettings* s)
 // change other than by cxui. Once cxui has set the scheme for its own windows, GTK no longer
 // passes on the system's changes to it, so windows that follow the system stop following.
 static bool systemKnown;
-static bool systemDark;
-static bool writing;   // cxui is changing the setting itself
+static bool systemSchemeDark;
+static char* systemTheme;   // its gtk-theme-name
+static bool writing;        // cxui is changing the setting itself
+
+// The mode that a window last asked for, which the whole process has
+static enum { MODE_NONE, MODE_LIGHT, MODE_DARK } appliedMode;
 
 // Dark themes say so in their names, in any case and position ("Adwaita-dark", "Mint-Y-Dark-Aqua",
 // "Adwaita:dark" in GTK_THEME): a word starting with "dark"
-static bool themeNameDark(const char* name)
+#define THEME_WORD_SEPS "-_:. "
+
+static const char* themeDarkWord(const char* name)
 {
     for (const char* p = name; p && *p; p++) {
-        if ((p == name || strchr("-_:. ", p[-1])) && g_ascii_strncasecmp(p, "dark", 4) == 0)
-            return true;
+        if ((p == name || strchr(THEME_WORD_SEPS, p[-1])) && g_ascii_strncasecmp(p, "dark", 4) == 0)
+            return p;
     }
-    return false;
+    return NULL;
 }
 
-static bool gtk4ReadSystemDark(void)
+// The light theme that goes with a dark one is named the same without that word: "Mint-Y-Aqua" for
+// "Mint-Y-Dark-Aqua". GTK uses its own default, which is light, for a name that isn't installed.
+static char* themeNameLight(const char* name)
 {
-    GtkSettings* s = gtk_settings_get_default();
+    const char* word = themeDarkWord(name);
+    if (!word)
+        return g_strdup(name);
+    const char* end = word + strcspn(word, THEME_WORD_SEPS);
+    if (word > name)
+        word--;   // the separator before it
+    else if (*end)
+        end++;
+    char* light = g_strdup_printf("%.*s%s", (int)(word - name), name, end);
+    if (!*light || themeDarkWord(light)) {
+        g_free(light);
+        light = g_strdup("Default");
+    }
+    return light;
+}
+
+static void readSystemScheme(GtkSettings* s)
+{
     if (schemeIsEnum(s)) {
         int scheme = 0;
         g_object_get(s, "gtk-interface-color-scheme", &scheme, NULL);
-        return scheme == CXUI_GTK_SCHEME_DARK;
+        systemSchemeDark = scheme == CXUI_GTK_SCHEME_DARK;
+    } else {
+        gboolean preferDark = FALSE;
+        g_object_get(s, "gtk-application-prefer-dark-theme", &preferDark, NULL);
+        systemSchemeDark = preferDark;
     }
+}
 
-    gboolean preferDark = FALSE;
-    char* theme         = NULL;
-    g_object_get(s, "gtk-application-prefer-dark-theme", &preferDark, "gtk-theme-name", &theme, NULL);
-    // GTK loads GTK_THEME in place of the setting
-    const char* env = g_getenv("GTK_THEME");
-    bool dark       = preferDark || themeNameDark(env && *env ? env : theme);
-    g_free(theme);
-    return dark;
+static void readSystemTheme(GtkSettings* s)
+{
+    g_free(systemTheme);
+    g_object_get(s, "gtk-theme-name", &systemTheme, NULL);
 }
 
 CxUiThemeMode _cxuiGtk4SystemTheme(void)
 {
     if (!systemKnown) {
-        systemDark  = gtk4ReadSystemDark();
+        GtkSettings* s = gtk_settings_get_default();
+        readSystemScheme(s);
+        readSystemTheme(s);
         systemKnown = true;
     }
-    return systemDark ? CXUI_Theme_Dark : CXUI_Theme_Light;
+    // GTK loads GTK_THEME in place of the setting
+    const char* env = g_getenv("GTK_THEME");
+    return systemSchemeDark || themeDarkWord(env && *env ? env : systemTheme) ? CXUI_Theme_Dark : CXUI_Theme_Light;
 }
 
-// Only a window with a mode of its own changes the process-wide setting.
-static void gtk4ApplyTheme(CxUiWindow* w, bool dark)
+static void gtk4WriteTheme(bool dark)
 {
-    if (!w || w->_theme == CXUI_Theme_System)
-        return;
-    _cxuiGtk4SystemTheme();   // read before it is overwritten
-
     GtkSettings* s = gtk_settings_get_default();
     writing        = true;
+    // A theme that is dark itself stays dark whatever the scheme says. The name is only written when
+    // it has to change, because GTK doesn't pass on the system's changes to it after that.
+    char* want = dark ? g_strdup(systemTheme) : themeNameLight(systemTheme);
+    char* have = NULL;
+    g_object_get(s, "gtk-theme-name", &have, NULL);
+    if (want && g_strcmp0(want, have) != 0)
+        g_object_set(s, "gtk-theme-name", want, NULL);
+    g_free(have);
+    g_free(want);
+
     if (schemeIsEnum(s))
         g_object_set(s, "gtk-interface-color-scheme", dark ? CXUI_GTK_SCHEME_DARK : CXUI_GTK_SCHEME_LIGHT, NULL);
     else
@@ -106,15 +141,29 @@ static void gtk4ApplyTheme(CxUiWindow* w, bool dark)
     writing = false;
 }
 
+// Only a window with a mode of its own changes the process-wide settings.
+static void gtk4ApplyTheme(CxUiWindow* w, bool dark)
+{
+    if (!w || w->_theme == CXUI_Theme_System)
+        return;
+    _cxuiGtk4SystemTheme();   // read before it is overwritten
+    appliedMode = dark ? MODE_DARK : MODE_LIGHT;
+    gtk4WriteTheme(dark);
+}
+
 static void onSettingChanged(GObject* obj, GParamSpec* pspec, gpointer ud)
 {
-    unused_noeval(obj);
-    unused_noeval(pspec);
     unused_noeval(ud);
     if (writing)
         return;
-    systemDark  = gtk4ReadSystemDark();
-    systemKnown = true;
+    _cxuiGtk4SystemTheme();
+    // only the one that changed: the other may be what cxui set
+    if (strcmp(pspec->name, "gtk-theme-name") == 0)
+        readSystemTheme(GTK_SETTINGS(obj));
+    else
+        readSystemScheme(GTK_SETTINGS(obj));
+    if (appliedMode != MODE_NONE)
+        gtk4WriteTheme(appliedMode == MODE_DARK);   // the new theme may be of the other mode
     _cxuiNativeEnter();
     _cxuiSystemThemeChanged();
     _cxuiNativeLeave();
@@ -129,10 +178,10 @@ void _cxuiGtk4ThemeWatch(bool on)
         g_signal_handlers_disconnect_by_func(s, G_CALLBACK(onSettingChanged), NULL);
         return;
     }
-    static const char* const props[] = { "notify::gtk-interface-color-scheme",
-                                         "notify::gtk-application-prefer-dark-theme", "notify::gtk-theme-name" };
-    for (int i = schemeIsEnum(s) ? 0 : 1; i < (schemeIsEnum(s) ? 1 : 3); i++)
-        g_signal_connect(s, props[i], G_CALLBACK(onSettingChanged), NULL);
+    g_signal_connect(s, schemeIsEnum(s) ? "notify::gtk-interface-color-scheme"
+                                        : "notify::gtk-application-prefer-dark-theme",
+                     G_CALLBACK(onSettingChanged), NULL);
+    g_signal_connect(s, "notify::gtk-theme-name", G_CALLBACK(onSettingChanged), NULL);
 }
 
 void _cxuiGtk4WindowSetDark(CxUiPeer* p, bool dark)
