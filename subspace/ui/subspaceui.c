@@ -91,7 +91,7 @@ _objinit_guaranteed bool SubspaceUI_init(_In_ SubspaceUI* self)
 
 bool SubspaceUI_initialize(_In_ SubspaceUI* self)
 {
-    if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
+    if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace", .appId = _S"subspace" }))
         return false;
     styleControls();
 

@@ -142,7 +142,18 @@ else()
         linux/linux.c
         linux/process.c
         linux/uimenu.c
-        linux/updaterun.c)
+        linux/updaterun.c
+        ${CMAKE_CURRENT_BINARY_DIR}/resources.c)
+
+    find_package(PkgConfig REQUIRED)
+    pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/resources.c
+        COMMAND ${GLIB_COMPILE_RESOURCES} --generate-source --sourcedir=${TOP_SOURCE_DIR}/site
+            --target=${CMAKE_CURRENT_BINARY_DIR}/resources.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/linux/subspace.gresource.xml
+        DEPENDS linux/subspace.gresource.xml ${TOP_SOURCE_DIR}/site/icon.svg
+        VERBATIM)
 endif()
 
 add_executable(subspace
@@ -334,7 +345,6 @@ if(WIN32)
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
     target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
 else()
-    find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.14)
     target_link_libraries(subspace PkgConfig::GTK4 m)
     # or GTK would use our zlib, libpng, and libjpeg instead of its own

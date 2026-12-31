@@ -46,7 +46,7 @@ void fatalError(strref msg, bool oserr)
     fprintf(stderr, "%s\n", strC(text));
 
     // the UI may not have started yet
-    if (cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
+    if (cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace", .appId = _S"subspace" }))
         cxuiMessageBox(&(CxUiMessageBoxDesc){ .title = _S"Subspace",
                                               .text  = text,
                                               .kind  = CXUI_MB_Error });
@@ -112,6 +112,11 @@ int64 toLocalTime(int64 time)
 
 static bool openURI(const char* uri)
 {
+    // GIO needs a helper program to start others, which isn't where the AppImage's GLib looks for it
+    char* argv[] = { "xdg-open", (char*)uri, NULL };
+    if (g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL))
+        return true;
+
     GError* err = NULL;
     bool ret    = g_app_info_launch_default_for_uri(uri, NULL, &err);
     if (!ret)
@@ -143,9 +148,11 @@ bool openURL(strref url)
 
 void styleControls(void)
 {
-    // the class of the windows, by which a desktop finds the icon
-    g_set_prgname("subspace");
     g_set_application_name("Subspace");
+
+    // the AppImage isn't installed, so no theme has the icon that the windows ask for by name
+    gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(gdk_display_get_default()),
+                                     "/subspace/icons");
 
     // GTK's own buttons are much larger than those of other platforms, which the pages are laid out for
     GtkCssProvider* css = gtk_css_provider_new();
