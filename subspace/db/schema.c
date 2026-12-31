@@ -45,7 +45,14 @@ static bool dbCreateRuns(sqlite3* db)
                      "origin TEXT NOT NULL DEFAULT '',"
                      // if it continues from an older save of another run, which one, and the savepoint
                      "fromuid TEXT NOT NULL DEFAULT '',"
-                     "frompoint INTEGER NOT NULL DEFAULT 0"
+                     "frompoint INTEGER NOT NULL DEFAULT 0,"
+                     // what the user says about it, and when each was last changed
+                     "category TEXT NOT NULL DEFAULT '',"
+                     "category_time INTEGER NOT NULL DEFAULT 0,"
+                     "notes TEXT NOT NULL DEFAULT '',"
+                     "notes_time INTEGER NOT NULL DEFAULT 0,"
+                     // how many entries of its combat log the user has deleted
+                     "combat_removed INTEGER NOT NULL DEFAULT 0"
                      ")",
                      NULL,
                      NULL,
@@ -72,6 +79,20 @@ static bool dbCreateRuns(sqlite3* db)
         logStr(Error, _S"Failed to create runs table");
 
     return ret;
+}
+
+// The categories that the user has made. A run has the name of its own, so that can be one that isn't here.
+static bool dbCreateCategories(sqlite3* db)
+{
+    if (sqlite3_exec(db,
+                     "CREATE TABLE categories (name TEXT NOT NULL PRIMARY KEY COLLATE NOCASE) WITHOUT ROWID",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create categories table");
+        return false;
+    }
+    return true;
 }
 
 static bool dbCreateSectors(sqlite3* db)
@@ -301,7 +322,7 @@ bool dbCreateSchema(sqlite3* db)
     bool ret = false;
 
     if (!dbCreateRuns(db) || !dbCreateSectors(db) || !dbCreateBeacons(db) || !dbCreateSaves(db) ||
-        !dbCreateLog(db) || !dbCreateCombatLog(db))
+        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db))
         return false;
 
     if (sqlite3_exec(db, "CREATE TABLE subspace (ver INT)", NULL, NULL, NULL) != SQLITE_OK)
@@ -448,7 +469,7 @@ static bool dbUpgradeFromV0(sqlite3* db, int* destver)
 {
     // version 0 only has subspace table; create the rest
     if (!dbCreateRuns(db) || !dbCreateSectors(db) || !dbCreateBeacons(db) || !dbCreateSaves(db) ||
-        !dbCreateLog(db) || !dbCreateCombatLog(db))
+        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db))
         return false;
 
     // special case; this function upgrades stright to the current version and does not step through
@@ -564,7 +585,12 @@ static bool dbUpgradeFromV8(sqlite3* db, int* destver)
     static const char* columns[] = { "uid TEXT NOT NULL DEFAULT ''",
                                      "origin TEXT NOT NULL DEFAULT ''",
                                      "fromuid TEXT NOT NULL DEFAULT ''",
-                                     "frompoint INTEGER NOT NULL DEFAULT 0" };
+                                     "frompoint INTEGER NOT NULL DEFAULT 0",
+                                     "category TEXT NOT NULL DEFAULT ''",
+                                     "category_time INTEGER NOT NULL DEFAULT 0",
+                                     "notes TEXT NOT NULL DEFAULT ''",
+                                     "notes_time INTEGER NOT NULL DEFAULT 0",
+                                     "combat_removed INTEGER NOT NULL DEFAULT 0" };
     bool ret   = true;
     string sql = 0;
 
@@ -574,7 +600,7 @@ static bool dbUpgradeFromV8(sqlite3* db, int* destver)
     }
     strDestroy(&sql);
 
-    return ret && dbCreateRunIdIndex(db) && dbUpgradeV8RunIds(db);
+    return ret && dbCreateRunIdIndex(db) && dbUpgradeV8RunIds(db) && dbCreateCategories(db);
 }
 
 static bool dbUpgradeOnce(sqlite3* db, int* ver)

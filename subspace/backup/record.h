@@ -9,7 +9,7 @@ typedef struct sqlite3 sqlite3;
 typedef struct BackupRun BackupRun;
 
 // Goes up when the print of a run is made of something else
-#define RECORD_PRINTS 2
+#define RECORD_PRINTS 3
 
 // A run in the database, and what tells whether it changed since it was last backed up
 typedef struct RunPrint {
