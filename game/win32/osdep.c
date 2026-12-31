@@ -83,6 +83,11 @@ bool osCanReadExclusive(const char* fn)
     return true;
 }
 
+void osSetWindowIcon()
+{
+    // it's in the executable
+}
+
 bool osWriteFile(const char* fn, uint8_t* buf, size_t sz)
 {
     bool ret     = false;

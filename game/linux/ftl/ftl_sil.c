@@ -1,5 +1,22 @@
 #include "ftl/sil.h"
 
+INITWRAP(mem_alloc);
+Symbol SYM(mem_alloc) = {
+    SYMNAME("mem_alloc"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "mem_alloc" }, { 0 } }
+};
+FuncInfo FUNCINFO(mem_alloc) = { .rettype = RET_PTR, .args = { ARG_PTR, ARG_INT, ARG_INT } };
+
+Symbol SYM(window_icon) = {
+    SYMNAME("window_icon"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "window_icon" }, { 0 } }
+};
+
+Symbol SYM(window_icon_len) = {
+    SYMNAME("window_icon_len"),
+    .find = { { .type = SYMBOL_FIND_EXPORT, .name = "window_icon_len" }, { 0 } }
+};
+
 INITWRAP(texture_lock_readonly);
 Symbol SYM(texture_lock_readonly) = {
     SYMNAME("texture_lock_readonly"),

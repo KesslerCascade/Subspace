@@ -176,7 +176,8 @@ else()
         linux/patch/patch_osdep.c
         linux/patch/patch_sil.c
         linux/osdep.c
-        linux/start.c)
+        linux/start.c
+        linux/windowicon.c)
 endif()
 
 add_cxautogen(hook/moduleinfo.cxh)

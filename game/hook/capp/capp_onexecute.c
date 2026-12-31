@@ -3,6 +3,7 @@
 #include "ftl/misc.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
+#include "osdep.h"
 #include "subspacegame.h"
 
 // ---- Hooks ----------------
@@ -13,6 +14,7 @@ int subspace_CApp_OnExecute_pre(CApp* self)
     theApp = self;
 
     sscmain2();   // run secondary main function
+    osSetWindowIcon();
 
     return 1;   // we do want to execute the original CApp::OnExecute
 }
