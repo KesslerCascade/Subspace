@@ -45,6 +45,8 @@
     "settings_close": "&Schließen",
     "settings_setup": "Allgemein",
     "settings_lang": "Sprache:",
+    "settings_colorblind": "Farbenblindfreundliche Diagramme",
+    "settings_colorblind_tip": "Verwendet Farben, die leichter zu unterscheiden sind, in den Diagrammen für Schrott und Hüllenschaden und im Übersichtsbild.",
     "langconfirm_title": "Sprache von Subspace ändern",
     "langconfirm": "Um die Sprache zu ändern, muss die Oberfläche neu geladen werden. Möchtest du das jetzt tun?",
     "settings_ftl_loc": "Speicherort von FTL",

@@ -45,6 +45,8 @@
     "settings_close": "&Fermer",
     "settings_setup": "Configuration",
     "settings_lang": "Langue :",
+    "settings_colorblind": "Graphiques adaptés aux daltoniens",
+    "settings_colorblind_tip": "Utilise des couleurs plus faciles à distinguer dans les graphiques de la ferraille et des dégâts à la coque, et dans l'image du résumé.",
     "langconfirm_title": "Changement de langue de Subspace",
     "langconfirm": "Pour changer de langue, l'interface doit être rechargée. Voulez-vous le faire maintenant ?",
     "settings_ftl_loc": "Emplacement de FTL",

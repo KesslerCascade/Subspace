@@ -45,6 +45,8 @@
     "settings_close": "&Cerrar",
     "settings_setup": "General",
     "settings_lang": "Idioma:",
+    "settings_colorblind": "Gráficos aptos para daltónicos",
+    "settings_colorblind_tip": "Usa colores más fáciles de distinguir en los gráficos de restos y de daños al casco, y en la imagen del resumen.",
     "langconfirm_title": "Cambio de idioma de Subspace",
     "langconfirm": "Para cambiar el idioma hay que volver a cargar la interfaz. ¿Quieres hacerlo ahora?",
     "settings_ftl_loc": "Ubicación de FTL",
