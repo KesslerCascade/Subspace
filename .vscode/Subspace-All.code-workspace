@@ -31,6 +31,9 @@
 		{
 			"name": ".github",
 			"path": "../.github"
+		},
+		{
+			"path": "../site"
 		}
 	],
 	"settings": {
