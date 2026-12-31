@@ -32,8 +32,8 @@ static const struct {
     [COL_Name]         = { _S"runhistory_col_shipname", 120 },
     [COL_Sector]       = { _S"runhistory_col_sector", 55 },
     [COL_Beacon]       = { _S"restore_col_beacon", 80 },
-    [COL_Unlocked]     = { _S"restore_col_unlocked", 125 },
-    [COL_Achievements] = { _S"restore_col_achievements", 115 },
+    [COL_Unlocked]     = { _S"restore_col_unlocked", 145 },
+    [COL_Achievements] = { _S"restore_col_achievements", 95 },
 };
 
 typedef struct Chooser {

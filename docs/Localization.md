@@ -8,7 +8,7 @@ Since the contents of the `data` directory override the files in subspace.dat, t
 
 ## Adding a language
 
-To add a language, start with copying the `en-us.json` file to `[yourlang].json`, where [yourlang] is te ISO 639 language code, with an optional country code if there are regional variations.
+To add a language, start with copying the `en-us.json` file to `[yourlang].json`, where [yourlang] is the ISO 639 language code, with an optional country code if there are regional variations. If FTL has the language too, use the code of its own file (`text-fr.xml` is `fr`): Subspace then shows FTL's names of ships, weapons, sectors, and so on in that language as well.
 
 Then, add an entry to `languages.json` to map the language code (which should be the name of your new file without the .json extension) to the display name.
 
@@ -19,3 +19,13 @@ After restarting Subspace, your new language should appear in the list of langua
 This is as simple as editing the json file to enter the appropriate text for the new language. The English file can be used as a reference for which strings are needed.
 
 If new strings are added, the en-us language is used as a fallback for any missing translations.
+
+- Translate what a text means where it is shown, not word for word. The names Subspace and FTL stay as they are.
+- Use FTL's own words for what is in the game, such as scrap, beacon, or hull, if FTL is translated into the language.
+- `${string}` and `${int}` are replaced by names and numbers. When a text has several of the same kind, they are filled in from the first to the last; to change their order, number them: `${string2} (${string1})`.
+- `&` marks the letter that is pressed with Alt to choose a button or a menu item. Pick a letter without an accent, and don't use one twice in a window or a menu.
+- `\n` starts a new line. Keep it where the English text has it.
+
+## Testing
+
+Esperanto and Pig Latin are for testing: Pig Latin has longer texts than English, which shows where they don't fit. It is only in development builds; releases leave it out.
