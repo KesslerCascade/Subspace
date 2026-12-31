@@ -13,6 +13,7 @@
 #include "ftl/shipgraph.h"
 #include "ftl/worldmanager.h"
 #include "input/keybinds.h"
+#include "lang.h"
 #include "log/gamelog.h"
 #include "osdep.h"
 #include "patch/patchlist.h"
@@ -89,7 +90,7 @@ void practiceRenderNotice(void)
     float y = 8;
 
     CSurface_GL_SetColor(color);
-    basic_string_set(&tmp, "Practice Mode");
+    basic_string_set_str(&tmp, langGet(_S"game_practicemode", _S"Practice Mode"));
     sz = easy_print(13, x, y, &tmp);
     y  = sz.y;
     basic_string_destroy(&tmp);

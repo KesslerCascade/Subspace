@@ -1,5 +1,6 @@
 #include "ftl/stdlib.h"
 
+#include <cx/format.h>
 #include <math.h>
 #include "timewarp.h"
 
@@ -13,6 +14,7 @@
 #include "input/keybinds.h"
 #include "patch/patchlist.h"
 #include "control.h"
+#include "lang.h"
 #include "subspacegame.h"
 
 static double frameStart;   // when the first step of the current frame began
@@ -259,14 +261,17 @@ void timeWarpRender()
         }
         textcolor.a *= fade;
 
-        char buf[64];
+        string text = 0;
         if (gs.timeWarpActive)
-            ftl_snprintf(buf, sizeof(buf), "Time Warp: %gx", gs.warpFactor);
+            strFormat(&text,
+                      langGet(_S"game_timewarp", _S"Time Warp: ${float}x"),
+                      stvar(float32, gs.warpFactor));
         else
-            strcpy(buf, "Time Warp: Canceled!");
+            strDup(&text, langGet(_S"game_timewarp_canceled", _S"Time Warp: Canceled!"));
 
         basic_string tmp;
-        basic_string_set(&tmp, buf);
+        basic_string_set_str(&tmp, text);
+        strDestroy(&text);
         CSurface_GL_SetColor(textcolor);
         easy_printCenter(TIMEWARP_FONT, 640, 535, &tmp);
         basic_string_destroy(&tmp);

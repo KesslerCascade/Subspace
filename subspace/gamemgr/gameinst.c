@@ -19,6 +19,7 @@
 #include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
+#include "lang/lang.h"
 #include "ui/subspaceui.h"
 #include "process.h"
 #include "version.h"
@@ -239,6 +240,8 @@ void GameInst_onGameReady(_In_ GameInst* self, ControlClient* client)
         ssdSet(self->ss->settings, epath, true, stvar(bool, feat->available));
         strDestroy(&epath);
     }
+
+    langSend(ss, client);
 
     // give it the clear to start
     ControlMsg* msg = controlMsgCreate(_S"ClearToStart");

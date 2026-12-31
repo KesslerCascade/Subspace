@@ -16,6 +16,7 @@ extern SaveDataModule SeededRuns_savedata;
 
 // Whether the current run is a stable one. It remains one if the feature is turned off.
 bool seededRunActive(void);
+void seededRunFormatSeed(string* out, int seed, bool stable);   // the text to show for a seed
 
 // Adds what the main process should know to a message about a new or loaded game
 void seededRunDescribe(ControlMsg* msg);

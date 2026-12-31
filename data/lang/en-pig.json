@@ -476,5 +476,21 @@
     "editrun_combat_confirm": "Oday ouyay antway otay eleteday ethay ombatcay oglay ofway isthay unray? Isthay an'tcay ebay undoneway. Everythingway elseway aboutway ethay unray isway eptkay.",
     "editrun_combat_confirm_many": "Oday ouyay antway otay eleteday ethay ombatcay ogslay ofway esethay ${int} unsray? Isthay an'tcay ebay undoneway. Everythingway elseway aboutway ethay unsray isway eptkay.",
     "runhistory_delete_many_confirm": "Autioncay! Eletingday esethay ${int} unsray illway ermanentlypay emoveray eirthay informationway omfray ethay atabaseday! Areway ouyay uresay ouyay antway otay oday isthay?",
-    "runhistory_delete_many_kept": "Areway ouyay uresay ouyay antway otay eleteday esethay ${int} unsray? Eythay ancay ebay estoredray omfray ethay ackupsbay orfay 30 aysday."
+    "runhistory_delete_many_kept": "Areway ouyay uresay ouyay antway otay eleteday esethay ${int} unsray? Eythay ancay ebay estoredray omfray ethay ackupsbay orfay 30 aysday.",
+    "game_timewarp": "Imetay Arpway: ${float}x",
+    "game_timewarp_canceled": "Imetay Arpway: Anceledcay!",
+    "game_weapontraining": "Eaponway Ainingtray",
+    "game_weapontraining_unmanned": "Eaponway Ainingtray: Unmannedway!",
+    "game_weapontraining_complete": "Eaponway Ainingtray: Ompletecay!",
+    "game_weapontraining_canceled": "Eaponway Ainingtray: Anceledcay!",
+    "game_weapontraining_nosystem": "Eaponway Ainingtray: Onay eaponway emsystay!",
+    "game_weapontraining_maximum": "Eaponway Ainingtray: Alreadyway atway aximummay!",
+    "game_practicemode": "Acticepray Odemay",
+    "game_seed": "Eedsay: ${string}",
+    "game_seed_random": "Eedsay: Andomray (S)",
+    "game_fps": "FPSay: ${int}",
+    "game_fps_warp": "FPSay: ${int} (${int})",
+    "game_disconnected": "ARNINGWAY! Ubspacesay isway isconnectedday!",
+    "game_notrecording": "Unray ackertray isway OTNAY ecordingray ataday.",
+    "game_overlay_failed": "Odmay overlayway ouldcay otnay ebay oadedlay, unningray unmoddedway."
 }

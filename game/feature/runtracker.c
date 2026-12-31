@@ -13,6 +13,7 @@
 #include "ftl/shipmanager.h"
 #include "ftl/shipobject.h"
 #include "ftl/weaponsystem.h"
+#include "lang.h"
 #include "patch/patchlist.h"
 
 static bool recording = false;
@@ -58,12 +59,14 @@ bool runTrackerRenderWarning(void)
     float y = 5;
 
     CSurface_GL_SetColor(color);
-    basic_string_set(&tmp, "WARNING! Subspace is disconnected!");
+    basic_string_set_str(&tmp,
+                         langGet(_S"game_disconnected", _S"WARNING! Subspace is disconnected!"));
     sz = easy_printRightAlign(1, x, y, &tmp);
     y  = sz.y;
     basic_string_destroy(&tmp);
 
-    basic_string_set(&tmp, "Run tracker is NOT recording data.");
+    basic_string_set_str(&tmp,
+                         langGet(_S"game_notrecording", _S"Run tracker is NOT recording data."));
     easy_printRightAlign(1, x, y, &tmp);
     basic_string_destroy(&tmp);
 

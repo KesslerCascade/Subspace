@@ -57,7 +57,7 @@ int entryPoint()
     netInit();
 
     if (settings.port == 0 || settings.cookie == 0) {
-        osShowError("This executible is not intended to be run directly. "
+        osShowError("This executable is not intended to be run directly. "
                     "Please launch the main Subspace program to run the game.");
         return 1;
     }

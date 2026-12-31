@@ -143,6 +143,7 @@ add_executable(subspacegame
     control/cmds/cmdcleartostart.c
     control/cmds/cmdenablefeature.c
     control/cmds/cmdfeaturesettings.c
+    control/cmds/cmdlanguage.c
     control/cmds/cmdloadpractice.c
     control/cmds/cmdruntrackerupd.c
     control/cmds/cmdsaveandquit.c
@@ -271,6 +272,7 @@ add_executable(subspacegame
     util/lcg.c
     util/savedata.c
     patch/patch.c
+    lang.c
     subspacegame.c
     version.c
     ${SHARED_SOURCE_DIR}/control.c

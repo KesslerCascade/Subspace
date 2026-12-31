@@ -1,5 +1,6 @@
 #include "seededruns.h"
 
+#include <cx/format.h>
 #include <cx/math/pcg.h>
 
 #include <stddef.h>
@@ -17,6 +18,7 @@
 #include "ftl/starmap.h"
 #include "ftl/storebox.h"
 #include "ftl/worldmanager.h"
+#include "lang.h"
 #include "log/gamelog.h"
 #include "patch/patchlist.h"
 
@@ -205,22 +207,31 @@ void seededRunDescribe(ControlMsg* msg)
     cfieldSet(msg, _S"ae", bool, Settings_GetDlcEnabled());
 }
 
+void seededRunFormatSeed(string* out, int seed, bool stable)
+{
+    string num = 0;
+    strFormat(&num, _S"${string}${int}", stvar(strref, stable ? _S"S-" : NULL), stvar(int32, seed));
+    strFormat(out, langGet(_S"game_seed", _S"Seed: ${string}"), stvar(string, num));
+    strDestroy(&num);
+}
+
 void seededRunRenderHangar(void)
 {
     SeededRunsSettings* settings = SeededRuns_feature.settings;
     if (!SeededRuns_feature.enabled || (settings->seed == 0 && !settings->stable))
         return;
 
-    char buf[32];
+    string line = 0;
     if (settings->seed == 0)
-        snprintf(buf, sizeof(buf), "Seed: Random (S)");
+        strDup(&line, langGet(_S"game_seed_random", _S"Seed: Random (S)"));
     else
-        snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S-" : "", settings->seed);
+        seededRunFormatSeed(&line, settings->seed, settings->stable);
 
     // left of the difficulty, where no tooltip covers it
     GL_Color color = { 1, 0.86f, 0.67f, 1 };
     basic_string text;
-    basic_string_set(&text, buf);
+    basic_string_set_str(&text, line);
+    strDestroy(&line);
     CSurface_GL_SetColor(color);
     easy_printRightAlign(HANGAR_FONT, HANGAR_X, HANGAR_Y, &text);
     basic_string_destroy(&text);

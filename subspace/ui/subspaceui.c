@@ -172,8 +172,7 @@ void SubspaceUI_stop(_In_ SubspaceUI* self)
     cxuiCallSync(closureCreate(uiStopFunc, stvar(object, self)));
     self->started = false;
 
-    objRelease(&self->ss->lang);
-    strDestroy(&self->ss->langid);
+    langUnload(self->ss);
 }
 
 void SubspaceUI_destroy(_In_ SubspaceUI* self)

@@ -11,6 +11,7 @@ DECLCMD(BindKey);
 DECLCMD(SaveAndQuit);
 DECLCMD(RunTrackerUpd);
 DECLCMD(LoadPractice);
+DECLCMD(Language);
 
 #define REGCMD(cmdname) controlClientRegister(_S #cmdname, cmd##cmdname)
 
@@ -23,6 +24,7 @@ void registerCmds()
     REGCMD(SaveAndQuit);
     REGCMD(RunTrackerUpd);
     REGCMD(LoadPractice);
+    REGCMD(Language);
 
 #ifdef SUBSPACE_TEST
     registerTestCmds();

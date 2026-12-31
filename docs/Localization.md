@@ -26,6 +26,15 @@ If new strings are added, the en-us language is used as a fallback for any missi
 - `&` marks the letter that is pressed with Alt to choose a button or a menu item. Pick a letter without an accent, and don't use one twice in a window or a menu.
 - `\n` starts a new line. Keep it where the English text has it.
 
+### Texts in the game
+
+The texts whose names start with `game_` are shown in FTL's own window, and drawn with FTL's fonts.
+
+- FTL 1.6.7 and older have no accented letters in the font of `game_practicemode`, `game_seed`, and `game_seed_random`, so leave accents out there. The other fonts have those of Western European languages.
+- Use an ordinary space, not a no-break one, which the old fonts don't have either.
+- Keep them short, as they are shown while playing.
+- `${float}` in `game_timewarp` is the speed.
+
 ## Testing
 
 Esperanto and Pig Latin are for testing: Pig Latin has longer texts than English, which shows where they don't fit. It is only in development builds; releases leave it out.

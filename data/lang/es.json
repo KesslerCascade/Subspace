@@ -656,5 +656,21 @@
     "tweaks_creditsfile_type": "Música Ogg Vorbis",
     "tweaks_creditsfile_title": "Elegir la música de los créditos",
     "tweaks_creditsfile_noqs": "Requiere la función Mods (Quantum Slipstream).",
-    "tweaks_creditsfile_bad": "El archivo Ogg Vorbis no es válido o no se puede leer."
+    "tweaks_creditsfile_bad": "El archivo Ogg Vorbis no es válido o no se puede leer.",
+    "game_timewarp": "Distorsión temporal: ${float}x",
+    "game_timewarp_canceled": "Distorsión temporal: ¡detenida!",
+    "game_weapontraining": "Entrenamiento de armas",
+    "game_weapontraining_unmanned": "Entrenamiento de armas: ¡sin tripulante!",
+    "game_weapontraining_complete": "Entrenamiento de armas: ¡completado!",
+    "game_weapontraining_canceled": "Entrenamiento de armas: ¡detenido!",
+    "game_weapontraining_nosystem": "Entrenamiento de armas: ¡sin sistema!",
+    "game_weapontraining_maximum": "Entrenamiento de armas: ¡ya está al máximo!",
+    "game_practicemode": "Modo practica",
+    "game_seed": "Semilla: ${string}",
+    "game_seed_random": "Semilla: aleatoria (S)",
+    "game_fps": "FPS: ${int}",
+    "game_fps_warp": "FPS: ${int} (${int})",
+    "game_disconnected": "¡ATENCIÓN! ¡Subspace está desconectado!",
+    "game_notrecording": "El seguimiento de partidas NO registra nada.",
+    "game_overlay_failed": "No se han podido cargar los mods. El juego se inicia sin ellos."
 }

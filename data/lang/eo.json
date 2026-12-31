@@ -476,5 +476,12 @@
     "editrun_combat_confirm": "Ĉu vi volas forigi la batalan protokolon de ĉi tiu ludo? Tio ne estas malfarebla. Ĉio alia pri la ludo restas.",
     "editrun_combat_confirm_many": "Ĉu vi volas forigi la batalajn protokolojn de ĉi tiuj ${int} ludoj? Tio ne estas malfarebla. Ĉio alia pri la ludoj restas.",
     "runhistory_delete_many_confirm": "Atentu! Forigi ĉi tiujn ${int} ludojn daŭre forigos iliajn informojn el la datumbazo! Ĉu vi certe volas fari tion?",
-    "runhistory_delete_many_kept": "Ĉu vi certe volas forigi ĉi tiujn ${int} ludojn? Ili povas esti restaŭritaj el la savkopioj dum 30 tagoj."
+    "runhistory_delete_many_kept": "Ĉu vi certe volas forigi ĉi tiujn ${int} ludojn? Ili povas esti restaŭritaj el la savkopioj dum 30 tagoj.",
+    "game_timewarp": "Tempodistordo: ${float}x",
+    "game_timewarp_canceled": "Tempodistordo: Nuligita!",
+    "game_weapontraining": "Armila Trejnado",
+    "game_weapontraining_complete": "Armila Trejnado: Finita!",
+    "game_weapontraining_canceled": "Armila Trejnado: Nuligita!",
+    "game_seed": "Semo: ${string}",
+    "game_seed_random": "Semo: Hazarda (S)"
 }

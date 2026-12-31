@@ -152,7 +152,7 @@ int controlStartupHandshake(ControlState* cs)
         osShowError("Main subspace program did not respond");
         break;
     case RLC_Error:
-        osShowError("An unexpected communication error occured");
+        osShowError("An unexpected communication error occurred");
         break;
     case RLC_Exit:
         break;
