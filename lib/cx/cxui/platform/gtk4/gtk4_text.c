@@ -540,6 +540,9 @@ void _cxuiGtk4TextSetColors(CxUiPeer* p, const CxUiTextColors* c)
         strAppend(&t->colorCss, _S"; caret-color: ");
         _cxuiGtk4CssColor(&t->colorCss, c->text);
         strAppend(&t->colorCss, _S"; }\n");
+        // no list here, as what follows would only count for its last part
+        if (t->area)
+            strFormat(&sel, _S".cxui-t${uint} textview text", stvar(uint32, t->id));
         strAppend(&t->colorCss, sel);
         strAppend(&t->colorCss, _S" > placeholder { color: ");
         _cxuiGtk4CssColor(&t->colorCss, c->cue);

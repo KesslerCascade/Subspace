@@ -6,7 +6,7 @@
 [subrepo]
 	remote = https://github.com/Number5ix/cx.git
 	branch = master
-	commit = 9c5b65177480136731e189a07fbe6fe0722bb11d
+	commit = 7f7eb02025cf0de25871945f1759d95ef99ca609
 	parent = 28ca771b3fdb53021841c391ecdb7be5f8aab785
 	method = merge
 	cmdver = 0.4.9
