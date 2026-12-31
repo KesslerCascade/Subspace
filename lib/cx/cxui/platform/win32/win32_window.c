@@ -556,9 +556,15 @@ void _cxuiWin32WindowRaise(CxUiPeer* p, strref token)
     SetForegroundWindow(hwnd);
 }
 
+// Left to itself, Windows may activate another program's window instead of the owner, such as after a
+// dialog that had one of its own.
 void _cxuiWin32WindowHide(CxUiPeer* p)
 {
-    ShowWindow(((Win32Window*)p)->hwnd, SW_HIDE);
+    HWND hwnd  = ((Win32Window*)p)->hwnd;
+    HWND owner = GetWindow(hwnd, GW_OWNER);
+    if (owner && GetActiveWindow() == hwnd && IsWindowVisible(owner) && IsWindowEnabled(owner))
+        SetActiveWindow(owner);
+    ShowWindow(hwnd, SW_HIDE);
 }
 
 void _cxuiWin32WindowSetTitle(CxUiPeer* p, strref title)

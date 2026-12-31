@@ -5958,6 +5958,67 @@ static int test_cxuid_owned(void)
     return ret;
 }
 
+// ---- activation after a popup of a popup ----
+
+typedef struct UiNestTest {
+    CxUiWindow* main;
+    CxUiWindow* list;
+    CxUiWindow* edit;
+    bool listActive;
+    bool mainActive;
+} UiNestTest;
+
+static bool uiNestIsActive(CxUiWindow* w)
+{
+    bool active = false;
+    return !cxuiTestWindowActive(w, &active) || active;
+}
+
+static CxUiResult uiNestEndEdit(stvlist* cvars, CxUiTimerEvent* ev)
+{
+    cxuiWindowEndPopup(((UiNestTest*)stvlAtPtr(cvars, 0))->edit, 1);
+    cxuiTimerStop(ev->timer);
+    return CXUI_Default;
+}
+
+static bool uiNestRun(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiNestTest* t = stvlAtPtr(cvars, 0);
+    t->main = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui nested popup test", .size = { 400, 300 } });
+    t->list = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui first popup", .size = { 300, 200 } });
+    t->edit = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui second popup", .size = { 200, 100 } });
+    cxuiWindowShow(t->main, CXUI_SHOW_Normal);
+    cxuiWindowShowModal(t->list, t->main, NULL);
+    CxUiTimer* timer = cxuiTimerCreate(timeMS(100), 0, uiNestEndEdit, stvar(ptr, t));
+    cxuiTimerStart(timer);
+    cxuiWindowPopup(t->edit, t->list);
+    objRelease(&timer);
+    t->listActive = uiNestIsActive(t->list);
+    cxuiWindowClose(t->list);
+    t->mainActive = uiNestIsActive(t->main);
+    return true;
+}
+
+// Each popup gives activation back to the window it belongs to, also one that had a popup itself.
+static int test_cxuid_nested(void)
+{
+    UI_START_NATIVE();
+    UiNestTest t = { 0 };
+    cxuiCallSync(closureCreate(uiNestRun, stvar(ptr, &t)));
+    cxuiShutdown();
+    objRelease(&t.main);
+    objRelease(&t.list);
+    objRelease(&t.edit);
+#if defined(_PLATFORM_WIN)
+    // Elsewhere the window manager decides, later.
+    if (!t.listActive || !t.mainActive)
+        TEST_FAIL(1, _SL("the first popup active after the second ${int}, the main window after the first ${int}"),
+                  stvar(int32, t.listActive), stvar(int32, t.mainActive));
+#endif
+    return 0;
+}
+
 // ---- a window realized without being shown ----
 
 static bool uiHiddenBuild(stvlist* cvars, stvlist* args)
@@ -6491,6 +6552,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "filedialog", test_cxuid_filedialog },
     { "colordialog", test_cxuid_colordialog },
     { "owned", test_cxuid_owned },
+    { "nested", test_cxuid_nested },
     { "hidden", test_cxuid_hidden },
     { "idle", test_cxuid_idle },
     { "canvasinput", test_cxuid_canvasinput },

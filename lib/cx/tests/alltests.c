@@ -1252,6 +1252,7 @@ static const testspec tests[] = {
     { "cxui: Display File Dialogs", "cxuidisplaytest", "filedialog" },
     { "cxui: Display Color Dialog", "cxuidisplaytest", "colordialog" },
     { "cxui: Display Owned Windows", "cxuidisplaytest", "owned" },
+    { "cxui: Display Nested Popups", "cxuidisplaytest", "nested" },
     { "cxui: Display Hidden Window", "cxuidisplaytest", "hidden" },
     { "cxui: Display Idle", "cxuidisplaytest", "idle" },
     { "cxui: Display Canvas Input", "cxuidisplaytest", "canvasinput" },
