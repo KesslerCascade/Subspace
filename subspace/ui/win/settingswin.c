@@ -19,7 +19,11 @@
 #include "ui/subspaceui.h"
 #include "ui/win/mainwin.h"
 
+#ifdef _PLATFORM_WIN
 #define LIST_WIDTH 165
+#else
+#define LIST_WIDTH 205   // the system's font is wider
+#endif
 
 static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
 {
@@ -114,7 +118,7 @@ bool SettingsWin_make(_In_ SettingsWin* self)
 
     self->win = cxuiWindowCreate(
         &(CxUiWindowDesc){ .title  = langGet(self->ss, _S"settings_title"),
-                           .size   = { SETTINGSWIN_WIDTH, SETTINGSWIN_HEIGHT },
+                           .size   = { SETTINGSWIN_WIDTH + LIST_WIDTH, SETTINGSWIN_HEIGHT },
                            .sizing = CXUI_SIZE_Fixed,
                            .theme  = CXUI_Theme_Light });
     cxuiOnClose(self->win, onClose, stvar(ptr, self));

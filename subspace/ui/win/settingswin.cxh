@@ -4,7 +4,7 @@
 #include "ui/page/settingspage.cxh"
 
 // The inside of the window, in device-independent pixels
-#define SETTINGSWIN_WIDTH 734
+#define SETTINGSWIN_WIDTH 569   // without the list of pages
 #define SETTINGSWIN_HEIGHT 711
 
 class CxUiWindow;
