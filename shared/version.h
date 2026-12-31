@@ -4,8 +4,8 @@
 #define VERSION_TO_STR(x) STRINGIFY1(x)
 
 #define SUBSPACE_MAJOR  1
-#define SUBSPACE_MINOR  0
-#define SUBSPACE_PATCH  1       // not shown while it's 0
+#define SUBSPACE_MINOR  1
+#define SUBSPACE_PATCH  0       // not shown while it's 0
 #define SUBSPACE_SERIES ""      // "alpha", "beta" and so on, or "" for a final release
 
 #define SUBSPACE_MAJOR_STRING VERSION_TO_STR(SUBSPACE_MAJOR)
