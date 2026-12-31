@@ -13,6 +13,7 @@
 #include "feature/featureregistry.h"
 #include "gamemgr/gamemgr.h"
 #include "ui/subspaceui.h"
+#include "ui/widget/bars.h"
 #include "ui/win/settingswin.h"
 #include "update/updater.h"
 
@@ -96,6 +97,18 @@ static CxUiResult onLanguage(stvlist* cvars, CxUiChangeEvent* ev)
         eventSignal(&self->ss->notify);
     }
 
+    return CXUI_Handled;
+}
+
+static CxUiResult onColorBlind(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    ssdSet(self->ss->settings,
+           SETTING_COLORBLIND,
+           true,
+           stvar(bool, cxuiCheckValue(self->colorblindcheck)));
+    ssuiUpdateMain(self->ui, _S"scrapgraph");
+    ssuiUpdateMain(self->ui, _S"hullgraph");
     return CXUI_Handled;
 }
 
@@ -270,6 +283,12 @@ bool SetupPage_make(_In_ SetupPage* self)
     objRelease(&langselect);
     fillLanguages(self);
 
+    self->colorblindcheck = pageCheck(box,
+                                      langGet(ss, _S"settings_colorblind"),
+                                      langGet(ss, _S"settings_colorblind_tip"),
+                                      onColorBlind,
+                                      self);
+
     pageSpace(box, 1, 5);
     pageSeparator(box);
 
@@ -400,6 +419,9 @@ bool SetupPage_update(_In_ SetupPage* self)
             break;
         }
     }
+
+    cxuiCheckSetValue(self->colorblindcheck,
+                      ssdVal(bool, self->ss->settings, SETTING_COLORBLIND, false));
 
     setuppageUpdateCompatState(self);
     setuppageUpdateUpdates(self);

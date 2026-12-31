@@ -45,6 +45,8 @@
     "settings_close": "&Fermi",
     "settings_setup": "Agordo",
     "settings_lang": "Lingvo:",
+    "settings_colorblind": "Grafikaĵoj por daltonuloj",
+    "settings_colorblind_tip": "Uzas pli facile distingeblajn kolorojn en la grafikaĵoj de rubo kaj kareno, kaj en la resuma bildo.",
     "langconfirm_title": "Subspaca Uzantinterfaca Lingvoŝanĝo",
     "langconfirm": "Ŝanĝi la lingvon postulas reŝargi la uzantinterfacon. Ĉu vi volas fari tion nun?",
     "settings_ftl_loc": "FTL-Instala Loko",

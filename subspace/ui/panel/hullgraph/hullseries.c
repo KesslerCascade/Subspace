@@ -1,17 +1,22 @@
 #include "ui/panel/hullgraph/hullseries.h"
 
 const HullSeries hullSeries[HGS_Count] = {
-    { "damagesource_repair",          { CXUI_HEX(0x28c828), 90, false, false } },   // slightly wider
-    { "damagesource_projectile",      { CXUI_HEX(0xc82828), 60, true, true } },
-    { "damagesource_missile",         { CXUI_HEX(0xa0a0a0), 60, true, true } },
-    { "damagesource_beam",            { CXUI_HEX(0x6464f0), 60, true, true } },
-    { "damagesource_asteroid",        { CXUI_HEX(0x28c8c8), 60, true, true } },
-    { "damagesource_solarflare",      { CXUI_HEX(0xc87878), 60, true, true } },
-    { "damagesource_asb",             { CXUI_HEX(0xc828c8), 60, true, true } },
-    { "damagesource_systemdestroyed", { CXUI_HEX(0xf07828), 60, true, true } },
-    { "damagesource_event",           { CXUI_HEX(0xc8c800), 60, true, true } },
-    { "damagesource_other",           { CXUI_HEX(0xffaaff), 60, true, true } },
+    { "damagesource_repair",          { CXUI_HEX(0x28c828), 90, false, false }, CXUI_HEX(0x78a000) },   // slightly wider
+    { "damagesource_projectile",      { CXUI_HEX(0xc82828), 60, true, true }, CXUI_HEX(0xb03000) },
+    { "damagesource_missile",         { CXUI_HEX(0xa0a0a0), 60, true, true }, CXUI_HEX(0xebffff) },
+    { "damagesource_beam",            { CXUI_HEX(0x6464f0), 60, true, true }, CXUI_HEX(0x5078ff) },
+    { "damagesource_asteroid",        { CXUI_HEX(0x28c8c8), 60, true, true }, CXUI_HEX(0x50c8ff) },
+    { "damagesource_solarflare",      { CXUI_HEX(0xc87878), 60, true, true }, CXUI_HEX(0xebc8a0) },
+    { "damagesource_asb",             { CXUI_HEX(0xc828c8), 60, true, true }, CXUI_HEX(0xc878a0) },
+    { "damagesource_systemdestroyed", { CXUI_HEX(0xf07828), 60, true, true }, CXUI_HEX(0x0060a0) },
+    { "damagesource_event",           { CXUI_HEX(0xc8c800), 60, true, true }, CXUI_HEX(0xffff00) },
+    { "damagesource_other",           { CXUI_HEX(0xffaaff), 60, true, true }, CXUI_HEX(0x646464) },
 };
+
+BarStyle hullSeriesStyle(Subspace* ss, int series)
+{
+    return barStyle(ss, hullSeries[series].style, hullSeries[series].distinct);
+}
 
 int32 hullSeriesValue(const HullTotals* total, int series)
 {

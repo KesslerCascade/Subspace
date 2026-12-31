@@ -45,6 +45,8 @@
     "settings_close": "&Close",
     "settings_setup": "Setup",
     "settings_lang": "Language:",
+    "settings_colorblind": "Color-blind friendly graphs",
+    "settings_colorblind_tip": "Uses colors that are easier to tell apart in the scrap and hull damage graphs, and in the summary image.",
     "langconfirm_title": "Subspace User Interface Language Change",
     "langconfirm": "Changing the language requires reloading the user interface. Do you wish to do this now?",
     "settings_ftl_loc": "FTL Install Location",

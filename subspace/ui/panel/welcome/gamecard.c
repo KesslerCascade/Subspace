@@ -104,6 +104,17 @@ void GameCard_draw(_In_ GameCard* self, CxUiDraw* d, CxUiRect box)
     int32 icon    = cxuiPx(self->canvas, ICON_SIZE);
     int32 height  = max(icon, fm.height);
     CxUiRect line = { box.x, box.y + box.h - height, box.w, height };
+    if (self->chosen) {
+        CxUiImage* check = ssuiImage(self->ui, _S"fate-installed", cxuiDrawScale(d));
+        if (check) {
+            CxUiSize sz = cxuiImageSize(check);
+            cxuiDrawImage(d,
+                          check,
+                          NULL,
+                          (CxUiRect){ line.x + line.w - sz.w, line.y + (line.h - sz.h) / 2, sz.w, sz.h });
+            line.w -= sz.w + cxuiPx(self->canvas, 6);
+        }
+    }
     if (!strEmpty(self->compat)) {
         strConcat(&text, _S"compat-", self->compat);
         CxUiImage* img = ssuiImage(self->ui, text, cxuiDrawScale(d));

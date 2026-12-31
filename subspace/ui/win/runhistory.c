@@ -28,7 +28,7 @@
 
 #define PAGESIZE 100
 
-static const CxUiColor activecolor = CXUI_HEX(0xf0f0b4);
+static const CxUiColor activecolor = CXUI_HEX(0xffe08c);
 
 typedef struct ColumnInfo {
     strref title;

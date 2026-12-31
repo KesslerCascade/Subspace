@@ -148,6 +148,18 @@ bool HullGraphPanel_make(_In_ HullGraphPanel* self)
     return parent_make();
 }
 
+extern bool Panel_update(_In_ Panel* self);   // parent
+#define parent_update() Panel_update((Panel*)(self))
+bool HullGraphPanel_update(_In_ HullGraphPanel* self)
+{
+    if (self->chart) {
+        for (int i = 0; i < HGS_Count; i++)
+            barchartSetStyle(self->chart, i, hullSeriesStyle(self->ss, i));
+        barchartRedraw(self->chart);
+    }
+    return parent_update();
+}
+
 void HullGraphPanel_clear(_In_ HullGraphPanel* self)
 {
     string temp = 0;
@@ -162,7 +174,7 @@ void HullGraphPanel_clear(_In_ HullGraphPanel* self)
     for (int i = 0; i < HGS_Count; i++) {
         barchartAddSeries(self->chart,
                           langGet(self->ss, (strref)hullSeries[i].name),
-                          hullSeries[i].style);
+                          hullSeriesStyle(self->ss, i));
     }
 
     strDestroy(&temp);

@@ -244,6 +244,7 @@ add_executable(subspace
     ui/panel/runsummary/summaryrow.c
     ui/panel/runsummary/upgradestrip.c
     ui/panel/scrapgraph/scrapgraphpanel.c
+    ui/panel/scrapgraph/scrapseries.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c

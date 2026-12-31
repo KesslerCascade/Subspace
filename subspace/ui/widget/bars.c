@@ -6,6 +6,32 @@
 #define LEGEND_GAP 4        // between a square and its name
 #define LEGEND_SPACE 11     // after a name
 
+BarStyle barStyle(Subspace* ss, BarStyle style, CxUiColor distinct)
+{
+    if (ssdVal(bool, ss->settings, SETTING_COLORBLIND, false)) {
+        style.color    = distinct;
+        style.distinct = true;
+    }
+    return style;
+}
+
+CxUiColor barInk(CxUiColor c)
+{
+    return c.r * 299 + c.g * 587 + c.b * 114 > 130000 ? cxuiHex(0x000000) : cxuiHex(0xffffff);
+}
+
+void barFill(CxUiDraw* d, sa_BarSeries list, int32 series, int32 cat, CxUiRect r, float32 scale,
+             CxUiColor bg)
+{
+    BarSeries* s = list.a[series];
+    int32 gap    = max((int32)scale, 1), from, to;
+
+    cxuiDrawFill(d, r.x, r.y, r.w, r.h, s->style.color);
+    barSpan(list, series, cat, &from, &to);
+    if (s->style.distinct && from > 0 && r.h > gap)
+        cxuiDrawFill(d, r.x, r.y + r.h - gap, r.w, gap, bg);
+}
+
 void barSpan(sa_BarSeries list, int32 series, int32 cat, int32* from, int32* to)
 {
     BarSeries* s = list.a[series];
