@@ -157,6 +157,22 @@ int64 toLocalTime(int64 time)
     return ret ? ret : time;
 }
 
+void systemLanguage(string* out)
+{
+    // the first one that the user prefers, such as fr_CA.UTF-8 or sr_RS@latin
+    strCopy(out, (strref)g_get_language_names()[0]);
+    int32 end = strFind(*out, 0, _S".");
+    if (end < 0)
+        end = strFind(*out, 0, _S"@");
+    if (end >= 0)
+        strSubStrI(out, 0, end);
+    if (strEq(*out, _S"C") || strEq(*out, _S"POSIX"))
+        strClear(out);
+    int32 country = strFind(*out, 0, _S"_");
+    if (country >= 0)
+        strSetChar(out, country, '-');
+}
+
 static bool openURI(const char* uri)
 {
     // GIO needs a helper program to start others, which isn't where the AppImage's GLib looks for it
