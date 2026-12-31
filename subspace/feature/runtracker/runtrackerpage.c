@@ -11,8 +11,11 @@
 // ==================== Auto-generated section ends ======================
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtracker.h"
+#include "run/categories.h"
 #include "run/logformat.h"
 #include "ui/subspaceui.h"
+#include "ui/widget/categorybox.h"
+#include "ui/win/settingswin.h"
 
 _objfactory_guaranteed RunTrackerPage* RunTrackerPage_create(RunTracker* feature, SubspaceUI* ui)
 {
@@ -42,6 +45,12 @@ static CxUiResult onText(stvlist* cvars, CxUiChangeEvent* ev)
            true,
            stvar(strref, strEmpty(text) ? RUNDIRFMT_DEFAULT : text));
     return CXUI_Handled;
+}
+
+static void onCategory(void* ctx)
+{
+    RunTrackerPage* self = ctx;
+    categoriesSetDefault(self->ss, self->category->value);
 }
 
 static void updateLiveActive(RunTrackerPage* self)
@@ -151,6 +160,12 @@ bool RunTrackerPage_make(_In_ RunTrackerPage* self)
 {
     CxUiBox* box = pageColumn();
 
+    CxUiBox* row = pageRow(box, 5);
+    pageLabel(row, langGet(self->ss, _S"settings_category"));
+    self->category = categoryboxCreate(self->ss, onCategory, self);
+    cxuiContainerAppend(row, self->category->box);
+    pageSeparator(box);
+
     pageTitle(box, langGet(self->ss, _S"settings_rundirfmt"));
     pageText(box, langGet(self->ss, _S"settings_rundirfmt_long"), 79);
     self->rundirtext = pageTextField(box, 0, onText, self);
@@ -166,6 +181,10 @@ extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 bool RunTrackerPage_update(_In_ RunTrackerPage* self)
 {
     string temp = 0;
+    categoriesDefault(&temp, self->ss);
+    categoryboxSetValue(self->category, temp);
+    self->category->win = self->ui->settingsw->win;
+
     ssdStringOutD(self->feature->settings, _S"rundirfmt", &temp, RUNDIRFMT_DEFAULT);
     pathToPlatform(&temp, temp);
     pageSetText(self->rundirtext, temp);
@@ -186,6 +205,13 @@ bool RunTrackerPage_update(_In_ RunTrackerPage* self)
     strDestroy(&name);
     strDestroy(&temp);
     return true;
+}
+
+void RunTrackerPage_destroy(_In_ RunTrackerPage* self)
+{
+    // Autogen begins -----
+    objRelease(&self->category);
+    // Autogen ends -------
 }
 
 // Autogen begins -----

@@ -734,14 +734,16 @@ bool _cxuiWin32TestScrollPos(CxUiPeer* peer, CxUiPoint* out)
 // The wheel turned over the middle of the view
 bool _cxuiWin32TestScrollWheel(CxUiPeer* peer, int32 notches)
 {
-    Win32Panel* p = (Win32Panel*)peer;
-    if (peer->kind != CXUI_PEER_Panel || !p->content)
+    HWND hwnd = peer->kind == CXUI_PEER_Text ? _cxuiWin32TextHwnd(peer)
+                : peer->kind == CXUI_PEER_Panel && ((Win32Panel*)peer)->content ? ((Win32Panel*)peer)->hwnd
+                                                                                : NULL;
+    if (!hwnd)
         return false;
     RECT rc;
-    GetClientRect(p->hwnd, &rc);
+    GetClientRect(hwnd, &rc);
     POINT pt = { rc.right / 2, rc.bottom / 2 };
-    ClientToScreen(p->hwnd, &pt);
-    SendMessageW(p->hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -notches * WHEEL_DELTA), MAKELPARAM(pt.x, pt.y));
+    ClientToScreen(hwnd, &pt);
+    SendMessageW(hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -notches * WHEEL_DELTA), MAKELPARAM(pt.x, pt.y));
     return true;
 }
 

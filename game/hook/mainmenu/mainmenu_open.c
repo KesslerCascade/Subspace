@@ -1,4 +1,5 @@
 #include "control/controlclient.h"
+#include "control/savefiles.h"
 
 #include "feature/seededruns.h"
 #include "ftl/filehelper.h"
@@ -25,6 +26,7 @@ int subspace_MenuMenu_Open_pre(MainMenu* self)
         deleteSaveFiles();
         gs.deleteSaveOnMenu = false;
     }
+    saveFilesSend(true);
 
     return 1;
 }

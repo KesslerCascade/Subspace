@@ -14,15 +14,27 @@
                 "value": "x86",
                 "strategy": "external"
             },
-            "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x86"
+            "environment": {
+                "SUBSPACE_ARCH": "x86"
             },
             "cacheVariables": {
                 "BUILD_GAME": true,
                 "CMAKE_C_COMPILER": "cl.exe",
                 "CMAKE_CXX_COMPILER": "cl.exe"
+            }
+        },
+        {
+            "name": "game-linux",
+            "inherits": "base",
+            "generator": "Ninja Multi-Config",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "BUILD_GAME": true,
+                "CMAKE_POSITION_INDEPENDENT_CODE": true
             }
         }
     ],
@@ -43,6 +55,24 @@
             "name": "game-release",
             "displayName": "Game (Release)",
             "configurePreset": "game-win32",
+            "configuration": "Release"
+        },
+        {
+            "name": "game-linux-debug",
+            "displayName": "Game for Linux (Debug)",
+            "configurePreset": "game-linux",
+            "configuration": "Debug"
+        },
+        {
+            "name": "game-linux-dev-release",
+            "displayName": "Game for Linux (Dev Release)",
+            "configurePreset": "game-linux",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "game-linux-release",
+            "displayName": "Game for Linux (Release)",
+            "configurePreset": "game-linux",
             "configuration": "Release"
         }
     ]

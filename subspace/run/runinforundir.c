@@ -5,6 +5,8 @@
 #include "feature/runtracker/runtracker.h"
 #include "lang/lang.h"
 #include "run/runinfo.h"
+#include "util/pathfilter.h"
+#include "util/pathsubst.h"
 
 static LazyInitState rundirvars_init_state;
 static hashtable rundirvars;

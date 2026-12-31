@@ -18,6 +18,12 @@ typedef enum RunHistoryColumn {
     RHC_Count
 } RunHistoryColumn;
 
+typedef enum RunHistoryFilter {
+    RHF_All,
+    RHF_None,           // runs without a category
+    RHF_Category,
+} RunHistoryFilter;
+
 class CxUiGrid;
 class CxUiListStore;
 class CxUiTimer;
@@ -34,11 +40,13 @@ class RunHistoryWin {
 
     // these belong to win
     CxUiTextField *search;
+    CxUiDropdown *category;
     CxUiLabel *status;
     CxUiLabel *pages;
     CxUiButton *pgup;
     CxUiButton *pgdown;
     CxUiButton *loadbtn;
+    CxUiButton *editbtn;
     CxUiButton *seedbtn;
     CxUiButton *exportbtn;
     CxUiButton *abandonbtn;
@@ -48,6 +56,9 @@ class RunHistoryWin {
     int npages;
     RunHistoryColumn sort;
     bool sortdesc;
+    RunHistoryFilter filter;
+    string filtername;          // the category, for RHF_Category
+    sarray[string] categories;  // as they are in the drop-down, after the first two
 
     sarray[int64] runids;       // of each row
     sarray[int32] results;      // of each row, RunResult
@@ -58,8 +69,12 @@ class RunHistoryWin {
     void show();
     void query();
     void finish();
+    // Queries again, but stays where the user was
+    void refresh();
     void updateButtons();
+    // 0 unless exactly one is selected
     int64 selectedRunId();
+    void getSelected([out] sa_int64 *out);
 
     factory create(SubspaceUI *ui);
     init();

@@ -15,6 +15,7 @@
 #include "ui/image/imageload.h"
 #include "ui/util/uiupdatedispatch.h"
 #include "ui/win/mainwin.h"
+#include "ui/win/restorewin.h"
 #include "ui/win/runhistory.h"
 #include "ui/win/settingswin.h"
 
@@ -88,10 +89,17 @@ _objinit_guaranteed bool SubspaceUI_init(_In_ SubspaceUI* self)
     // Autogen ends -------
 }
 
+static bool styleFunc(stvlist* cvars, stvlist* args)
+{
+    styleControls();
+    return true;
+}
+
 bool SubspaceUI_initialize(_In_ SubspaceUI* self)
 {
-    if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace" }))
+    if (!cxuiStart(&(CxUiStartDesc){ .name = _S"Subspace", .appId = _S"subspace" }))
         return false;
+    cxuiCallSync(closureCreate(styleFunc, stvNone));
 
     self->uiq = cxuiQueue();
     return self->uiq != NULL;
@@ -149,9 +157,12 @@ static bool uiStopFunc(stvlist* cvars, stvlist* args)
 
     if (ui->runhistw)
         runhistorywinFinish(ui->runhistw);
+    if (ui->restorew)
+        restorewinFinish(ui->restorew);
     settingswinFinish(ui->settingsw);
     mainwinFinish(ui->mainw);
     objRelease(&ui->runhistw);
+    objRelease(&ui->restorew);
     objRelease(&ui->settingsw);
     objRelease(&ui->mainw);
     htClear(&ui->images);
@@ -168,8 +179,7 @@ void SubspaceUI_stop(_In_ SubspaceUI* self)
     cxuiCallSync(closureCreate(uiStopFunc, stvar(object, self)));
     self->started = false;
 
-    objRelease(&self->ss->lang);
-    strDestroy(&self->ss->langid);
+    langUnload(self->ss);
 }
 
 void SubspaceUI_destroy(_In_ SubspaceUI* self)
@@ -179,6 +189,7 @@ void SubspaceUI_destroy(_In_ SubspaceUI* self)
     objRelease(&self->mainw);
     objRelease(&self->settingsw);
     objRelease(&self->runhistw);
+    objRelease(&self->restorew);
     htDestroy(&self->images);
     rwlockDestroy(&self->listenerlock);
     htDestroy(&self->listeners);

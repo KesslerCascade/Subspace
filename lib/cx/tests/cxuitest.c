@@ -3433,6 +3433,7 @@ typedef struct InputLog {
     CxUiKeyEvent lastKey;
     CxUiWidget* keyAt;
     bool destroyOnDown;
+    bool destroyOnUp;
     CxUiWindow* dragOnDown;   // a Down moves this window
     int32 drags;              // moves cxuiWindowBeginDrag() started
     bool unlockOnUp;          // an Up lets go of the pointer lock
@@ -3454,6 +3455,8 @@ static CxUiResult inMouse(stvlist* cvars, CxUiMouseEvent* ev)
                                                 ev->x,      ev->y,      ev->dx,      ev->dy };
     inlog.nmouse++;
     if (inlog.destroyOnDown && ev->action == CXUI_MOUSE_Down)
+        cxuiDestroy(ev->base.current);
+    if (inlog.destroyOnUp && ev->action == CXUI_MOUSE_Up)
         cxuiDestroy(ev->base.current);
     if (inlog.dragOnDown && ev->action == CXUI_MOUSE_Down && cxuiWindowBeginDrag(inlog.dragOnDown))
         inlog.drags++;
@@ -3586,6 +3589,47 @@ UI_TEST(inputcapture)
     return 0;
 }
 
+static CxUiResult inMouseUpLeave(stvlist* cvars, CxUiMouseEvent* ev)
+{
+    CxUiCanvas* cv = stvlNextPtr(cvars);
+    CxUiResult ret = inMouse(cvars, ev);
+    if (ev->action == CXUI_MOUSE_Up)
+        cxuiTestPointer(cv, P_Left, 0, ev->buttons, 0, 0, 0);
+    return ret;
+}
+
+// A handler of the release may run the event loop, as for a popup menu, and the pointer may leave
+// meanwhile. That is held back only while another button is down.
+UI_TEST(inputupleave)
+{
+    CxUiWindow* w;
+    inlogReset();
+    CxUiCanvas* cv = canvasInWindow(&w, 100, 100, NULL);
+    cxuiOnMouse(cv, inMouseUpLeave, stvar(ptr, cv));
+    cxuiWindowShow(w, CXUI_SHOW_Normal);
+
+    cxuiTestPointer(cv, P_Press, L, 0, 0, 10, 10);
+    cxuiTestPointer(cv, P_Press, R, L, 0, 10, 10);
+    cxuiTestPointer(cv, P_Release, L, L | R, 0, 10, 10);
+    cxuiTestPointer(cv, P_Release, R, R, 0, 10, 10);
+    CxUiTestCanvasInfo info;
+    cxuiTestCanvasInfo(cv, &info);
+    if (info.captured)
+        TEST_FAIL(1, _SL("still captured after the last release"), stvNone);
+
+    static const MouseRec want[] = {
+        { M_Enter, 0, 0, 0, 10, 10 }, { M_Down, L, L, 0, 10, 10 }, { M_Down, R, L | R, 0, 10, 10 },
+        { M_Up, L, R, 0, 10, 10 },    { M_Up, R, 0, 0, 10, 10 },   { M_Leave, 0, 0, 0, 0, 0 },
+    };
+    if (checkMouse(0, want, sizeof(want) / sizeof(want[0])))
+        return 1;
+
+    cxuiDestroy(w);
+    objRelease(&cv);
+    objRelease(&w);
+    return 0;
+}
+
 // A second press of the same button, soon and close by, is a double click; a third starts again.
 UI_TEST(inputdouble)
 {
@@ -3655,6 +3699,65 @@ UI_TEST(inputlost)
     cxuiDestroy(w);
     objRelease(&cv);
     objRelease(&w);
+    return 0;
+}
+
+// Hiding a window or a canvas ends a press on it, so that others get the mouse again. A window
+// that closes on a double click is hidden before the button comes up.
+UI_TEST(inputhidden)
+{
+    CxUiWindow *w, *other;
+    CxUiCanvas* cv2 = inputCanvas(&other, NULL);
+    CxUiCanvas* cv  = inputCanvas(&w, NULL);
+    for (int32 round = 0; round < 2; round++) {
+        int32 at = 10 + 30 * round;   // apart, or the second is a double click
+        MouseRec lost[] = {
+            { M_Enter, 0, 0, 0, at, at },
+            { M_Down, L, L, 0, at, at },
+            { M_Up, L, 0, CXUI_MOUSE_CaptureLost, -1, -1 },
+            { M_Leave, 0, 0, 0, -1, -1 },
+            // the release goes nowhere, then the other canvas gets a press
+            { M_Enter, 0, 0, 0, at, at },
+            { M_Down, L, L, 0, at, at },
+            { M_Up, L, 0, 0, at, at },
+        };
+        cxuiTestPointer(cv2, P_Left, 0, 0, 0, 0, 0);
+        inlogReset();
+        cxuiTestPointer(cv, P_Press, L, 0, 0, at, at);
+        if (round == 0) {
+            cxuiWindowHide(w);
+        } else {
+            cxuiWidgetSetVisible(cv, false);
+            cxuiFlush();
+        }
+        CxUiTestCanvasInfo info;
+        cxuiTestCanvasInfo(cv, &info);
+        if (info.captured)
+            TEST_FAIL(1, _SL("round ${int}: still captured after hiding it"), stvar(int32, round));
+        cxuiTestPointer(cv, P_Release, L, L, 0, at, at);
+        cxuiTestPointer(cv2, P_Press, L, 0, 0, at, at);
+        cxuiTestPointer(cv2, P_Release, L, L, 0, at, at);
+        if (checkMouse(0, lost, sizeof(lost) / sizeof(lost[0])))
+            return 1;
+        cxuiWindowShow(w, CXUI_SHOW_Normal);
+    }
+
+    // The handler of the lost press destroys the canvas that is being hidden.
+    cxuiWidgetSetVisible(cv, true);
+    cxuiFlush();
+    cxuiTestPointer(cv, P_Press, L, 0, 0, 70, 70);
+    inlog.destroyOnUp = true;
+    cxuiWidgetSetVisible(cv, false);
+    cxuiFlush();
+    if (!(CxUiWidget(cv)->state & CXUI_WS_Dead))
+        TEST_FAIL(1, _SL("not destroyed by its handler"), stvNone);
+
+    cxuiDestroy(w);
+    cxuiDestroy(other);
+    objRelease(&cv);
+    objRelease(&cv2);
+    objRelease(&w);
+    objRelease(&other);
     return 0;
 }
 
@@ -7422,6 +7525,98 @@ UI_TEST(textarea)
     return 0;
 }
 
+// A frame that draws its area's scroll bar: the area has none of the platform's; the bar has its
+// room at the edge beside the padding, whether it shows or not, and shows only when the text is
+// taller than the area; it follows the text, and clicking and dragging it scrolls the area. A
+// single-line field gets none.
+UI_TEST(textareabar)
+{
+    CxUiBox* col        = cxuiBoxCreateV();
+    CxUiTextArea* a     = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one\ntwo", .lines = 3 });
+    CxUiTextFrame* fr   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){
+                                     .field = CxUiTextField(a), .padding = { 6, 5 }, .drawnScrollBar = true }));
+    CxUiTextArea* plain = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one\ntwo", .lines = 3 });
+    CxUiTextFrame* pf   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = CxUiTextField(plain) }));
+    CxUiTextField* f    = cxuiTextFieldCreate(NULL);
+    CxUiTextFrame* ff   = put(col, cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = f, .drawnScrollBar = true }));
+    CxUiWindow* w       = startWindow(300, 300, CxUiWidget(col));
+    settle(w);
+
+    CxUiDScrollBar* sb = fr->_vbar;
+    CxUiTestTextInfo ai, pi;
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    cxuiTestTextInfo(CxUiTextField(plain), &pi);
+    bool bars = !ai.nativeBar && pi.nativeBar;
+    cxuiTestTextInfoDestroy(&ai);
+    cxuiTestTextInfoDestroy(&pi);
+    if (!bars || !sb || pf->_vbar || ff->_vbar)
+        TEST_FAIL(1, _SL("the wrong areas have a bar of the platform's, or a drawn one"), stvNone);
+    if (cxuiWidgetVisible(sb))
+        TEST_FAIL(1, _SL("a bar shows beside two lines of text"), stvNone);
+    CxUiRect fb, before, after, bb;
+    cxuiTestBounds(CxUiWidget(fr), &fb);
+    cxuiTestBounds(CxUiWidget(a), &before);
+    if (before.x != fb.x + 7 || before.w != fb.w - 7 * 2 - 12)
+        TEST_FAIL(1, _SL("the area is at ${int}, ${int} wide, in a frame at ${int}, ${int} wide"), stvar(int32, before.x),
+                  stvar(int32, before.w), stvar(int32, fb.x), stvar(int32, fb.w));
+
+    int32 passes = cxuiTestLayoutPasses(w);
+    for (int32 i = 0; i < 98; i++)
+        cxuiTextAreaAppend(a, _S"\nmore");
+    settle(w);
+    cxuiTestBounds(CxUiWidget(a), &after);
+    cxuiTestBounds(CxUiWidget(sb), &bb);
+    if (!cxuiWidgetVisible(sb) || sb->_range != 100 || sb->_page <= 0 || sb->_page >= 50 || cxuiDScrollBarPos(sb) != 0 ||
+        cxuiTestLayoutPasses(w) != passes + 1)
+        TEST_FAIL(1, _SL("100 lines: the bar shows ${int}, ${int} of ${int}, after ${int} layouts"),
+                  stvar(int32, cxuiWidgetVisible(sb)), stvar(int64, sb->_page), stvar(int64, sb->_range),
+                  stvar(int32, cxuiTestLayoutPasses(w) - passes));
+    if (after.x != before.x || after.w != before.w || bb.x != fb.x + fb.w - 13 || bb.w != 12 || bb.y != fb.y + 1 ||
+        bb.h != fb.h - 2)
+        TEST_FAIL(1, _SL("the bar is at ${int},${int} ${int}x${int}, or moved the text"), stvar(int32, bb.x),
+                  stvar(int32, bb.y), stvar(int32, bb.w), stvar(int32, bb.h));
+
+    int64 page = sb->_page;
+    cxuiTestPointer(CxUiCanvas(sb), CXUI_TESTPTR_Press, CXUI_BTN_Left, CXUI_BTN_Left, 0, 5, bb.h - 2);
+    cxuiTestPointer(CxUiCanvas(sb), CXUI_TESTPTR_Release, CXUI_BTN_Left, 0, 0, 5, bb.h - 2);
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    int64 paged = ai.scrollPos;
+    cxuiTestTextInfoDestroy(&ai);
+    cxuiTestWheel(CxUiCanvas(sb), 0, 1, 0, 5, 5);
+    cxuiTestTextInfo(CxUiTextField(a), &ai);
+    int64 wheeled = ai.scrollPos;
+    cxuiTestTextInfoDestroy(&ai);
+    if (paged != page || wheeled != page + 3)
+        TEST_FAIL(1, _SL("a click below the thumb scrolled to ${int}, a page is ${int}; then a notch to ${int}"),
+                  stvar(int64, paged), stvar(int64, page), stvar(int64, wheeled));
+    cxuiTextAreaScrollToEnd(a);
+    if (cxuiDScrollBarPos(sb) != 100 - page)
+        TEST_FAIL(1, _SL("scrolled to the end, the bar is at ${int}"), stvar(int64, cxuiDScrollBarPos(sb)));
+
+    // A window tall enough for all of it, then a small one again, then little text
+    cxuiWindowSetSize(w, 300, 6000);
+    settle(w);
+    bool tall = cxuiWidgetVisible(sb);
+    cxuiWindowSetSize(w, 300, 300);
+    settle(w);
+    bool again = cxuiWidgetVisible(sb);
+    cxuiTextFieldSetText(CxUiTextField(a), _S"one");
+    settle(w);
+    if (tall || !again || cxuiWidgetVisible(sb))
+        TEST_FAIL(1, _SL("the bar shows with room for all ${int}, without ${int}, with one line ${int}"),
+                  stvar(int32, tall), stvar(int32, again), stvar(int32, cxuiWidgetVisible(sb)));
+
+    // The area can outlive its frame.
+    cxuiDestroy(fr);
+    cxuiTextFieldSetText(CxUiTextField(a), _S"two");
+    cxuiDestroy(w);
+    objRelease(&a);
+    objRelease(&plain);
+    objRelease(&f);
+    objRelease(&w);
+    return 0;
+}
+
 // ---- sliders and progress bars ----
 
 typedef struct SlideLog {
@@ -8600,7 +8795,7 @@ UI_TEST(tips)
 static int test_cxui_grp_text(void)
 {
     TEST_CHAIN(test_cxui_textbasic, test_cxui_textnative, test_cxui_textcommit, test_cxui_textfocus,
-               test_cxui_textframe, test_cxui_textarea);
+               test_cxui_textframe, test_cxui_textarea, test_cxui_textareabar);
 }
 
 static int test_cxui_grp_controls(void)
@@ -8671,7 +8866,7 @@ static int test_cxui_grp_frames(void)
 
 static int test_cxui_grp_input(void)
 {
-    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputdrag,
+    TEST_CHAIN(test_cxui_inputcapture, test_cxui_inputupleave, test_cxui_inputdouble, test_cxui_inputlost, test_cxui_inputhidden, test_cxui_inputdrag,
                test_cxui_inputdip, test_cxui_inputkeys, test_cxui_inputunmapped, test_cxui_inputtext,
                test_cxui_pointerdelta, test_cxui_pointerlock, test_cxui_pointerlockdrag, test_cxui_keycapture,
                test_cxui_cursorimage);
@@ -12031,8 +12226,10 @@ testfunc cxuitest_funcs[] = {
     { "canvascellsdip", test_cxui_canvascellsdip },
     { "grp_canvas", test_cxui_grp_canvas },
     { "inputcapture", test_cxui_inputcapture },
+    { "inputupleave", test_cxui_inputupleave },
     { "inputdouble", test_cxui_inputdouble },
     { "inputlost", test_cxui_inputlost },
+    { "inputhidden", test_cxui_inputhidden },
     { "inputdrag", test_cxui_inputdrag },
     { "inputdip", test_cxui_inputdip },
     { "inputkeys", test_cxui_inputkeys },
@@ -12128,6 +12325,7 @@ testfunc cxuitest_funcs[] = {
     { "renderview", test_cxui_renderview },
     { "grp_lists", test_cxui_grp_lists },
     { "textarea", test_cxui_textarea },
+    { "textareabar", test_cxui_textareabar },
     { "sliderbasic", test_cxui_sliderbasic },
     { "progressbasic", test_cxui_progressbasic },
     { "grp_sliders", test_cxui_grp_sliders },

@@ -11,6 +11,8 @@ project (subspace)
 enable_language(C)
 enable_language(CXX)
 
+include (../shared/cmake/checkarch.cmake)
+
 include_directories(${SHARED_SOURCE_DIR})
 
 add_subdirectory(../lib lib)
@@ -25,6 +27,10 @@ endif()
 set(EXTRA_CXAUTOGEN_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(SUBSPACE_AUTOGEN
+    backup/backup.cxh
+    backup/backuplist.cxh
+    backup/import.cxh
+    backup/sync.cxh
     control/controlclient.cxh
     control/controltask.cxh
     control/controlserver.cxh
@@ -76,6 +82,7 @@ set(SUBSPACE_AUTOGEN
     ui/image/imageload.cxh
     ui/image/imageresample.cxh
     ui/page/settingspage.cxh
+    ui/page/backup/backuppage.cxh
     ui/page/features/featurespage.cxh
     ui/page/keybinds/keybindspage.cxh
     ui/page/setup/setuppage.cxh
@@ -84,6 +91,7 @@ set(SUBSPACE_AUTOGEN
     ui/panel/gameinfo/gameinfopanel.cxh
     ui/panel/gameinfo/statlayoutinfo.cxh
     ui/panel/hullgraph/hullgraphpanel.cxh
+    ui/panel/notes/notespanel.cxh
     ui/panel/runsummary/runsummarypanel.cxh
     ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
@@ -94,18 +102,84 @@ set(SUBSPACE_AUTOGEN
     ui/util/uiupdatedispatch.cxh
     ui/widget/barchart.cxh
     ui/widget/card.cxh
+    ui/widget/categorybox.cxh
     ui/widget/dock.cxh
     ui/widget/flowtext.cxh
     ui/widget/imagebutton.cxh
+    ui/win/folderbar.cxh
     ui/win/mainwin.cxh
+    ui/win/restorebar.cxh
+    ui/win/restorewin.cxh
     ui/win/runhistory.cxh
     ui/win/settingswin.cxh
+    ui/win/syncbar.cxh
     ui/win/updatebar.cxh
     )
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
 
+if(WIN32)
+    set(PLATFORM_SOURCES
+        win32/certtrust.c
+        win32/dropmark.c
+        win32/gamefinder.c
+        win32/gamestart.c
+        win32/keychar.c
+        win32/menuentry.c
+        win32/process.c
+        win32/subspace.manifest
+        win32/subspace.rc
+        win32/syncfolder.c
+        win32/uimenu.c
+        win32/updaterun.c
+        win32/win32.c)
+else()
+    set(PLATFORM_SOURCES
+        linux/appimage.c
+        linux/dropmark.c
+        linux/gamefinder.c
+        linux/gamestart.c
+        linux/keychar.c
+        linux/linux.c
+        linux/menuentry.c
+        linux/process.c
+        linux/syncfolder.c
+        linux/uimenu.c
+        linux/updaterun.c
+        ${CMAKE_CURRENT_BINARY_DIR}/resources.c)
+
+    find_package(PkgConfig REQUIRED)
+    pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/resources.c
+        COMMAND ${GLIB_COMPILE_RESOURCES} --generate-source --sourcedir=${TOP_SOURCE_DIR}/site
+            --sourcedir=${TOP_SOURCE_DIR}/installer/linux
+            --target=${CMAKE_CURRENT_BINARY_DIR}/resources.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/linux/subspace.gresource.xml
+        DEPENDS linux/subspace.gresource.xml ${TOP_SOURCE_DIR}/site/icon.svg
+            ${TOP_SOURCE_DIR}/installer/linux/subspace.desktop
+        VERBATIM)
+endif()
+
 add_executable(subspace
+    backup/backup.c
+    backup/backuplist.c
+    backup/files.c
+    backup/import.c
+    backup/pack.c
+    backup/pictures.c
+    backup/record.c
+    backup/restore.c
+    backup/retention.c
+    backup/runfiles.c
+    backup/savefolder.c
+    backup/savegame.c
+    backup/note.c
+    backup/parts.c
+    backup/sync.c
+    backup/syncrule.c
+    backup/syncruns.c
+    backup/syncstate.c
     control/cmds.c
     control/controlclient.c
     control/controlserver.c
@@ -124,6 +198,7 @@ add_executable(subspace
     control/cmds/cmdlogmsg.c
     control/cmds/cmdnewgame.c
     control/cmds/cmdrunlog.c
+    control/cmds/cmdsavefiles.c
     control/cmds/cmdscreenshot.c
     control/cmds/cmdsector.c
     control/cmds/cmdstats.c
@@ -164,6 +239,7 @@ add_executable(subspace
     gamedata/loadblueprints.c
     gamedata/loadtext.c
     gamedata/loadxml.c
+    gamemgr/finder.c
     gamemgr/gameinst.c
     gamemgr/gamemgr.c
     kbmgr/kbmgr.c
@@ -171,6 +247,7 @@ add_executable(subspace
     kbmgr/keymap.c
     lang/lang.c
     lang/langdb.c
+    run/categories.c
     run/combatdb.c
     run/hulltracker.c
     run/livelog.c
@@ -180,6 +257,7 @@ add_executable(subspace
     run/logspec.c
     run/logrelay.c
     run/rundb.c
+    run/runedit.c
     run/runinfo.c
     run/runinforundir.c
     run/scraptracker.c
@@ -195,6 +273,7 @@ add_executable(subspace
     ui/image/drivers/imagesvg.c
     ui/page/pageform.c
     ui/page/settingspage.c
+    ui/page/backup/backuppage.c
     ui/page/features/featurespage.c
     ui/page/keybinds/keybindspage.c
     ui/page/setup/setuppage.c
@@ -204,47 +283,53 @@ add_executable(subspace
     ui/panel/gameinfo/statlayoutinfo.c
     ui/panel/hullgraph/hullgraphpanel.c
     ui/panel/hullgraph/hullseries.c
+    ui/panel/notes/notespanel.c
     ui/panel/runsummary/runsummarypanel.c
     ui/panel/runsummary/summaryrow.c
     ui/panel/runsummary/upgradestrip.c
     ui/panel/scrapgraph/scrapgraphpanel.c
+    ui/panel/scrapgraph/scrapseries.c
     ui/panel/sectordetail/sectordetailpanel.c
     ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
     ui/summaryimage/summaryimage.c
+    ui/util/msgbox.c
     ui/util/runtext.c
     ui/util/uiupdatedispatch.c
     ui/widget/barchart.c
     ui/widget/bars.c
     ui/widget/card.c
+    ui/widget/categorybox.c
     ui/widget/dock.c
     ui/widget/flowtext.c
     ui/widget/imagebutton.c
     ui/widget/uitext.c
     ui/win/about.c
+    ui/win/categorydialog.c
+    ui/win/editrun.c
+    ui/win/folderbar.c
+    ui/win/importdialog.c
     ui/win/mainwin.c
     ui/win/mainwinlayout.c
     ui/win/mainwinmenu.c
     ui/win/quitconfirm.c
+    ui/win/restorebar.c
+    ui/win/restorewin.c
     ui/win/runhistory.c
     ui/win/exportdialog.c
     ui/win/seeddialog.c
     ui/win/settingswin.c
+    ui/win/syncbar.c
+    ui/win/syncwin.c
     ui/win/updatebar.c
     update/updatefetch.c
     update/updateinfo.c
     update/updater.c
     util/pathfilter.c
     util/pathsubst.c
-    win32/certtrust.c
-    win32/gamefinder.c
-    win32/keychar.c
-    win32/process.c
-    win32/subspace.manifest
-    win32/subspace.rc
-    win32/uimenu.c
-    win32/updaterun.c
-    win32/win32.c
+    util/syncfolder.c
+    util/uniqueid.c
+    ${PLATFORM_SOURCES}
     filesys.c
     log.c
     misc.c
@@ -266,4 +351,9 @@ if(WIN32)
     target_compile_options(subspace PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspace PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
     target_link_options(subspace PRIVATE /LARGEADDRESSAWARE)   # for x86, x64 always is
+else()
+    pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4>=4.14)
+    target_link_libraries(subspace PkgConfig::GTK4 m)
+    # or GTK would use our zlib, libpng, and libjpeg instead of its own
+    target_link_options(subspace PRIVATE LINKER:--exclude-libs,ALL)
 endif()

@@ -9,6 +9,16 @@ DEFINE_ENTRY_POINT
 
 #define BLOCKSZ 65536
 
+// Paths in the package that are left out of it
+static bool isLeftOut(strref path)
+{
+    for (int32 i = 2; i < saSize(cmdArgs); i++) {
+        if (strEqi(cmdArgs.a[i], path))
+            return true;
+    }
+    return false;
+}
+
 static void recurseFS(VFS* vfs, sa_PkgDirEnt* out, strref path, strref destpath)
 {
     FSSearchIter iter;
@@ -19,7 +29,9 @@ static void recurseFS(VFS* vfs, sa_PkgDirEnt* out, strref path, strref destpath)
     while (vfsSearchValid(&iter)) {
         pathJoin(&subdest, destpath, iter.name);
 
-        if (iter.type == FS_File) {
+        if (isLeftOut(subdest)) {
+            // not in the package
+        } else if (iter.type == FS_File) {
             PkgDirEnt* nent = pkgdirentCreate(subdest, 0, iter.stat.size, iter.stat.size);
             saPushC(out, object, &nent);
         } else if (iter.type == FS_Directory) {
@@ -82,10 +94,22 @@ int entryPoint()
     // the first path entry
 
     VFS* vfs = vfsCreateFromFS();
-    if (saSize(cmdArgs) != 2 || vfsStat(vfs, cmdArgs.a[1], NULL) != FS_Directory) {
+    if (saSize(cmdArgs) < 2 || vfsStat(vfs, cmdArgs.a[1], NULL) != FS_Directory) {
         puts("Usage:");
-        puts("    mkdat file.dat dirname");
+        puts("    mkdat file.dat dirname [path to leave out, such as lang/xx.json]...");
         return 1;
+    }
+
+    // a misspelled one would end up in the package unnoticed
+    for (int32 i = 2; i < saSize(cmdArgs); i++) {
+        string path = 0;
+        pathJoin(&path, cmdArgs.a[1], cmdArgs.a[i]);
+        FSPathStat stat = vfsStat(vfs, path, NULL);
+        strDestroy(&path);
+        if (stat != FS_File && stat != FS_Directory) {
+            puts("A path to leave out doesn't exist.");
+            return 1;
+        }
     }
 
     if (!makePkg(vfs, cmdArgs.a[0], cmdArgs.a[1])) {

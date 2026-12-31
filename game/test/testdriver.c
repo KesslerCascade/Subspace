@@ -19,7 +19,9 @@
 #include "ftl/worldmanager.h"
 #include "feature/seededruns.h"
 #include "input/keybinds.h"
+#ifdef WIN32
 #include "win32/msvcrt_overrides.h"
+#endif
 #include "control.h"
 
 static CommandGui* gameGui(void)
@@ -96,10 +98,9 @@ bool testBenchStep(void)
     if (benchSteps == 0)
         return false;
 
-    LARGE_INTEGER now, freq;
-    QueryPerformanceCounter(&now);
+    int64 now = clockTimer();
     if (benchStart == 0) {
-        benchStart = now.QuadPart;   // the first step began before this and isn't counted
+        benchStart = now;   // the first step began before this and isn't counted
         return true;
     }
 
@@ -107,13 +108,9 @@ bool testBenchStep(void)
     if (++benchDone < benchSteps && gui && !CommandGui_IsPaused(gui))
         return true;
 
-    QueryPerformanceFrequency(&freq);
     ControlMsg* rmsg = controlMsgCreate(_S"TestBench");
     cfieldSet(rmsg, _S"steps", int32, benchDone);
-    cfieldSet(rmsg,
-              _S"ms",
-              float64,
-              (double)(now.QuadPart - benchStart) * 1000 / freq.QuadPart);
+    cfieldSet(rmsg, _S"ms", float64, (double)(now - benchStart) / 1000);
     controlClientQueue(rmsg);
     benchSteps      = 0;
     gs.frameAdvStep = false;
@@ -209,8 +206,10 @@ static void cmdTestState(ControlMsg* msg, hashtable fields)
         cfieldSet(rmsg, _S"steps", int32, gs.lastFrame1s);
         weaponState(rmsg, sm);
     }
+#ifdef WIN32
     cfieldSet(rmsg, _S"foreign", int32, foreignBlocks);
     cfieldSet(rmsg, _S"heap", bool, ftlHeapOverridden());
+#endif
     controlClientQueue(rmsg);
 }
 

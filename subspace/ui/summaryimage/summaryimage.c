@@ -18,6 +18,7 @@
 #include "ui/panel/hullgraph/hullseries.h"
 #include "ui/panel/runsummary/summarytext.h"
 #include "ui/panel/runsummary/upgradestrip.h"
+#include "ui/panel/scrapgraph/scrapseries.h"
 #include "ui/subspaceui.h"
 #include "ui/summaryimage/share.h"
 #include "ui/util/runtext.h"
@@ -73,10 +74,6 @@ static const CxUiColor colorStart     = CXUI_HEX(0x2a2a3c);
 static const CxUiColor colorVictory   = CXUI_HEX(0x80ff80);
 static const CxUiColor colorDefeat    = CXUI_HEX(0xff6060);
 static const CxUiColor colorAbandoned = CXUI_HEX(0xffff80);
-static const CxUiColor colorBlack     = CXUI_HEX(0x000000);
-
-static const BarStyle styleRewards = { CXUI_HEX(0xc82828), 70, true, true };
-static const BarStyle styleItems   = { CXUI_HEX(0x28a828), 70, true, true };
 
 const SummaryImagePartInfo summaryImageParts[SIP_Count] = {
     [SIP_Ship]           = { "ship", "summaryimage_part_ship", SIP_Count },
@@ -196,13 +193,13 @@ static void loadScrap(SummaryImage* self, RunInfo* run)
     if (!tracker)
         return;
 
-    addSeries(self, &self->scrap, _S"scrapsource_rewards", styleRewards);
-    addSeries(self, &self->scrap, _S"scrapsource_items", styleItems);
+    for (int i = 0; i < SGS_Count; i++)
+        addSeries(self, &self->scrap, (strref)scrapSeries[i].name, scrapSeriesStyle(self->ss, i, true));
     foreach (sarray, idx, SummaryImageSector*, sec, self->sectors) {
         ScrapTotals total = { 0 };
         scraptrackerGetSector(tracker, sec->sectorpoint, &total);
-        self->scrap.a[0]->values.a[idx] = total.rewards;
-        self->scrap.a[1]->values.a[idx] = total.dropvalue;
+        self->scrap.a[SGS_Rewards]->values.a[idx] = total.rewards;
+        self->scrap.a[SGS_Items]->values.a[idx]   = total.dropvalue;
     }
     trimSeries(&self->scrap);
     objRelease(&tracker);
@@ -215,7 +212,7 @@ static void loadHull(SummaryImage* self, RunInfo* run)
         return;
 
     for (int i = 0; i < HGS_Count; i++)
-        addSeries(self, &self->hull, (strref)hullSeries[i].name, hullSeries[i].style);
+        addSeries(self, &self->hull, (strref)hullSeries[i].name, hullSeriesStyle(self->ss, i));
     foreach (sarray, idx, SummaryImageSector*, sec, self->sectors) {
         HullTotals total = { 0 };
         hulltrackerGetSector(tracker, sec->sectorpoint, &total);
@@ -517,12 +514,6 @@ static int32 drawGraphTitle(SummaryImage* self, CxUiDraw* d, int32 y, strref tit
     return TITLE_HEIGHT + more;
 }
 
-// Black or white, whichever is easier to read on a color
-static CxUiColor inkOn(CxUiColor c)
-{
-    return c.r * 299 + c.g * 587 + c.b * 114 > 130000 ? colorBlack : colorText;
-}
-
 static void drawBars(SummaryImage* self, CxUiDraw* d, CxUiRect plot, sa_BarSeries list, int32 top)
 {
     CxUiFontMetrics fm;
@@ -539,7 +530,7 @@ static void drawBars(SummaryImage* self, CxUiDraw* d, CxUiRect plot, sa_BarSerie
             int32 x  = plot.x + self->column * i + (self->column - w) / 2;
             int32 y1 = plot.y + plot.h - (int32)((int64)plot.h * to / top);
             int32 y2 = plot.y + plot.h - (int32)((int64)plot.h * from / top);
-            cxuiDrawFill(d, x, y1, w, y2 - y1, s->style.color);
+            barFill(d, list, sidx, i, (CxUiRect){ x, y1, w, y2 - y1 }, 1.0f, colorPanel);
 
             if (s->style.labels && y2 - y1 >= fm.height - 3) {
                 strFromInt32(&temp, value, 10);
@@ -548,7 +539,7 @@ static void drawBars(SummaryImage* self, CxUiDraw* d, CxUiRect plot, sa_BarSerie
                                 (CxUiRect){ x, y1 + (y2 - y1 - fm.height) / 2, w, fm.height },
                                 temp,
                                 CXUI_TEXT_Center,
-                                inkOn(s->style.color));
+                                barInk(s->style.color));
             }
         }
     }

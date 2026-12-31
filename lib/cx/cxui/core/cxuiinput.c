@@ -93,19 +93,21 @@ void _cxuiCanvasPointer(CxUiPeer* p, CxUiPointerKind kind, uint32 button, uint32
     }
     objAcquire(cv);
     bool captured = _cxui.capture == cv;
+    // A handler of the last release may run the event loop, before the capture ends.
+    bool held     = captured && cv->_buttons;
 
     switch (kind) {
     case CXUI_PTR_Left:
         cv->_lastValid = false;
         // A captured canvas keeps the pointer until release.
-        if (!captured && cv->_hover) {
+        if (!held && cv->_hover) {
             cv->_hover = false;
             sendMouse(cv, CXUI_MOUSE_Leave, 0, mods, 0, px, 0, 0);
         }
         break;
 
     case CXUI_PTR_Move: {
-        if (!captured && !inside(cv, px)) {
+        if (!held && !inside(cv, px)) {
             cv->_lastValid = false;
             if (cv->_hover) {
                 cv->_hover = false;
@@ -199,6 +201,13 @@ static void loseCapture(CxUiCanvas* cv)
     objRelease(&cv);
 }
 
+static void captureCancel(CxUiCanvas* cv)
+{
+    if (cv->peer && _cxui.backend->canvasCapture)
+        _cxui.backend->canvasCapture(cv->peer, false);
+    loseCapture(cv);
+}
+
 _Use_decl_annotations_
 void _cxuiCanvasCaptureLost(CxUiPeer* p)
 {
@@ -213,9 +222,7 @@ bool _cxuiCaptureCancel(CxUiWindow* win)
     CxUiCanvas* cv = _cxui.capture;
     if (!cv || _cxuiWindowOf(CxUiWidget(cv)) != win)
         return false;
-    if (cv->peer && _cxui.backend->canvasCapture)
-        _cxui.backend->canvasCapture(cv->peer, false);
-    loseCapture(cv);
+    captureCancel(cv);
     return true;
 }
 
@@ -453,6 +460,10 @@ _Use_decl_annotations_
 void _cxuiInputHidden(CxUiWidget* w)
 {
     CxUiWindow* win = objDynCast(CxUiWindow, w);
+    // Not every platform says so, and no other canvas gets the mouse while one has it.
+    CxUiCanvas* cap = _cxui.capture;
+    if (cap && (CxUiWidget(cap) == w || (win && _cxuiWindowOf(CxUiWidget(cap)) == win)))
+        captureCancel(cap);
     CxUiCanvas* each[2] = { _cxui.lock, _cxui.lockIdle };
     for (int32 i = 0; i < 2; i++) {
         CxUiCanvas* cv = each[i];

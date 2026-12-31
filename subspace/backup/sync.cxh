@@ -1,0 +1,70 @@
+#include <cx/obj.h>
+#include <cx/ssdtree/node/ssdnode.cxh>
+#include <cx/string.h>
+#include <cx/thread/atomic.h>
+#include "backup/backuplist.cxh"
+
+// Other computers that use the same backup folder, and what one of them has left there
+
+// A computer, as its note in the folder says
+class SyncComputer {
+    string install;
+    string name;
+    int64 time;             // when it last wrote the note
+    int64 playing;          // since when FTL runs there, or 0
+    bool self;
+    object[SSDNode] note;
+
+    factory create();
+}
+
+// What is synced besides the profile, the saved game, and the history, if the user wants
+enum SyncWhat {
+    SYNCWHAT_RunFiles,      // saved games and logs in the folders of the runs
+    SYNCWHAT_Pictures,      // screenshots
+    SYNCWHAT_Count,
+};
+
+typedef struct SyncSize {
+    int32 count;
+    int64 bytes;
+} SyncSize;
+
+enum SyncOutcome {
+    SYNCED_Nothing,         // play what is here
+    SYNCED_Took,            // the same, but it's from another computer now
+    SYNCED_Playing,         // FTL seems to run on another computer
+    SYNCED_Late,            // another one has something newer that isn't here yet
+    SYNCED_Misfit,          // the newest saved game is from an FTL with other mods
+    SYNCED_Choose,          // it was played on several
+    SYNCED_NoFolder,
+    SYNCED_Failed,          // what is newer couldn't be put in its place
+};
+
+enum SyncStage {
+    SYNCSTAGE_Looking,
+    SYNCSTAGE_Cancelled,    // the user didn't want to wait
+    SYNCSTAGE_Writing,      // too late for that
+};
+
+// A look for something newer before FTL starts
+class SyncLook {
+    // what the user has said yes to
+    bool evenplaying;
+    bool evenlate;
+    bool evenmisfit;
+
+    int32 outcome;          // SyncOutcome
+    string name;            // of the computer that it's about
+    int64 time;
+    sarray[object[BackupState]] states;     // to choose from
+    int32 current;          // which of them is the present, or -1
+
+    atomic[int32] stage;    // SyncStage
+
+    // Nothing is touched after this. Returns false if that has already begun.
+    bool cancel();
+
+    factory create();
+    init();
+}

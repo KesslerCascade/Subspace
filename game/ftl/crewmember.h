@@ -6,8 +6,8 @@
 
 // CrewMember
 
-// fixed offset that is the same across all versions
-#define CrewMember_iShipId(crew) (MEMBER_FIXED(ftlbase, CrewMember, crew, int, 4))
+// right after the vtable in all versions
+#define CrewMember_iShipId(crew) (MEMBER_FIXED(ftlbase, CrewMember, crew, int, sizeof(void*)))
 
 // dead crew stay dead unless clone_ready is set; then the clone bay is bringing them back
 DECLSYM(CrewMember_bDead_offset);

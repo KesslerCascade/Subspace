@@ -6,6 +6,7 @@
 
 extern DisasmTrace AchievementTracker_OnLoop_trace;
 extern DisasmTrace AchievementTracker_OnLoop_trace_2;
+extern DisasmTrace AchievementTracker_OnLoop_trace_3;
 
 // FTL functions & wrappers below
 

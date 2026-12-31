@@ -1,5 +1,6 @@
 #include "dbstmt.cxh"
 #include "subspace.h"
+#include <cx/thread/mutex.h>
 
 struct sqlite3;
 
@@ -15,6 +16,7 @@ typedef enum DbStatus {
 
     sqlite3* db;
     string path;
+    Mutex transaction;      // for whoever begins one, as all threads share the connection
 
     bool open();
     DbStatus check();   // upgrade schema if necessary

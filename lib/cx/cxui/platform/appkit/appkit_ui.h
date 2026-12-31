@@ -174,6 +174,7 @@ void _cxuiAppKitTextSetColors(CxUiPeer* p, const CxUiTextColors* c);
 CxUiSize _cxuiAppKitTextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed);
 void _cxuiAppKitTextAppend(CxUiPeer* p, strref text);
 void _cxuiAppKitTextScrollToEnd(CxUiPeer* p);
+void _cxuiAppKitTextScrollTo(CxUiPeer* p, int64 pos);
 bool _cxuiAppKitTestTextInfo(CxUiPeer* p, CxUiTestTextInfo* out);
 bool _cxuiAppKitTestType(CxUiPeer* p, strref s);
 bool _cxuiAppKitTestNativeKey(CxUiPeer* p, CxUiKey key, uint32 mods);

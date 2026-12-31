@@ -13,6 +13,7 @@
 #include "ftl/shipsystem.h"
 #include "ftl/stdlib.h"
 #include "input/keybinds.h"
+#include "lang.h"
 #include "patch/patchlist.h"
 
 // A crew member learns from a volley as soon as the weapon has queued its projectiles, but they
@@ -31,7 +32,7 @@
 #define TRAINING_MESSAGE 48    // how long to show why it stopped, 3 seconds
 
 static WeaponSystem* trainee;   // the weapon system in training, or NULL
-static const char* message;     // the reason why it stopped
+static string message;          // the reason why it stopped
 static float messageTimer;
 
 // What each weapon is aimed at, from before it fires
@@ -199,9 +200,9 @@ static void standDown(WeaponSystem* ws, ProjectileFactory* pf, Aim* aim)
 
 // ---- Training ----------------
 
-static void showMessage(const char* msg)
+static void showMessage(strref msg)
 {
-    message      = msg;
+    strDup(&message, msg);
     messageTimer = TRAINING_MESSAGE;
 }
 
@@ -212,7 +213,7 @@ static WeaponSystem* playerWeapons()
     return ship ? ShipManager_weaponSystem(ship) : NULL;
 }
 
-static void trainingEnd(const char* why)
+static void trainingEnd(strref why)
 {
     forEachWeapon(trainee, standDown);
     trainee = NULL;
@@ -222,7 +223,7 @@ static void trainingEnd(const char* why)
 void weaponTrainingReset()
 {
     trainee = NULL;
-    message = NULL;
+    strDestroy(&message);
 }
 
 void weaponTrainingToggle()
@@ -230,14 +231,16 @@ void weaponTrainingToggle()
     WeaponSystem* ws = playerWeapons();
 
     if (trainee && trainee == ws) {
-        trainingEnd("Weapon Training: Canceled!");
+        trainingEnd(langGet(_S"game_weapontraining_canceled", _S"Weapon Training: Canceled!"));
     } else if (!ws) {
-        showMessage("Weapon Training: No weapon system!");
+        showMessage(
+            langGet(_S"game_weapontraining_nosystem", _S"Weapon Training: No weapon system!"));
     } else if (ShipSystem_iActiveManned(ws) >= SKILL_MAX) {
-        showMessage("Weapon Training: Already at maximum!");
+        showMessage(
+            langGet(_S"game_weapontraining_maximum", _S"Weapon Training: Already at maximum!"));
     } else {
         trainee = ws;
-        message = NULL;
+        strDestroy(&message);
     }
 }
 
@@ -253,34 +256,36 @@ void weaponTrainingEndFrame(WeaponSystem* weapons)
         return;
 
     if (ShipSystem_iActiveManned(weapons) >= SKILL_MAX)
-        trainingEnd("Weapon Training: Complete!");
+        trainingEnd(langGet(_S"game_weapontraining_complete", _S"Weapon Training: Complete!"));
     else
         forEachWeapon(weapons, fakeFire);
 }
 
 void weaponTrainingRender()
 {
-    GL_Color color   = trainingColor;
-    const char* text = message;
+    GL_Color color = trainingColor;
+    strref text    = message;
 
     if (trainee) {
-        text = "Weapon Training";
+        text = langGet(_S"game_weapontraining", _S"Weapon Training");
         if (ShipSystem_iActiveManned(trainee) <= 0) {
-            text  = "Weapon Training: Unmanned!";
+            text  = langGet(_S"game_weapontraining_unmanned", _S"Weapon Training: Unmanned!");
             color = warningColor;
         }
     } else if (message) {
         messageTimer -= timeWarpRealSpeedFactor();
         color.a = min(messageTimer / 16, 1);
-        if (messageTimer <= 0)
-            message = NULL;
+        if (messageTimer <= 0) {
+            strDestroy(&message);
+            return;
+        }
     }
 
-    if (!text || color.a <= 0)
+    if (strEmpty(text) || color.a <= 0)
         return;
 
     basic_string tmp;
-    basic_string_set(&tmp, text);
+    basic_string_set_str(&tmp, text);
     CSurface_GL_SetColor(color);
     easy_printCenter(TRAINING_FONT, 640, TRAINING_Y, &tmp);
     basic_string_destroy(&tmp);

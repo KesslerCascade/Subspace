@@ -43,6 +43,16 @@ static GSourceFuncs queueSourceFuncs = {
     .dispatch = gtk4SourceDispatch,
 };
 
+// By default GTK can put a baseline between two rows of pixels. The glyphs are then drawn a row
+// off from the area that GTK redraws, and leave specks behind when a text changes.
+static void wholePixelText(void)
+{
+    GtkSettings* s = gtk_settings_get_default();
+    // since GTK 4.16
+    if (s && g_object_class_find_property(G_OBJECT_GET_CLASS(s), "gtk-font-rendering"))
+        g_object_set(s, "gtk-font-rendering", 1 /* GTK_FONT_RENDERING_MANUAL */, NULL);
+}
+
 static bool gtk4Init(flags_t flags)
 {
     unused_noeval(flags);
@@ -78,6 +88,7 @@ static bool gtk4Init(flags_t flags)
     g_source_set_can_recurse(queueSource, TRUE);
     g_source_set_name(queueSource, "cxui queue");
     g_source_attach(queueSource, NULL);
+    wholePixelText();
     _cxuiGtk4ThemeWatch(true);
     _cxuiGtk4DesktopInit();
     // an icon from the theme for X11, where windows carry their own
@@ -231,6 +242,7 @@ const CxUiBackend _cxuiGtk4Backend = {
     .textAreaMeasure  = _cxuiGtk4TextAreaMeasure,
     .textAppend       = _cxuiGtk4TextAppend,
     .textScrollToEnd  = _cxuiGtk4TextScrollToEnd,
+    .textScrollTo     = _cxuiGtk4TextScrollTo,
 
     .labelCreate      = _cxuiGtk4LabelCreate,
     .labelSetText     = _cxuiGtk4LabelSetText,

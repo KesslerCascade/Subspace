@@ -7,6 +7,7 @@ Symbol SYM(AnimationTracker_Update) = {
     SYMNAME("AnimationTracker::Update"),
     .find = { { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace },
              { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace_2 },
+             { .type = SYMBOL_FIND_DISASM, .disasm = &AchievementTracker_OnLoop_trace_3 },
              { .type = SYMBOL_FIND_EXPORT, .name = "_ZN16AnimationTracker6UpdateEv" },
              { 0 } }
 };

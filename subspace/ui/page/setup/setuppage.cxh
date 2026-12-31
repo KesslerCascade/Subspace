@@ -7,6 +7,8 @@ class SetupPage extends SettingsPage {
 
     // these belong to h
     CxUiDropdown *langselect;
+    CxUiCheck *colorblindcheck;
+    CxUiCheck *menucheck;       // NULL if this program can't have an entry in the applications menu
     CxUiTextField *ftlloctext;
     CxUiCanvas *ftlcompatimg;
     CxUiLabel *ftlcompatlabel;

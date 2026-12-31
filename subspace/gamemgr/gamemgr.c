@@ -9,6 +9,7 @@
 #include "gamemgr/gamemgr.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "backup/backup.h"
 #include "feature/featureregistry.h"
 #include <cx/format.h>
 #include "gamemgr/gamefinder.h"
@@ -110,6 +111,7 @@ bool GameMgr_play(_In_ GameMgr* self, GameInst** out)
     // if we're launching to play, set this as the focused instance
     if (ret) {
         subspaceSetGame(ss, ninst);
+        backupGameStarted(ss->backup);
     }
 
     if (out)

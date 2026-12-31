@@ -17,6 +17,15 @@ typedef enum DockNodeType {
     DOCK_Split,
 } DockNodeType;
 
+// Where a page goes in relation to a node or the whole dock
+typedef enum DockSide {
+    DOCK_Into,      // on one of its tabs
+    DOCK_Left,      // the others put it in a new node beside it
+    DOCK_Right,
+    DOCK_Above,
+    DOCK_Below,
+} DockSide;
+
 typedef struct Dock Dock;
 typedef struct DockNode DockNode;
 typedef struct DockPage DockPage;
@@ -54,7 +63,7 @@ class DockNode {
     object[CxUiZBox] zbox;
     int32 hover;            // -1 for none
 
-    // for DOCK_Tabs and DOCK_Empty, while something is dragged over it
+    // for DOCK_Tabs, while something that would go on a tab is dragged over it
     bool isdrop;
     int32 dropat;           // tab it goes before, -1 to go last
 
@@ -86,7 +95,9 @@ class Dock {
     int32 dragx;                // where it was pressed
     int32 dragy;
     bool dragging;              // it has moved far enough
-    object[DockNode] drop;      // where it would go
+    // where it would go: beside the whole dock if there's a side but no node
+    object[DockNode] drop;
+    DockSide dropside;
 
     factory create(void *ctx, dockMenuFn menu, dockChangedFn changed);
     init();
@@ -98,13 +109,21 @@ class Dock {
     // Puts a page on a tab, moving it if it is somewhere already
     // @param at Tab it goes before, -1 for last; not used for an empty node, which becomes tabs
     void place(DockNode *node, int32 at, DockPage *page);
+    // Puts a page in a new node beside another one, moving it if it is somewhere already
+    // @param node NULL for the whole dock
+    void placeBeside([opt] DockNode *node, DockSide side, DockPage *page);
+    // Whether that would change anything
+    bool canPlaceBeside([opt] DockNode *node, DockPage *page);
+    // Makes a page visible, putting it where there is the most room if it isn't in the layout
+    void showPage(DockPage *page);
     void removePage(DockPage *page);
-    // Splits a node, leaving it in the first half and the second one empty
-    void split(DockNode *node, bool vertical);
-    // Takes out an empty node other than the root, giving its space to its neighbor
-    void removeEmpty(DockNode *node);
+    // Takes out a node without pages other than the root, giving its space to its neighbor
+    void removeNode(DockNode *node);
+    // Takes all pages out, leaving one empty node
+    void clear();
 
     void replace(DockNode *old, DockNode *with);
-    void setDrop(DockNode *node, int32 at);
+    void setDrop([opt] DockNode *node, DockSide side, int32 at);
+    void dragTo(int32 x, int32 y);
     [opt] DockNode *nodeAt(int32 x, int32 y);
 }

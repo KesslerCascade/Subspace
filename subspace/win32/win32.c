@@ -1,3 +1,5 @@
+#include "subspace.h"
+#include <cx/fs.h>
 #include <cx/log.h>
 #include <cx/platform/base.h>
 #include <cx/string.h>
@@ -41,6 +43,29 @@ void fatalError(strref msg, bool winerr)
     ExitProcess(1);
 }
 
+void computerName(string* out)
+{
+    wchar_t name[256];
+    DWORD len = 256;
+    if (GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &len))
+        strFromUTF16(out, name, len);
+    else
+        strClear(out);
+}
+
+void systemLanguage(string* out)
+{
+    wchar_t name[LOCALE_NAME_MAX_LENGTH];
+    int len = LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT),
+                               name,
+                               LOCALE_NAME_MAX_LENGTH,
+                               0);
+    if (len > 1)
+        strFromUTF16(out, name, len - 1);
+    else
+        strClear(out);
+}
+
 bool fileInUse(strref path)
 {
     string native = 0;
@@ -56,6 +81,46 @@ bool fileInUse(strref path)
     if (h != INVALID_HANDLE_VALUE)
         CloseHandle(h);
     strDestroy(&native);
+    return ret;
+}
+
+static HANDLE folderlock = INVALID_HANDLE_VALUE;
+
+bool lockFolder(strref path)
+{
+    string native = 0;
+    strConcat(&native, path, LOCK_FILENAME);
+    pathToPlatform(&native, native);
+    // It goes away with the program, however that ends
+    folderlock = CreateFileW(strToUTF16S(native),
+                             GENERIC_WRITE | DELETE,
+                             FILE_SHARE_READ,
+                             NULL,
+                             OPEN_ALWAYS,
+                             FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+                             NULL);
+    // a folder that can't be written to is noticed later
+    bool ret   = folderlock != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION;
+    strDestroy(&native);
+    return ret;
+}
+
+void unlockFolder(void)
+{
+    if (folderlock != INVALID_HANDLE_VALUE)
+        CloseHandle(folderlock);
+    folderlock = INVALID_HANDLE_VALUE;
+}
+
+bool folderInUse(strref path)
+{
+    string file = 0;
+    strConcat(&file, path, LOCK_FILENAME);
+    bool ret = fsExist(file) && fileInUse(file);
+    // older versions don't have that, but Windows keeps others from writing to a program that runs
+    strConcat(&file, path, _S"/subspace.exe");
+    ret = ret || (fsExist(file) && fileInUse(file));
+    strDestroy(&file);
     return ret;
 }
 
@@ -87,14 +152,14 @@ int64 toLocalTime(int64 time)
 
 bool openFolder(strref fpath)
 {
-    bool ret = false;
-    pathToPlatform(&fpath, fpath);
+    string native = 0;
+    pathToPlatform(&native, fpath);
 
-    uint16* npath  = strToUTF16S(fpath);
+    uint16* npath  = strToUTF16S(native);
     HINSTANCE inst = npath ? ShellExecuteW(NULL, L"explore", npath, NULL, NULL, SW_SHOW) : NULL;
-    ret            = ((intptr)inst > 32);
 
-    return ret;
+    strDestroy(&native);
+    return (intptr)inst > 32;
 }
 
 bool openURL(strref url)
@@ -104,4 +169,14 @@ bool openURL(strref url)
         return false;
 
     return (intptr)ShellExecuteW(NULL, L"open", strToUTF16S(url), NULL, NULL, SW_SHOW) > 32;
+}
+
+bool dataFolder(string* out, strref installdir)
+{
+    strDup(out, installdir);
+    return true;
+}
+
+void styleControls(void)
+{
 }

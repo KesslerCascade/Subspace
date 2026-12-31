@@ -42,6 +42,8 @@ class FlowText {
     void setButtonEnabled(bool enabled);
     // Sets the text before the button, or hides its paragraph if there is none
     void setButtonText([in] [opt] strref before);
+    // Sets the text of a paragraph, or hides it if there is none
+    void setText(int32 para, [in] [opt] strref text);
     void setProgress(float32 value);
     init();
 }

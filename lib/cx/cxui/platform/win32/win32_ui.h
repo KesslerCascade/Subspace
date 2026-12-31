@@ -139,6 +139,7 @@ HWND _cxuiWin32TextHwnd(_In_ CxUiPeer* p);
 CxUiSize _cxuiWin32TextAreaMeasure(CxUiTextArea* ta, CxUiFont* f, int32 columns, int32 lines, bool framed);
 void _cxuiWin32TextAppend(CxUiPeer* p, strref text);
 void _cxuiWin32TextScrollToEnd(CxUiPeer* p);
+void _cxuiWin32TextScrollTo(CxUiPeer* p, int64 pos);
 void _cxuiWin32TextSetBounds(CxUiPeer* p, CxUiRect px);
 CxUiSize _cxuiWin32TextMeasure(CxUiTextField* t, CxUiFont* f, int32 columns, bool framed);
 void _cxuiWin32TextSetText(CxUiPeer* p, strref text);

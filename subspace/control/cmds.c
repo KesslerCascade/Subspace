@@ -20,6 +20,7 @@ DECLCMD(Stats);
 DECLCMD(Validate);
 DECLCMD(Beacon);
 DECLCMD(AutoSave);
+DECLCMD(SaveFiles);
 DECLCMD(Screenshot);
 
 #define REGCMD(cmdname) \
@@ -51,5 +52,6 @@ void registerCmds(ControlServer* csvr)
     REGCMDREQI(CombatLog, csvr->gameEvents);
     REGCMDREQI(Beacon, csvr->gameEvents);
     REGCMDREQI(AutoSave, csvr->gameEvents);
+    REGCMDREQI(SaveFiles, csvr->gameEvents);
     REGCMD(Screenshot);
 }

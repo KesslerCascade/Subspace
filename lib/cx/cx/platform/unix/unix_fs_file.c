@@ -26,7 +26,13 @@
 FSFile* fsOpen(strref path, flags_t flags)
 {
     int oflags   = 0;
+    int lockop   = 0;
     string npath = 0;
+
+    if (flags & FS_Lock)
+        lockop = LOCK_EX;   // for locking the file we need exclusive access
+    else if (flags & FS_Write)
+        lockop = LOCK_SH;   // for writing, need a shared lock
 
     strDup(&npath, path);
     pathNormalize(&npath);
@@ -41,7 +47,8 @@ FSFile* fsOpen(strref path, flags_t flags)
 
     if (flags & FS_Create)
         oflags |= O_CREAT;
-    if (flags & FS_Truncate)
+    // truncating waits for the lock, so that a file someone else has locked keeps its contents
+    if ((flags & FS_Truncate) && lockop == 0)
         oflags |= O_TRUNC;
 
     int fd = open(strC(npath), oflags, 0644);
@@ -51,22 +58,26 @@ FSFile* fsOpen(strref path, flags_t flags)
         return NULL;
     }
 
-    int lockop = 0;
-    if (flags & FS_Lock)
-        lockop = LOCK_EX;   // for locking the file we need exclusive access
-    else if (flags & FS_Write)
-        lockop = LOCK_SH;   // for writing, need a shared lock
-
     // do we need a lock
     if (lockop != 0) {
-        if (flock(fd, lockop | LOCK_NB) == EWOULDBLOCK) {
+        if (flock(fd, lockop | LOCK_NB) != 0 && errno == EWOULDBLOCK) {
             // could not get the lock
             cxerr = CX_AccessDenied;
             close(fd);
+            strDestroy(&npath);
+            return NULL;
         }
         // other types of failures like locking not supported on the
         // filesystem are silently ignored; not a great way to handle it
         // but the alternative is to just not work at all in those cases
+
+        // EINVAL is for what has no length to change, such as a device, which O_TRUNC ignores too
+        if ((flags & FS_Truncate) && ftruncate(fd, 0) != 0 && errno != EINVAL) {
+            unixMapErrno();
+            close(fd);
+            strDestroy(&npath);
+            return NULL;
+        }
     }
 
     FSFileUnix* ret = fsfileunixCreate(fd, lockop != 0);

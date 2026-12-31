@@ -10,7 +10,7 @@ int BlueprintManager_GetShipBlueprint_pre(BlueprintManager* self, basic_string* 
     if (RunTracker_feature.enabled && gc.loadingBossShip) {
         // The boss needs special handling; easiest way to get which version is being loaded is to
         // simply catch it as it's loaded
-        if (name && name->len > 0) {
+        if (name && basic_string_len(name) > 0) {
             runLogSend(&Log_Ship, name->buf);
         }
     }

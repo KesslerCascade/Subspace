@@ -1,0 +1,134 @@
+{
+	"folders": [
+		{
+			"name": "Subspace",
+			"path": "../subspace"
+		},
+		{
+			"name": "Game",
+			"path": "../game"
+		},
+		{
+			"name": "shared",
+			"path": "../shared"
+		},
+		{
+			"name": "data",
+			"path": "../data"
+		},
+		{
+			"name": "tools",
+			"path": "../tools"
+		},
+		{
+			"name": "lib",
+			"path": "../lib"
+		},
+		{
+			"name": "docs",
+			"path": "../docs"
+		},
+		{
+			"name": ".github",
+			"path": "../.github"
+		},
+		{
+			"path": "../site"
+		}
+	],
+	"settings": {
+		"files.associations": {
+			"*.h": "c",
+			"*.inc": "c"
+		},
+		"git.openRepositoryInParentFolders": "always",
+		"cmake.useCMakePresets": "always",
+		// Each project gets the compiler for its own preset, whatever environment VS Code was started from
+		"cmake.useVsDeveloperEnvironment": "always",
+		// These have a CMakeLists.txt but are built as part of the two programs
+		"cmake.exclude": [
+			"${workspaceFolder:lib}",
+			"${workspaceFolder:tools}"
+		],
+		"cmake.autoSelectActiveFolder": false
+	},
+	"tasks": {
+		"version": "2.0.0",
+		"tasks": [
+			{
+				// The game process gives up if nothing listens on the port yet
+				"label": "Wait for Subspace",
+				"type": "process",
+				"command": "powershell.exe",
+				"args": [
+					"-NoProfile",
+					"-Command",
+					"foreach ($i in 1..30) { if (Get-NetTCPConnection -LocalPort 13373 -State Listen -ErrorAction SilentlyContinue) { exit 0 }; Start-Sleep -Milliseconds 500 }; exit 1"
+				],
+				"presentation": {
+					"reveal": "silent",
+					"close": true
+				},
+				"problemMatcher": []
+			}
+		]
+	},
+	"launch": {
+		"version": "0.2.0",
+		"configurations": [
+			{
+				"name": "(Windows) Subspace",
+				"type": "cppvsdbg",
+				"request": "launch",
+				"program": "${workspaceFolder:Subspace}/../build/subspace-win64/Debug/subspace.exe",
+				"args": [ "-port", "13373" ],
+				"stopAtEntry": false,
+				"cwd": "${workspaceFolder:Subspace}/..",
+				"environment": [],
+				"console": "externalTerminal"
+			},
+			{
+				"name": "(Windows) Game",
+				"type": "cppvsdbg",
+				"request": "launch",
+				"program": "${workspaceFolder:Game}/../build/game-win32/Debug/subspacegame.exe",
+				"args": [ "-port", "13373", "-cookie", "dead", "beef" ],
+				"stopAtEntry": false,
+				"cwd": "${workspaceFolder:Game}/..",
+				"environment": [],
+				"console": "externalTerminal"
+			},
+			{
+				"name": "(Windows) Game, after Subspace",
+				"presentation": { "hidden": true },
+				"preLaunchTask": "Wait for Subspace",
+				"type": "cppvsdbg",
+				"request": "launch",
+				"program": "${workspaceFolder:Game}/../build/game-win32/Debug/subspacegame.exe",
+				"args": [ "-port", "13373", "-cookie", "dead", "beef" ],
+				"stopAtEntry": false,
+				"cwd": "${workspaceFolder:Game}/..",
+				"environment": [],
+				"console": "externalTerminal"
+			},
+			{
+				"name": "(Windows) Make DAT",
+				"type": "cppvsdbg",
+				"request": "launch",
+				"program": "${workspaceFolder:Subspace}/../build/subspace-win64/tools/Debug/mkdat.exe",
+				"args": [ "subspace.dat", "data" ],
+				"stopAtEntry": false,
+				"cwd": "${workspaceFolder:Subspace}/..",
+				"environment": [],
+				"console": "externalTerminal"
+			}
+		],
+		"compounds": [
+			{
+				"name": "(Windows) Subspace + Game",
+				"configurations": [ "(Windows) Subspace", "(Windows) Game, after Subspace" ],
+				"stopAll": false
+			}
+		]
+	}
+}

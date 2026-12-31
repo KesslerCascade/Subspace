@@ -4,14 +4,15 @@
 #include "feature/feature.h"
 #include "ftl/misc.h"
 #include "controlconnect.h"
+#include "osdep.h"
 #include "subspacegame.h"
 
 bool controlConnect(socket_t* sock)
 {
-    struct sockaddr_in addr   = { 0 };
-    addr.sin_family           = AF_INET;
-    addr.sin_addr.S_un.S_addr = htonl(settings.addr);
-    addr.sin_port             = htons(settings.port);
+    struct sockaddr_in addr = { 0 };
+    addr.sin_family         = AF_INET;
+    addr.sin_addr.s_addr    = htonl(settings.addr);
+    addr.sin_port           = htons(settings.port);
 
     socket_t csock = socket(PF_INET, SOCK_STREAM, 0);
     if (!csock) {
@@ -53,14 +54,14 @@ int controlRecvLaunchCmd(ControlState* cs)
     int ret     = RLC_Error;
     int retries = 5;
     fd_set rset;
-    struct timeval sto = { 0 };
-    sto.tv_sec         = 10;
     while (!controlMsgReady(cs)) {
         if (cs->closed)
             return RLC_Error;
 
         FD_ZERO(&rset);
         FD_SET(cs->sock, &rset);
+        // Linux changes it to the time that was left
+        struct timeval sto = { .tv_sec = 10 };
         select(cs->sock + 1, &rset, NULL, NULL, &sto);
 
         if (!FD_ISSET(cs->sock, &rset) && retries-- <= 0)
@@ -89,11 +90,15 @@ int controlRecvLaunchCmd(ControlState* cs)
 
     strref str = cfieldString(msg->fields, _S"saveoverride");
     if (!strEmpty(str)) {
-        // FTL needs this to end in a backslash, so ensure that it does
+        // FTL needs this to end in a separator, so ensure that it does
         if (strEndsWith(str, _S"\\") || strEndsWith(str, _S"/")) {
             strDup(&settings.saveOverride, str);
         } else {
+#ifdef WIN32
             strConcat(&settings.saveOverride, str, _S"\\");
+#else
+            strConcat(&settings.saveOverride, str, _S"/");
+#endif
         }
     }
 
@@ -152,7 +157,7 @@ int controlStartupHandshake(ControlState* cs)
         osShowError("Main subspace program did not respond");
         break;
     case RLC_Error:
-        osShowError("An unexpected communication error occured");
+        osShowError("An unexpected communication error occurred");
         break;
     case RLC_Exit:
         break;

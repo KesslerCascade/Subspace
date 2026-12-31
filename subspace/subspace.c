@@ -1,6 +1,8 @@
 #include "subspace.h"
 #include "version.h"
 
+#include "backup/backup.h"
+#include "backup/importjob.h"
 #include "control/controlserver.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
@@ -9,6 +11,8 @@
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
+#include "process.h"
+#include "menuentry.h"
 #include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
@@ -20,6 +24,10 @@
 #include <cx/settings.h>
 #include <cx/sys.h>
 #include <cxui/entry.h>
+
+#ifndef _PLATFORM_WIN
+#include <arpa/inet.h>
+#endif
 
 CXUI_DEFINE_ENTRY_POINT;
 
@@ -208,6 +216,19 @@ bool subspaceLoadData(Subspace* ss, strref ftldir)
     return ret;
 }
 
+// FTL's own names are read in the language of the UI
+static void reloadData(Subspace* ss)
+{
+    GameData* data = subspaceData(ss);
+    string ftldir  = 0;
+    if (data && ssdStringOut(ss->settings, _S"ftl/exe", &ftldir)) {
+        pathParent(&ftldir, ftldir);
+        subspaceLoadData(ss, ftldir);
+    }
+    strDestroy(&ftldir);
+    objRelease(&data);
+}
+
 void subspaceUpdateUI(Subspace* ss)
 {
     ssuiUpdate(ss->ui);
@@ -256,11 +277,11 @@ static void openDatabase(void)
     if (status == DB_TooNew)
         folderError(
             _S
-            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}\\db");
+            "The run database was created by a newer version of Subspace. Please install the latest version.\n\nIf you are reverting to an older version on purpose, look for a backup copy from before the upgrade here:\n\n${string}" NATIVE_SEP "db");
     if (status == DB_NoBackup)
         folderError(
             _S
-            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}\\db");
+            "The run database needs an upgrade for this version of Subspace, but it couldn't be backed up. Please check that there is enough free space for this folder:\n\n${string}" NATIVE_SEP "db");
     if (status != DB_Ready)
         fatalError(_S"Failed to open database.", false);
 }
@@ -288,7 +309,11 @@ static void subspaceStartup(void)
     }
     vfsSetCurDir(subspace.fs, SSNS);
 
+    if (!lockFolder(subspace.basedir))
+        fatalError(_S"Subspace is already running.", false);
+
     // 04 -------- Load Settings
+    importSettings(&subspace);
     subspace.settings = setsOpen(subspace.fs, SETTINGS_FILENAME, 0);
     upgradeSettings(subspace.settings);
 
@@ -300,11 +325,13 @@ static void subspaceStartup(void)
             fatalError(_S"Subspace is already running.", false);
         folderError(
             _S
-            "Subspace can't write to its folder:\n\n${string}\n\nPlease move somewhere writable, such as your Documents folder or the desktop. Not under Program Files.");
+            "Subspace can't write to its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
     logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
-    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.basedir));
+    logFmt(Info, _S"Install directory is ${string}.", stvar(string, subspace.installdir));
+    if (!strEq(subspace.basedir, subspace.installdir))
+        logFmt(Info, _S"Data directory is ${string}.", stvar(string, subspace.basedir));
     if (subspace.devmode)
         logStr(Notice, _S"Developer mode engaged. Good luck and have fun!");
 
@@ -337,9 +364,10 @@ static void subspaceStartup(void)
     subspace.db = dbCreate(&subspace);
     openDatabase();
 
-    // 11 -------- Log relay and live log
+    // 11 -------- Log relay, live log, and backups
     subspace.runlog  = logrelayCreate(&subspace);
     subspace.livelog = livelogCreate(&subspace);
+    subspace.backup  = backupCreate(&subspace);
 
     // 12 -------- UI setup
     subspace.ui = ssuiCreate(&subspace);
@@ -371,6 +399,9 @@ static void subspaceStartup(void)
     }
     strDestroy(&ftldir);
 
+    // corrects the entry in the applications menu if this program has moved
+    menuEntryState(&subspace);
+
     // Misc extra - startup validation
     gmgrCheckGame(subspace.gmgr);
 }
@@ -395,8 +426,9 @@ static void subspaceShutdown()
     // 12 -------- UI teardown
     ssuiShutdown(subspace.ui);
 
-    // 11 -------- Log relay and live log
+    // 11 -------- Log relay, live log, and backups
     livelogStop(subspace.livelog);
+    backupStop(subspace.backup);
     objRelease(&subspace.runlog);
 
     // 10 -------- Database shutdown
@@ -432,14 +464,28 @@ static void subspaceShutdown()
     // 01 -------- event that workers can use to notify the main thread of something
     eventDestroy(&subspace.notify);
 
+    // Another Subspace can start here now
+    unlockFolder();
+
     // Release some objects that were kept avialable during shutdown
     objRelease(&subspace.updater);
     objRelease(&subspace.svr);
     objRelease(&subspace.livelog);
+    objRelease(&subspace.backup);
     objRelease(&subspace.workq);
 
     // Final cleanup
     rwlockDestroy(&subspace.lock);
+}
+
+static void startAgain(void)
+{
+    string exe = 0;
+    fsExe(&exe);
+    ProcessHandle proc = procRun(exe, cmdArgs);
+    if (proc)
+        procCloseHandle(&proc);
+    strDestroy(&exe);
 }
 
 int entryPoint()
@@ -467,9 +513,12 @@ int entryPoint()
                 "Could not find Subspace installation folder. Please ensure that the required files are present.",
                 false);
         }
+        if (!dataFolder(&subspace.basedir, subspace.installdir))
+            folderError(_S"Subspace can't create its folder:\n\n${string}\n\n" NOWRITE_HINT);
     }
 
     subspaceStartup();
+    langChooseFirst(&subspace);
 
     do {
         subspace.reloadui = false;
@@ -477,11 +526,17 @@ int entryPoint()
         do {
             eventWaitTimeout(&subspace.notify, timeS(10));
             updaterTick(subspace.updater);
+            backupTick(subspace.backup);
         } while (!(subspace.exit || subspace.reloadui));
         ssuiStop(subspace.ui);
+        if (subspace.reloadui)
+            reloadData(&subspace);
     } while (subspace.reloadui);
 
+    bool restart = subspace.restart;
     subspaceShutdown();
+    if (restart)
+        startAgain();
 
     return 0;
 }

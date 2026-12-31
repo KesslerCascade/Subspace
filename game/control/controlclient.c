@@ -1,3 +1,5 @@
+#include "netsocket.h"
+
 #include "controlclient.h"
 #include "messagequeue.h"
 #include "osdep.h"
@@ -5,7 +7,6 @@
 #include "version.h"
 
 #include "ftl/stdlib.h"
-#include "net.h"
 
 typedef struct ControlClient {
     atomic(bool) shouldExit;
@@ -29,8 +30,6 @@ ControlClient client;
 static int controlThread(void* data)
 {
     fd_set rset, wset;
-    struct timeval sto = { 0 };
-    sto.tv_sec         = 10;
 
     while (!atomicLoad(bool, &client.shouldExit, Relaxed)) {
         bool isconn = control.sock && !control.closed;
@@ -46,6 +45,8 @@ static int controlThread(void* data)
             maxfd = max(maxfd, control.sock + 1);
         }
 
+        // Linux changes it to the time that was left
+        struct timeval sto = { .tv_sec = 10 };
         select(maxfd, &rset, &wset, NULL, &sto);
 
         // clear out the single byte sent to the notify socket
@@ -121,9 +122,9 @@ bool controlClientStart(void)
 
         client.notifysock         = socket(PF_INET, SOCK_DGRAM, 0);
         client.notifyport         = rand() % 64512 + 1024;
-        addr.sin_family           = AF_INET;
-        addr.sin_addr.S_un.S_addr = htonl(0x7f000001);
-        addr.sin_port             = htons(client.notifyport);
+        addr.sin_family      = AF_INET;
+        addr.sin_addr.s_addr = htonl(0x7f000001);
+        addr.sin_port        = htons(client.notifyport);
 
         if (bind(client.notifysock, (struct sockaddr*)&addr, sizeof(addr)) == 0)
             break;
@@ -154,10 +155,10 @@ void controlClientStop(void)
 
 void controlClientNotify(void)
 {
-    struct sockaddr_in addr   = { 0 };
-    addr.sin_family           = AF_INET;
-    addr.sin_addr.S_un.S_addr = htonl(0x7f000001);
-    addr.sin_port             = htons(client.notifyport);
+    struct sockaddr_in addr = { 0 };
+    addr.sin_family      = AF_INET;
+    addr.sin_addr.s_addr = htonl(0x7f000001);
+    addr.sin_port        = htons(client.notifyport);
 
     char nothing = '\0';
     sendto(client.notifysock, &nothing, 1, 0, (struct sockaddr*)&addr, sizeof(addr));

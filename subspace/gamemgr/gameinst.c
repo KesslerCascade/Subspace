@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "backup/backup.h"
 #include "control/controlclient.h"
 #include "control/controlserver.h"
 #include "feature/featureregistry.h"
@@ -17,7 +18,9 @@
 #include "feature/runtracker/runtracker.h"
 #include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
+#include "gamemgr/gamestart.h"
 #include "kbmgr/kbmgr.h"
+#include "lang/lang.h"
 #include "ui/subspaceui.h"
 #include "process.h"
 #include "version.h"
@@ -91,6 +94,8 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
         ginstClearRun(inst);
 
         subspaceClearGame(ss, inst);
+        if (inst->mode == LAUNCH_PLAY)
+            backupGameExited(ss->backup, inst);
 
         bool unanswered = false;
         withWriteLock (&inst->lock) {
@@ -112,7 +117,7 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
 
 bool GameInst_launch(_In_ GameInst* self)
 {
-    bool ret = false;
+    ProcessHandle proc = NULL;
 
     if (strEmpty(self->ss->gamepath))
         return false;
@@ -121,36 +126,21 @@ bool GameInst_launch(_In_ GameInst* self)
     if (!mgr)
         return false;
 
-    sa_string args;
-    string tmp = 0;
-    saInit(&args, string, 8);
-
-    saPush(&args, string, _S"-port");
-    strFromInt32(&tmp, self->ss->svr->port, 10);
-    saPushC(&args, string, &tmp);
-
-    saPush(&args, string, _S"-cookie");
-    strFromInt32(&tmp, self->cookie >> 16, 16);
-    saPushC(&args, string, &tmp);
-    strFromInt32(&tmp, self->cookie & 0xffff, 16);
-    saPushC(&args, string, &tmp);
-
     withWriteLock (&self->lock) {
         if (self->state == GI_Init) {
-            self->process = procRun(self->ss->gamepath, args);
-            if (self->process) {
-                ret = true;
+            proc = gameStart(self->ss->gamepath, self->exepath, self->ss->svr->port, self->cookie);
+            self->process = proc;
+            if (proc)
                 ginstSetStateLocked(self, GI_Launching);
-                procWatchAdd(mgr->pws, &self->process, instCloseCb, objGetWeak(GameInst, self));
-            }
         }
     }
 
-    strDestroy(&tmp);
-    saDestroy(&args);
+    // without the lock, because the callback takes it and may be called right away
+    if (proc)
+        procWatchAdd(mgr->pws, &proc, instCloseCb, objGetWeak(GameInst, self));
     objRelease(&mgr);
 
-    return ret;
+    return proc != NULL;
 }
 
 GameInstState GameInst_getState(_In_ GameInst* self)
@@ -175,7 +165,9 @@ void GameInst_setStateLocked(_In_ GameInst* self, GameInstState state)
     if (self->state != state) {
         self->state = state;
 
-        if (state != GI_Run) {
+        if (state == GI_Run) {
+            self->played = true;
+        } else {
             if (self->activeRun)
                 runinfoSetRecording(self->activeRun, false);
             objRelease(&self->activeRun);
@@ -235,6 +227,8 @@ void GameInst_onGameReady(_In_ GameInst* self, ControlClient* client)
         strDestroy(&epath);
     }
 
+    langSend(ss, client);
+
     // give it the clear to start
     ControlMsg* msg = controlMsgCreate(_S"ClearToStart");
     cclientQueue(client, msg);
@@ -259,6 +253,10 @@ void GameInst_setRun(_In_ GameInst* self, RunInfo* run)
             runinfoSetRecording(self->activeRun, false);
         objRelease(&self->activeRun);
         self->activeRun = objAcquire(run);
+        if (run) {
+            objRelease(&self->lastRun);
+            self->lastRun = objAcquire(run);
+        }
     }
 }
 
@@ -286,6 +284,7 @@ void GameInst_destroy(_In_ GameInst* self)
     strDestroy(&self->overlay);
     htDestroy(&self->features);
     objRelease(&self->activeRun);
+    objRelease(&self->lastRun);
     // Autogen ends -------
 }
 

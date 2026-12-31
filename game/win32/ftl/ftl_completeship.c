@@ -3,7 +3,6 @@
 #include "ftl/misc.h"
 #include "ftl/shipmanager.h"
 #include "ftl/shipobject.h"
-#include "ftl/soundcontrol.h"
 #include "ftl/worldmanager.h"
 #include "hook/disasmtrace.h"
 
@@ -71,9 +70,8 @@ DisasmTrace CompleteShip_InitiateTeleport_trace = {
              { I_MOV,
                 .argf = { 0, ARG_ADDR },
                 .args = { { 0 }, { .addr = 0x74726f70 } } },   // port
-              { DT_OP(SKIP), .imin = 0, .imax = 10 },
-             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(SoundControl_PlaySoundMix) } },
-             { DT_OP(SKIP), .imin = 5, .imax = 20, .flow = DT_FLOW_JMP_BOTH },
+              // CALL SoundControl::PlaySoundMix
+              { DT_OP(SKIP), .imin = 6, .imax = 31, .flow = DT_FLOW_JMP_BOTH },
              { I_MOV,
                 .argf = { 0, ARG_ADDR },
                 .args = { { 0 }, { .addr = 0x454c4554 } } },   // TELE

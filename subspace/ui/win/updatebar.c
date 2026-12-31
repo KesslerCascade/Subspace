@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "menuentry.h"
 #include "ui/page/pageform.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
@@ -24,6 +25,12 @@ static CxUiResult onLink(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static void answerMenu(UpdateBar* self, bool show)
+{
+    menuEntrySet(self->mainw->ss, show);
+    subspaceUpdateUI(self->mainw->ss);
+}
+
 static CxUiResult onYes(stvlist* cvars, CxUiActivateEvent* ev)
 {
     UpdateBar* self  = stvlNextPtr(cvars);
@@ -31,6 +38,8 @@ static CxUiResult onYes(stvlist* cvars, CxUiActivateEvent* ev)
 
     if (self->ask)
         updaterAllow(updater, true);
+    else if (self->askmenu)
+        answerMenu(self, true);
     else if (self->install)
         updaterInstall(updater);
     else
@@ -45,6 +54,8 @@ static CxUiResult onNo(stvlist* cvars, CxUiActivateEvent* ev)
 
     if (self->ask)
         updaterAllow(updater, false);
+    else if (self->askmenu)
+        answerMenu(self, false);
     else if (self->state == UPDATE_Downloading || self->state == UPDATE_Waiting)
         updaterCancelInstall(updater);
     else
@@ -107,12 +118,17 @@ void UpdateBar_update(_In_ UpdateBar* self)
     updaterGetStatus(ss->updater, &st);
     self->state   = st.state;
     self->ask     = st.state == UPDATE_None && st.ask;
+    self->askmenu = st.state == UPDATE_None && !st.ask && menuEntryAsk(ss);
     self->install = st.canInstall;
 
     switch (st.state) {
     case UPDATE_None:
         if (st.ask) {
             text = _S"update_ask";
+            yes  = _S"update_yes";
+            no   = _S"update_no";
+        } else if (self->askmenu) {
+            text = _S"menu_ask";
             yes  = _S"update_yes";
             no   = _S"update_no";
         }

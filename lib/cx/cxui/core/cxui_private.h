@@ -413,7 +413,8 @@ void _cxuiInputForget(_In_ CxUiWidget* w);
 void _cxuiCanvasWarped(_In_ CxUiCanvas* cv, CxUiPoint px);
 // cxuiCanvasSetPointerLock() on a live canvas
 bool _cxuiPointerLockSet(_In_ CxUiCanvas* cv, uint32 mode);
-// A canvas's peer is being hidden, or its window is: a pointer lock on it ends.
+// A canvas's peer is being hidden, or its window is: a press on it ends as when the capture is
+// lost, and a pointer lock ends. The handlers of that may destroy w.
 void _cxuiInputHidden(_In_ CxUiWidget* w);
 // The window became active or inactive: a pointer lock in it is let go or taken again, and the
 // capture of a locked canvas ends. Returns CxUiFocusFlags for the window's focus event.
@@ -430,6 +431,10 @@ void _cxuiFocusByKey(_In_ CxUiWidget* w);
 
 // The user changed a text field's text; backends call it inside _cxuiNativeEnter/Leave.
 void _cxuiTextChanged(_In_ CxUiPeer* p, _In_ strref text);
+// What a text area whose scroll bar is drawn shows of its text, in lines, pixels, or whatever the
+// platform scrolls by; step is what a notch of the wheel over the bar moves. Backends may call it
+// while the platform lays out its widgets.
+void _cxuiTextScrolled(_In_ CxUiPeer* p, int64 range, int64 page, int64 pos, int64 step);
 // The widget starts a new line on Enter, which then goes no further: an editable text area
 bool _cxuiTakesEnter(_In_ CxUiWidget* w);
 

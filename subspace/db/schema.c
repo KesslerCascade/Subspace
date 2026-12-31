@@ -1,6 +1,17 @@
 #include "schema.h"
 #include <cx/log.h>
 #include <sqlite3.h>
+#include "util/uniqueid.h"
+
+// Not for runs that something else has put there without an id
+static bool dbCreateRunIdIndex(sqlite3* db)
+{
+    return sqlite3_exec(db,
+                        "CREATE UNIQUE INDEX runs_uid ON runs (uid) WHERE uid <> ''",
+                        NULL,
+                        NULL,
+                        NULL) == SQLITE_OK;
+}
 
 static bool dbCreateRuns(sqlite3* db)
 {
@@ -27,7 +38,21 @@ static bool dbCreateRuns(sqlite3* db)
                      "rundir TEXT,"
                      "stableid INTEGER NOT NULL DEFAULT 0,"
                      "ae INTEGER NOT NULL DEFAULT -1,"
-                     "ftlver TEXT NOT NULL DEFAULT ''"
+                     "ftlver TEXT NOT NULL DEFAULT '',"
+                     // the same on every computer that has this run
+                     "uid TEXT NOT NULL DEFAULT '',"
+                     // the installation that it was started with, if known
+                     "origin TEXT NOT NULL DEFAULT '',"
+                     // if it continues from an older save of another run, which one, and the savepoint
+                     "fromuid TEXT NOT NULL DEFAULT '',"
+                     "frompoint INTEGER NOT NULL DEFAULT 0,"
+                     // what the user says about it, and when each was last changed
+                     "category TEXT NOT NULL DEFAULT '',"
+                     "category_time INTEGER NOT NULL DEFAULT 0,"
+                     "notes TEXT NOT NULL DEFAULT '',"
+                     "notes_time INTEGER NOT NULL DEFAULT 0,"
+                     // how many entries of its combat log the user has deleted
+                     "combat_removed INTEGER NOT NULL DEFAULT 0"
                      ")",
                      NULL,
                      NULL,
@@ -48,10 +73,26 @@ static bool dbCreateRuns(sqlite3* db)
     if (sqlite3_exec(db, "CREATE INDEX runs_start ON runs (start)", NULL, NULL, NULL) != SQLITE_OK)
         ret = false;
 
+    ret &= dbCreateRunIdIndex(db);
+
     if (!ret)
         logStr(Error, _S"Failed to create runs table");
 
     return ret;
+}
+
+// The categories that the user has made. A run has the name of its own, so that can be one that isn't here.
+static bool dbCreateCategories(sqlite3* db)
+{
+    if (sqlite3_exec(db,
+                     "CREATE TABLE categories (name TEXT NOT NULL PRIMARY KEY COLLATE NOCASE) WITHOUT ROWID",
+                     NULL,
+                     NULL,
+                     NULL) != SQLITE_OK) {
+        logStr(Error, _S"Failed to create categories table");
+        return false;
+    }
+    return true;
 }
 
 static bool dbCreateSectors(sqlite3* db)
@@ -281,7 +322,7 @@ bool dbCreateSchema(sqlite3* db)
     bool ret = false;
 
     if (!dbCreateRuns(db) || !dbCreateSectors(db) || !dbCreateBeacons(db) || !dbCreateSaves(db) ||
-        !dbCreateLog(db) || !dbCreateCombatLog(db))
+        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db))
         return false;
 
     if (sqlite3_exec(db, "CREATE TABLE subspace (ver INT)", NULL, NULL, NULL) != SQLITE_OK)
@@ -428,7 +469,7 @@ static bool dbUpgradeFromV0(sqlite3* db, int* destver)
 {
     // version 0 only has subspace table; create the rest
     if (!dbCreateRuns(db) || !dbCreateSectors(db) || !dbCreateBeacons(db) || !dbCreateSaves(db) ||
-        !dbCreateLog(db) || !dbCreateCombatLog(db))
+        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db))
         return false;
 
     // special case; this function upgrades stright to the current version and does not step through
@@ -478,6 +519,90 @@ static bool dbUpgradeFromV7(sqlite3* db, int* destver)
     return dbRecreateCombatLog(db);
 }
 
+static bool hasRunId(sqlite3* db, strref uid)
+{
+    sqlite3_stmt* s;
+    if (sqlite3_prepare_v2(db, "SELECT 1 FROM runs WHERE uid = ?", -1, &s, NULL) != SQLITE_OK)
+        return false;
+
+    sqlite3_bind_text(s, 1, strC(uid), -1, SQLITE_TRANSIENT);
+    bool ret = sqlite3_step(s) == SQLITE_ROW;
+    sqlite3_finalize(s);
+    return ret;
+}
+
+static bool dbUpgradeV8RunIds(sqlite3* db)
+{
+    sqlite3_stmt *next = NULL, *update = NULL;
+    string uid = 0;
+    int64 last = -1;
+    int rc     = SQLITE_ERROR;
+
+    if (sqlite3_prepare_v2(db,
+                           "SELECT runid, start, seed, shiptype, difficulty FROM runs "
+                           "WHERE runid > ? ORDER BY runid LIMIT 1",
+                           -1,
+                           &next,
+                           NULL) != SQLITE_OK ||
+        sqlite3_prepare_v2(db, "UPDATE runs SET uid = ? WHERE runid = ?", -1, &update, NULL) !=
+            SQLITE_OK)
+        goto out;
+
+    for (;;) {
+        sqlite3_bind_int64(next, 1, last);
+        rc = sqlite3_step(next);
+        if (rc != SQLITE_ROW)
+            break;
+
+        last = sqlite3_column_int64(next, 0);
+        int nth = 0;
+        do {
+            uniqueidForRun(&uid,
+                           sqlite3_column_int64(next, 1),
+                           sqlite3_column_int(next, 2),
+                           (strref)sqlite3_column_text(next, 3),
+                           sqlite3_column_int(next, 4),
+                           nth++);
+        } while (hasRunId(db, uid));
+        sqlite3_reset(next);
+
+        sqlite3_bind_text(update, 1, strC(uid), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(update, 2, last);
+        if (sqlite3_step(update) != SQLITE_DONE)
+            break;   // rc isn't SQLITE_DONE
+        sqlite3_reset(update);
+    }
+
+out:
+    sqlite3_finalize(next);
+    sqlite3_finalize(update);
+    strDestroy(&uid);
+    return rc == SQLITE_DONE;
+}
+
+static bool dbUpgradeFromV8(sqlite3* db, int* destver)
+{
+    static const char* columns[] = { "uid TEXT NOT NULL DEFAULT ''",
+                                     "origin TEXT NOT NULL DEFAULT ''",
+                                     "fromuid TEXT NOT NULL DEFAULT ''",
+                                     "frompoint INTEGER NOT NULL DEFAULT 0",
+                                     "category TEXT NOT NULL DEFAULT ''",
+                                     "category_time INTEGER NOT NULL DEFAULT 0",
+                                     "notes TEXT NOT NULL DEFAULT ''",
+                                     "notes_time INTEGER NOT NULL DEFAULT 0",
+                                     "combat_removed INTEGER NOT NULL DEFAULT 0" };
+    bool ret   = true;
+    string sql = 0;
+
+    for (int i = 0; ret && i < sizeof(columns) / sizeof(columns[0]); i++) {
+        strConcat(&sql, _S"ALTER TABLE runs ADD COLUMN ", (strref)columns[i]);
+        ret = sqlite3_exec(db, strC(sql), NULL, NULL, NULL) == SQLITE_OK;
+    }
+    strDestroy(&sql);
+
+    return ret && dbCreateRunIdIndex(db) && dbUpgradeV8RunIds(db) && dbCreateCategories(db);
+}
+
 static bool dbUpgradeOnce(sqlite3* db, int* ver)
 {
     bool ret    = true;
@@ -508,6 +633,9 @@ static bool dbUpgradeOnce(sqlite3* db, int* ver)
         break;
     case 7:
         ret = dbUpgradeFromV7(db, &destver);
+        break;
+    case 8:
+        ret = dbUpgradeFromV8(db, &destver);
         break;
     default:
         ret = false;

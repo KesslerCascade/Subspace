@@ -1,6 +1,8 @@
 #include "logentspec.h"
 #include "proto.h"
 
+#include <stddef.h>
+
 LogEntSpec Log_Scrap = {
     .id         = "Scrap",
     .numParams  = 3,

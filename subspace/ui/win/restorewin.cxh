@@ -1,0 +1,52 @@
+#include <cxui.h>
+#include "backup/backuplist.cxh"
+#include "subspace.h"
+
+class CxUiButton;
+class CxUiCheck;
+class CxUiGrid;
+class CxUiLabel;
+class CxUiListStore;
+class CxUiRadioGroup;
+class CxUiTimer;
+class CxUiWindow;
+class CxUiZBox;
+class SubspaceUI;
+
+// The window to restore something from the backups: the profile and the saved game in one view, and runs
+// that the history doesn't have in the other
+class RestoreWin {
+    Subspace *ss;
+    SubspaceUI *ui;
+
+    object[CxUiWindow] win;
+    object[CxUiGrid] stategrid;
+    object[CxUiListStore] statestore;
+    object[CxUiGrid] rungrid;
+    object[CxUiListStore] runstore;
+    object[CxUiTimer] timer;
+
+    // these belong to win
+    CxUiZBox *views;
+    CxUiRadioGroup *view;
+    CxUiLabel *present;
+    CxUiCheck *save;
+    CxUiCheck *profile;
+    CxUiLabel *status;
+    CxUiButton *practicebtn;
+    CxUiButton *restorebtn;
+
+    object[BackupList] list;    // NULL while the backups are read
+    bool restoring;
+    bool canrestore;
+    string message;             // what came of the last thing that was done
+
+    bool make();
+    void show(CxUiWindow *parent);
+    void finish();
+    // Reads the backups again
+    void load();
+    void updateButtons();
+
+    factory create(SubspaceUI *ui);
+}

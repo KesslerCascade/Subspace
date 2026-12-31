@@ -88,16 +88,36 @@ jobs:
           name: win64-exe
       - name: Build subspace.dat
         shell: cmd
-        run: mkdat subspace.dat data
+        run: mkdat subspace.dat data lang/en-pig.json
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: subspace-dat
           path: subspace.dat
 
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Prepare the build container
+        run: docker build -t subspace-linux installer/linux
+      - name: Build AppImage
+        run: docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" subspace-linux /src/installer/linux/package.py --leave-out lang/en-pig.json
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: subspace-linux64
+          path: build/appimage/Subspace-x86_64.AppImage
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: subspace-linux64-symbols
+          path: build/appimage/symbols/*
+
   release:
     runs-on: windows-latest
-    needs: [win32, win64, game-win32, mkdat]
+    needs: [win32, win64, game-win32, mkdat, linux]
     permissions:
       contents: write
     env:
@@ -123,3 +143,4 @@ jobs:
         run: >
           gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes " "
           Subspace-Setup.exe "subspace-$env:TAG-win64.zip" "subspace-$env:TAG-win32.zip"
+          subspace-linux64/Subspace-x86_64.AppImage

@@ -18,6 +18,7 @@
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
+#include "ui/win/importdialog.h"
 #include "ui/win/mainwin.h"
 #include "update/updater.h"
 
@@ -108,7 +109,10 @@ static void refreshGames(WelcomePanel* self)
     strref text = _S"welcome_found";
     if (saSize(self->games) == 0)
         text = self->searching ? _S"welcome_searching" : _S"welcome_notfound";
-    cxuiLabelSetText(self->status, langGet(self->ss, text));
+    string status = 0;
+    strFormat(&status, langGet(self->ss, text), stvar(strref, FTL_FILENAME));
+    cxuiLabelSetText(self->status, status);
+    strDestroy(&status);
 }
 
 GameCard* WelcomePanel_addGame(_In_ WelcomePanel* self, _In_opt_ strref exe, _In_opt_ strref store)
@@ -238,7 +242,7 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
     WelcomePanel* self = stvlNextPtr(cvars);
     string path        = 0;
 
-    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), _S"*.exe" };
+    CxUiFileFilter filter = { langGet(self->ss, _S"exe_files"), FTL_FILTER };
     if (cxuiFileDialog(&(CxUiFileDialogDesc){ .parent   = self->ui->mainw->win,
                                               .title    = langGet(self->ss, _S"ftl_browse_title"),
                                               .filters  = &filter,
@@ -248,6 +252,13 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
         welcomepanelPick(self, welcomepanelAddGame(self, path, NULL));
     }
     strDestroy(&path);
+    return CXUI_Handled;
+}
+
+static CxUiResult onImport(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    WelcomePanel* self = stvlNextPtr(cvars);
+    importFrom(self->ss, self->ui->mainw->win, true);
     return CXUI_Handled;
 }
 
@@ -360,6 +371,7 @@ static void beginGameStep(WelcomePanel* self)
                      langGet(ss, self->problem ? _S"welcome_choose" : _S"welcomefirst"));
     cxuiButtonSetTitle(self->next, langGet(ss, first ? _S"welcome_next" : _S"welcome_use"));
     cxuiWidgetSetVisible(self->dismiss, !first);
+    cxuiWidgetSetVisible(self->import, first);
     strDestroy(&exe);
     strDestroy(&text);
 
@@ -438,6 +450,8 @@ static void makeGameStep(WelcomePanel* self)
 
     CxUiBox* buttons = pageRow(box, 6);
     pageWinButton(buttons, langGet(ss, _S"settings_ftl_browse"), onBrowse, self);
+    self->import = pageWinButton(buttons, langGet(ss, _S"welcome_import"), onImport, self);
+    cxuiWidgetSetTip(self->import, langGet(ss, _S"welcome_import_tip"));
     pageFill(buttons);
     self->dismiss = pageWinButton(buttons, langGet(ss, _S"welcome_dismiss"), onDismiss, self);
     self->next    = pageWinButton(buttons, langGet(ss, _S"welcome_next"), onNext, self);
@@ -502,9 +516,9 @@ bool WelcomePanel_make(_In_ WelcomePanel* self)
     makeUpdateStep(self);
 
     self->timer = cxuiTimerCreate(timeS(2), 0, onTimer, stvar(ptr, self));
-    ssuiListen(self->ui, self, WelcomePanel_onFound, _S"Games_Found");
-    ssuiListen(self->ui, self, WelcomePanel_onProbe, _S"Probe_Finish");
-    ssuiListen(self->ui, self, WelcomePanel_onValidate, _S"Validate_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onFound, _S"Games_Found");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onProbe, _S"Probe_Finish");
+    ssuiListen(self->ui, self, (uiNotifyCallback)WelcomePanel_onValidate, _S"Validate_Finish");
 
     return parent_make();
 }

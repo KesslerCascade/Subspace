@@ -1,6 +1,8 @@
 #include "ftl/stdlib.h"
 
+#include "control/controlclient.h"
 #include "feature/feature.h"
+#include "feature/seededruns.h"
 #include "ftl/blueprintmanager.h"
 #include "ftl/bossship.h"
 #include "ftl/capp.h"
@@ -230,9 +232,13 @@ void renderScreenshot(CApp* app, bool automatic)
 
 static void playSound(const char* name)
 {
+    SoundControl* sounds = soundControl();
+    if (!sounds)
+        return;
+
     basic_string temp;
     basic_string_set(&temp, name);
-    SoundControl_PlaySoundMix(SCSounds, &temp, -1, false);
+    soundPlaySoundMix(sounds, &temp, -1, false);
     basic_string_destroy(&temp);
 }
 
@@ -371,14 +377,18 @@ Patch* Screenshot_patches[] = {
     &patch_CommandGui_RenderPause,
     &patch_AchievementTracker_OnLoop,
     &patch_GameOver_OnLoop,
-#ifdef WIN32
     &patch_SILTextureLock,
-#endif
     0
 };
 
+static bool screenshot_Validate(SubspaceFeature* feat, PatchState* ps)
+{
+    return soundFindPlaySoundMix(ps->base);
+}
+
 SubspaceFeature Screenshot_feature = {
     .name            = _S"Screenshot",
+    .validate        = screenshot_Validate,
     .keybinds        = Screenshot_keybinds,
     .requiredPatches = Screenshot_patches,
     .settingsspec    = &Screenshot_spec,
@@ -404,8 +414,6 @@ SubspaceFeature Screenshot_feature = {
                         &SYM(CompleteShip_enemyShip_offset),
                         &SYM(ShipManager_myBlueprint_offset),
                         &SYM(Settings_difficulty),
-                        &SYM(SoundControl_Sounds),
-                        &SYM(SoundControl_PlaySoundMix),
 #ifdef WIN32
                         &SYM(CApp_useDirect3D_offset),
 #endif

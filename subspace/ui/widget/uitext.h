@@ -11,6 +11,9 @@ void uiTextWrap(sa_string* out, CxUiFont* font, strref text, int32 width);
 void uiTextDrawFit(CxUiDraw* d, CxUiFont* font, CxUiRect box, strref text, flags_t align,
                    CxUiColor color);
 
+/// The height of text broken into lines no wider than width
+int32 uiTextWrappedHeight(CxUiFont* font, strref text, int32 width);
+
 /// Draws text broken into lines, clipped to the box
 /// @param align CxUiTextAlign, for each line across the box
 /// @return The height of all the lines

@@ -942,7 +942,27 @@ typedef struct NullText {
     CxUiPeer base;
     CxUiTestTextInfo info;   // text and cue are owned
     bool setting;            // replacing the text from code: no report
+    bool drawnBar;           // an area scrolls by whole lines, none of which wrap, and reports it
 } NullText;
+
+// Lines of the text, and as many as fit
+static void nullTextLines(NullText* nt, int64* all, int64* fit)
+{
+    *all = 1;
+    for (int32 at = strFind(nt->info.text, 0, _S"\n"); at >= 0; at = strFind(nt->info.text, at + 1, _S"\n"))
+        (*all)++;
+    *fit = nt->info.fontPx > 0 ? nt->info.bounds.h / nt->info.fontPx : 0;
+}
+
+static void nullTextScroll(NullText* nt, int64 pos)
+{
+    if (!nt->drawnBar)
+        return;
+    int64 all, fit;
+    nullTextLines(nt, &all, &fit);
+    nt->info.scrollPos = clamp(pos, 0, max(all - fit, 0));
+    _cxuiTextScrolled(&nt->base, all, fit, nt->info.scrollPos, 3);
+}
 
 static CxUiPeer* nullTextCreate(CxUiTextField* t, CxUiPeer* host, bool framed)
 {
@@ -953,6 +973,8 @@ static CxUiPeer* nullTextCreate(CxUiTextField* t, CxUiPeer* host, bool framed)
     nt->base.kind      = CXUI_PEER_Text;
     nt->info.multiline = area != NULL;
     nt->info.wrap      = area && cxuiTextAreaWrap(area);
+    nt->drawnBar       = area && area->_drawnBar;
+    nt->info.nativeBar = area && !area->_drawnBar;
     nt->info.framed    = framed;
     nt->info.visible   = true;
     nt->info.enabled   = true;
@@ -972,7 +994,9 @@ static void nullTextDestroy(CxUiPeer* p)
 
 static void nullTextSetBounds(CxUiPeer* p, CxUiRect px)
 {
-    ((NullText*)p)->info.bounds = px;
+    NullText* nt    = (NullText*)p;
+    nt->info.bounds = px;
+    nullTextScroll(nt, nt->info.scrollPos);
 }
 
 // Realized fields measure as a test says, as native controls measure differently from the
@@ -999,6 +1023,7 @@ static void nullTextSetText(CxUiPeer* p, strref text)
     nt->info.selStart = min(nt->info.selStart, n);
     nt->info.selEnd   = min(nt->info.selEnd, n);
     nt->info.caret    = min(nt->info.caret, n);
+    nullTextScroll(nt, 0);
 }
 
 static void nullTextAppend(CxUiPeer* p, strref text)
@@ -1006,11 +1031,18 @@ static void nullTextAppend(CxUiPeer* p, strref text)
     NullText* nt = (NullText*)p;
     strAppend(&nt->info.text, text);
     nt->info.atEnd = false;
+    nullTextScroll(nt, nt->info.scrollPos);
 }
 
 static void nullTextScrollToEnd(CxUiPeer* p)
 {
     ((NullText*)p)->info.atEnd = true;
+    nullTextScroll((NullText*)p, INT32_MAX);
+}
+
+static void nullTextScrollTo(CxUiPeer* p, int64 pos)
+{
+    nullTextScroll((NullText*)p, pos);
 }
 
 static void nullTextGetSelection(CxUiPeer* p, int32* start, int32* end, int32* caret)
@@ -1044,7 +1076,9 @@ static void nullTextSetMaxLength(CxUiPeer* p, int32 maxLength)
 
 static void nullTextSetFont(CxUiPeer* p, CxUiFont* f)
 {
-    ((NullText*)p)->info.fontPx = roundPx(((NullFont*)_cxuiFontNative(f, &_cxuiNullDrawOps))->px);
+    NullText* nt    = (NullText*)p;
+    nt->info.fontPx = roundPx(((NullFont*)_cxuiFontNative(f, &_cxuiNullDrawOps))->px);
+    nullTextScroll(nt, nt->info.scrollPos);
 }
 
 static void nullTextSetState(CxUiPeer* p, bool readOnly, bool enabled, bool focusable)
@@ -1099,6 +1133,7 @@ static bool nullTestType(CxUiPeer* p, strref s)
     strDestroy(&before);
     strDestroy(&after);
     strDestroy(&ins);
+    nullTextScroll(nt, nt->info.scrollPos);
     _cxuiTextChanged(p, all);
     strDestroy(&all);
     return true;
@@ -2165,6 +2200,18 @@ bool cxuiTestScrollWheel(CxUiScrollBox* sb, int32 notches)
 }
 
 _Use_decl_annotations_
+bool cxuiTestTextWheel(CxUiTextArea* ta, int32 notches)
+{
+    CxUiPeer* p = ta ? CxUiWidget(ta)->peer : NULL;
+    if (!p || !_cxui.backend->testScrollWheel)
+        return false;
+    _cxuiNativeEnter();
+    bool ok = _cxui.backend->testScrollWheel(p, notches);
+    _cxuiNativeLeave();
+    return ok;
+}
+
+_Use_decl_annotations_
 bool cxuiTestTip(CxUiWidget* w, string* out)
 {
     strDestroy(out);
@@ -2560,6 +2607,7 @@ const CxUiBackend _cxuiNullBackend = {
     .textSetColors    = nullTextSetColors,
     .textAppend       = nullTextAppend,
     .textScrollToEnd  = nullTextScrollToEnd,
+    .textScrollTo     = nullTextScrollTo,
 
     .labelCreate      = nullLabelCreate,
     .labelSetText     = nullControlSetText,

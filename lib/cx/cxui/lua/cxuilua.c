@@ -992,6 +992,7 @@ static CxUiWidget* makeTextFrame(lua_State* L, int t, const CxUiLayoutParams* lp
                                                                   .padding  = optSize(L, t, "padding"),
                                                                   .border   = (int32)optInt(L, t, "border", 0),
                                                                   .noBorder = optBool(L, t, "noborder", false),
+                                                                  .drawnScrollBar = optBool(L, t, "drawnscrollbar", false),
                                                                   .lp       = *lp,
                                                                   .name     = name });
     if (optField(L, t, "bgrole")) {
@@ -1003,7 +1004,7 @@ static CxUiWidget* makeTextFrame(lua_State* L, int t, const CxUiLayoutParams* lp
         cxuiPanelSetBg(fr, bg);
     return CxUiWidget(fr);
 }
-CONSTRUCTOR(newTextFrame, makeTextFrame, "padding", "border", "noborder", "bgrole", "bg")
+CONSTRUCTOR(newTextFrame, makeTextFrame, "padding", "border", "noborder", "drawnscrollbar", "bgrole", "bg")
 
 // The table's `items` as strings kept in out; returns a NULL-ended array of them to free with
 // xaFree(), or NULL for none

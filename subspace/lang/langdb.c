@@ -9,6 +9,7 @@
 #include "lang/langdb.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include <cx/container/foreach.h>
 #include <cx/serialize/jsonparse.h>
 
 _objfactory_guaranteed LanguageDB* LanguageDB_create()
@@ -56,6 +57,20 @@ strref LanguageDB_get(_In_ LanguageDB* self, _In_opt_ strref key, _In_opt_ strre
         return hteVal(self->fallback, strref, elem);
 
     return def;
+}
+
+static void addAll(hashtable* out, hashtable texts, strref prefix)
+{
+    foreach (hashtable, hti, texts) {
+        if (strBeginsWith(htiKey(strref, hti), prefix))
+            htInsert(out, strref, htiKey(strref, hti), strref, htiVal(strref, hti));
+    }
+}
+
+void LanguageDB_getAll(_In_ LanguageDB* self, _Inout_ hashtable* out, _In_opt_ strref prefix)
+{
+    addAll(out, self->fallback, prefix);
+    addAll(out, self->primary, prefix);
 }
 
 string* LanguageDB__getPtr(_In_ LanguageDB* self, _In_opt_ strref key)

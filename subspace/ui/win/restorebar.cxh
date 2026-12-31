@@ -1,0 +1,23 @@
+#include <cxui.h>
+
+class CxUiButton;
+class CxUiLabel;
+class CxUiPanel;
+class MainWin;
+
+// A line at the top of the main window that offers to continue the last run if its saved game is gone
+class RestoreBar {
+    MainWin *mainw;
+    object[CxUiPanel] h;
+
+    // these belong to h
+    CxUiLabel *text;
+    CxUiButton *yes;
+    CxUiButton *no;
+
+    bool restoring;
+    strref message;         // what came of it, a key for the language database
+
+    factory create(MainWin *mainw);
+    void update();
+}

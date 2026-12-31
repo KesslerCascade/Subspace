@@ -22,6 +22,7 @@ class WelcomePanel extends Panel {
     CxUiLabel *status;
     CxUiButton *next;
     CxUiButton *dismiss;
+    CxUiButton *import;     // on a first run
     CxUiButton *finish;
 
     int32 step;

@@ -8,7 +8,8 @@ void cmdLoadGame(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtab
     strref shipname = cfieldString(fields, _S"name");
     int seed        = cfieldValD(int32, fields, _S"seed", 0);
     int difficulty  = cfieldValD(int32, fields, _S"difficulty", 0);
-    int beacons  = cfieldValD(int32, fields, _S"beacons", 0);
+    int beacons     = cfieldValD(int32, fields, _S"beacons", 0);
+    int64 savetime  = cfieldValD(int64, fields, _S"savetime", 0);
 
     bool ae       = false;
     RunInfo* nrun = runinfoCreate(inst->ss);
@@ -20,6 +21,6 @@ void cmdLoadGame(GameInst* inst, ControlClient* client, ControlMsg* msg, hashtab
     }
 
     ginstSetRun(inst, nrun);
-    runinfoLoadGame(nrun, seed, shiptype, shipname, difficulty, beacons);
+    runinfoLoadGame(nrun, seed, shiptype, shipname, difficulty, beacons, savetime);
     objRelease(&nrun);
 }

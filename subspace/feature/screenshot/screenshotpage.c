@@ -370,6 +370,8 @@ static CxUiResult onOpenGlobal(stvlist* cvars, CxUiActivateEvent* ev)
     SSLocControls* self = stvlNextPtr(cvars);
     string path         = 0;
 
+    // it isn't there before the first screenshot
+    vfsCreateAll(self->ss->fs, SCREENSHOTDIR_FILENAME);
     if (vfsGetFSPath(&path, self->ss->fs, SCREENSHOTDIR_FILENAME)) {
         pathToPlatform(&path, path);
         openFolder(path);

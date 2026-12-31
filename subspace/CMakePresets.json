@@ -14,10 +14,8 @@
                 "value": "x86",
                 "strategy": "external"
             },
-            "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x86"
+            "environment": {
+                "SUBSPACE_ARCH": "x86"
             },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "cl.exe",
@@ -32,14 +30,22 @@
                 "value": "x64",
                 "strategy": "external"
             },
-            "condition": {
-                "type": "equals",
-                "lhs": "$env{VSCMD_ARG_TGT_ARCH}",
-                "rhs": "x64"
+            "environment": {
+                "SUBSPACE_ARCH": "x64"
             },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "cl.exe",
                 "CMAKE_CXX_COMPILER": "cl.exe"
+            }
+        },
+        {
+            "name": "subspace-linux",
+            "inherits": "base",
+            "generator": "Ninja Multi-Config",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
             }
         }
     ],
@@ -78,6 +84,24 @@
             "name": "subspace-win64-release",
             "displayName": "Subspace Win64 (Release)",
             "configurePreset": "subspace-win64",
+            "configuration": "Release"
+        },
+        {
+            "name": "subspace-linux-debug",
+            "displayName": "Subspace for Linux (Debug)",
+            "configurePreset": "subspace-linux",
+            "configuration": "Debug"
+        },
+        {
+            "name": "subspace-linux-dev-release",
+            "displayName": "Subspace for Linux (Dev Release)",
+            "configurePreset": "subspace-linux",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "subspace-linux-release",
+            "displayName": "Subspace for Linux (Release)",
+            "configurePreset": "subspace-linux",
             "configuration": "Release"
         }
     ]

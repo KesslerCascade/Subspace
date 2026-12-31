@@ -9,7 +9,9 @@
 #include "ui/win/settingswin.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "backup/backup.h"
 #include "feature/featureregistry.h"
+#include "ui/page/backup/backuppage.h"
 #include "ui/page/features/featurespage.h"
 #include "ui/page/keybinds/keybindspage.h"
 #include "ui/page/setup/setuppage.h"
@@ -17,7 +19,11 @@
 #include "ui/subspaceui.h"
 #include "ui/win/mainwin.h"
 
+#ifdef _PLATFORM_WIN
 #define LIST_WIDTH 165
+#else
+#define LIST_WIDTH 205   // the system's font is wider
+#endif
 
 static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
 {
@@ -28,6 +34,8 @@ static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
     p = SettingsPage(featurespageCreate(ui));
     saPushC(&self->pages, object, &p);
     p = SettingsPage(keybindspageCreate(ui));
+    saPushC(&self->pages, object, &p);
+    p = SettingsPage(backuppageCreate(ui));
     saPushC(&self->pages, object, &p);
     p = SettingsPage(summaryimagepageCreate(ui));
     saPushC(&self->pages, object, &p);
@@ -110,7 +118,7 @@ bool SettingsWin_make(_In_ SettingsWin* self)
 
     self->win = cxuiWindowCreate(
         &(CxUiWindowDesc){ .title  = langGet(self->ss, _S"settings_title"),
-                           .size   = { SETTINGSWIN_WIDTH, SETTINGSWIN_HEIGHT },
+                           .size   = { SETTINGSWIN_WIDTH + LIST_WIDTH, SETTINGSWIN_HEIGHT },
                            .sizing = CXUI_SIZE_Fixed,
                            .theme  = CXUI_Theme_Light });
     cxuiOnClose(self->win, onClose, stvar(ptr, self));
@@ -165,6 +173,8 @@ void SettingsWin_show(_In_ SettingsWin* self)
     settingswinMake(self);
     settingswinUpdateAll(self);
     settingswinShowPage(self, 0);
+    backupMeasure(self->ui->ss->backup);
+    backupLook(self->ui->ss->backup);
     cxuiWindowShowModal(self->win, self->ui->mainw->win, NULL);
 }
 

@@ -89,6 +89,7 @@ static DockNode* defaultLayout(Dock* dock)
     addPanel(dock, info, _S"gameinfo");
     addPanel(dock, graphs, _S"scrapgraph");
     addPanel(dock, graphs, _S"hullgraph");
+    addPanel(dock, graphs, _S"notes");
     addPanel(dock, graphs, _S"sectordetail");
     addPanel(dock, summary, _S"runsummary");
 
@@ -105,6 +106,15 @@ void MainWin_loadLayout(_In_ MainWin* self)
     dockSetRoot(self->dock, root);
     objRelease(&root);
     objRelease(&layout);
+}
+
+void MainWin_resetLayout(_In_ MainWin* self)
+{
+    dockClear(self->dock);
+    DockNode* root = defaultLayout(self->dock);
+    dockSetRoot(self->dock, root);
+    objRelease(&root);
+    mainwinSetLayoutDirty(self);
 }
 
 static void saveLayoutNode(SSDNode* node, DockNode* in, SSDLockState* _ssdCurrentLockState)

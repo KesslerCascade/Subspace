@@ -20,7 +20,7 @@ int WorldManager_CreateShip_pre(WorldManager* self, ShipEvent* ship, bool boss)
             gc.loadingBossShip = true;
         } else {
             basic_string* shipname = ship ? ShipEvent_name(ship) : NULL;
-            if (shipname && shipname->len > 0) {
+            if (shipname && basic_string_len(shipname) > 0) {
                 runLogSend(&Log_Ship, shipname->buf);
             }
         }

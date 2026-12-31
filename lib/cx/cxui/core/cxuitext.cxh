@@ -1,4 +1,5 @@
 #include <cxui/core/cxuicontainers.cxh>
+#include <cxui/core/cxuidrawn.cxh>
 
 /// @addtogroup cxui_text
 /// @{
@@ -93,6 +94,8 @@
     bool _wrap;
     // scrollToEnd() before the peer existed
     bool _toEnd;
+    // Its frame draws the scroll bar down its side, in place of the platform's
+    bool _drawnBar;
 
     // Use cxuiTextAreaCreate(), which also takes a compound literal.
     factory createWith([in] [opt] const CxUiTextAreaDesc* desc);
@@ -122,6 +125,8 @@
 /// on the window that can still be selected and copied.
 [methodprefix cxuiTextFrame] class CxUiTextFrame extends CxUiPanel {
     object[CxUiTextField] _field;
+    // A text area's, drawn; NULL for none
+    object[CxUiDScrollBar] _vbar;
     bool _bad;
 
     // Use cxuiTextFrameCreate(), which also takes a compound literal.
@@ -136,6 +141,7 @@
     /// @param bad true to mark it
     unbound void setBad(bool bad);
 
+    void arrange();
     void restyle();
     destroy();
 }

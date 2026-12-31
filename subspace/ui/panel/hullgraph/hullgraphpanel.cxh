@@ -15,4 +15,5 @@ class HullGraphPanel extends Panel {
 
     factory create(SubspaceUI *ui);
     override make;
+    override update;
 }

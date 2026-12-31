@@ -11,6 +11,8 @@ project (subspacegame)
 enable_language(C)
 enable_language(CXX)
 
+include (../shared/cmake/checkarch.cmake)
+
 if (WIN32)
     # Use static runtime to avoid conflicts with FTL's DLL imports
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -30,6 +32,7 @@ include (../lib/cx/cmake/werror.cmake)
 
 if(WIN32)
     set(GAME_OSDEP
+        hook/disasmtrace.c
         win32/codegen/asm.c
         win32/codegen/codegen.c
         win32/codegen/hookgen.c
@@ -110,6 +113,71 @@ if(WIN32)
         win32/winerror.c
         win32/winmain.c)
     set(CMAKE_WIN32_EXECUTABLE true)
+else()
+    set(GAME_OSDEP
+        linux/codegen/codegen.c
+        linux/codegen/hookgen.c
+        linux/ftl/graphics/ftl_csurface.c
+        linux/ftl/graphics/ftl_freetype.c
+        linux/ftl/ftl_achievementtracker.c
+        linux/ftl/ftl_animationtracker.c
+        linux/ftl/ftl_blueprintmanager.c
+        linux/ftl/ftl_bossship.c
+        linux/ftl/ftl_capp.c
+        linux/ftl/ftl_cfps.c
+        linux/ftl/ftl_combatcontrol.c
+        linux/ftl/ftl_commandgui.c
+        linux/ftl/ftl_completeship.c
+        linux/ftl/ftl_creditscreen.c
+        linux/ftl/ftl_crewmember.c
+        linux/ftl/ftl_drone.c
+        linux/ftl/ftl_dronesystem.c
+        linux/ftl/ftl_equipment.c
+        linux/ftl/ftl_eventgenerator.c
+        linux/ftl/ftl_filehelper.c
+        linux/ftl/ftl_ftlbutton.c
+        linux/ftl/ftl_gameover.c
+        linux/ftl/ftl_globals.c
+        linux/ftl/ftl_hackingsystem.c
+        linux/ftl/ftl_location.c
+        linux/ftl/ftl_mainmenu.c
+        linux/ftl/ftl_misc.c
+        linux/ftl/ftl_mousecontrol.c
+        linux/ftl/ftl_powermanager.c
+        linux/ftl/ftl_projectile.c
+        linux/ftl/ftl_projectilefactory.c
+        linux/ftl/ftl_resourcecontrol.c
+        linux/ftl/ftl_scorekeeper.c
+        linux/ftl/ftl_settings.c
+        linux/ftl/ftl_ship.c
+        linux/ftl/ftl_shipbuilder.c
+        linux/ftl/ftl_shipgraph.c
+        linux/ftl/ftl_shipmanager.c
+        linux/ftl/ftl_shipobject.c
+        linux/ftl/ftl_shipstatus.c
+        linux/ftl/ftl_shipsystem.c
+        linux/ftl/ftl_sil.c
+        linux/ftl/ftl_soundcontrol.c
+        linux/ftl/ftl_spacemanager.c
+        linux/ftl/ftl_starmap.c
+        linux/ftl/ftl_stdlib.c
+        linux/ftl/ftl_storebox.c
+        linux/ftl/ftl_textlibrary.c
+        linux/ftl/ftl_tutorialmanager.c
+        linux/ftl/ftl_upgrades.c
+        linux/ftl/ftl_weaponsystem.c
+        linux/ftl/ftl_worldmanager.c
+        linux/hook/analysis.c
+        linux/hook/dwarf.c
+        linux/hook/export.c
+        linux/hook/hook.c
+        linux/hook/symbol.c
+        linux/loader/loader.c
+        linux/patch/patch_osdep.c
+        linux/patch/patch_sil.c
+        linux/osdep.c
+        linux/start.c
+        linux/windowicon.c)
 endif()
 
 add_cxautogen(hook/moduleinfo.cxh)
@@ -124,7 +192,7 @@ add_custom_command(
     COMMENT "Generating the symbol list"
     VERBATIM)
 
-add_executable(subspacegame
+set(GAME_SOURCES
     combat/batch.c
     combat/crewstate.c
     combat/damage.c
@@ -135,11 +203,13 @@ add_executable(subspacegame
     control/controlconnect.c
     control/messagequeue.c
     control/runlog.c
+    control/savefiles.c
     control/cmds.c
     control/cmds/cmdbindkey.c
     control/cmds/cmdcleartostart.c
     control/cmds/cmdenablefeature.c
     control/cmds/cmdfeaturesettings.c
+    control/cmds/cmdlanguage.c
     control/cmds/cmdloadpractice.c
     control/cmds/cmdruntrackerupd.c
     control/cmds/cmdsaveandquit.c
@@ -160,8 +230,8 @@ add_executable(subspacegame
     feature/weapontraining.c
     ftl/graphics/colors.c
     ftl/ftl.c
+    ftl/soundcontrol.c
     ftl/struct.c
-    hook/disasmtrace.c
     hook/module.c
     hook/moduleinfo.c
     hook/moduleinfo.cxh
@@ -267,6 +337,7 @@ add_executable(subspacegame
     util/lcg.c
     util/savedata.c
     patch/patch.c
+    lang.c
     subspacegame.c
     version.c
     ${SHARED_SOURCE_DIR}/control.c
@@ -275,17 +346,32 @@ add_executable(subspacegame
     ${SHARED_SOURCE_DIR}/net.c
     ${CMAKE_CURRENT_BINARY_DIR}/symbollist.c
     ${GAME_OSDEP})
+if (WIN32)
+    add_executable(subspacegame ${GAME_SOURCES})
+else()
+    # preloaded into FTL's own process
+    add_library(subspacegame MODULE ${GAME_SOURCES})
+endif()
 target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(subspacegame PRIVATE SUBSPACE_GAME $<$<CONFIG:Release>:SUBSPACE_RELEASE>
                            $<$<CONFIG:Debug>:SUBSPACE_TEST>)
-target_link_libraries(subspacegame disasm cx)
+target_link_libraries(subspacegame cx)
 if (WIN32)
     target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/win32)
-    target_link_libraries(subspacegame kernel32 ws2_32)
+    target_link_libraries(subspacegame disasm kernel32 ws2_32)
     set_target_properties(subspacegame PROPERTIES LINK_FLAGS "/INCREMENTAL:NO")
     target_compile_definitions(subspacegame PRIVATE SUBSYSTEM_WINDOWS _UNICODE UNICODE)
     target_compile_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/Zi>")
     target_link_options(subspacegame PRIVATE "$<$<CONFIG:Release>:/DEBUG>")
     # as FTL's own executable has, for 4 GB of address space instead of 2
     target_link_options(subspacegame PRIVATE /LARGEADDRESSAWARE)
+else()
+    target_include_directories(subspacegame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/linux)
+    target_compile_definitions(subspacegame PRIVATE _GNU_SOURCE)
+    # FTL and its libraries must not see any name of ours except the one function that is meant to
+    # stand in for the C library's
+    target_link_options(subspacegame PRIVATE
+        "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/linux/exports.map" LINKER:--no-undefined)
+    set_target_properties(subspacegame PROPERTIES
+        LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/linux/exports.map)
 endif()

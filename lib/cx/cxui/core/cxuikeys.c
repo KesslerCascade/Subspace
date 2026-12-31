@@ -249,7 +249,7 @@ bool cxuiKeyParse(CxUiKey* key, uint32* mods, strref name)
         strTrim(&parts.a[i], parts.a[i], _SL(" \t"));
         // The last part is the key; a modifier on its own is a key too ("Shift").
         if (i < n - 1) {
-            uint32 mod;
+            uint32 mod = 0;
             ok = parseMod(parts.a[i], &mod);
             m |= mod;
         } else {

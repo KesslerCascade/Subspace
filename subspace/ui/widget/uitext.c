@@ -60,6 +60,20 @@ void uiTextDrawFit(CxUiDraw* d, CxUiFont* font, CxUiRect box, strref text, flags
     strDestroy(&fit);
 }
 
+int32 uiTextWrappedHeight(CxUiFont* font, strref text, int32 width)
+{
+    CxUiFontMetrics fm;
+    cxuiFontMetrics(font, &fm);
+
+    sa_string lines;
+    saInit(&lines, string, 8);
+    uiTextWrap(&lines, font, text, width);
+
+    int32 ret = saSize(lines) * fm.height;
+    saDestroy(&lines);
+    return ret;
+}
+
 int32 uiTextDrawWrapped(CxUiDraw* d, CxUiFont* font, CxUiRect box, strref text, flags_t align,
                         CxUiColor color)
 {

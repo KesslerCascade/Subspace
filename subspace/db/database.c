@@ -174,12 +174,21 @@ void Database_destroy(_In_ Database* self)
     dbClose(self);
     // Autogen begins -----
     strDestroy(&self->path);
+    mutexDestroy(&self->transaction);
     // Autogen ends -------
 }
 
 int64 Database_lastId(_In_ Database* self)
 {
     return sqlite3_last_insert_rowid(self->db);
+}
+
+_objinit_guaranteed bool Database_init(_In_ Database* self)
+{
+    // Autogen begins -----
+    mutexInit(&self->transaction);
+    return true;
+    // Autogen ends -------
 }
 
 // Autogen begins -----

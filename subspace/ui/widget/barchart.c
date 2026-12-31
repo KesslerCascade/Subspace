@@ -159,7 +159,7 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
                 if (s->values.a[i] <= 0)
                     continue;
                 CxUiRect r = barRect(self, sidx, i);
-                cxuiDrawFill(d, r.x, r.y, r.w, r.h, s->style.color);
+                barFill(d, self->series, sidx, i, r, scale, self->bg);
 
                 strFromInt32(&temp, s->values.a[i], 10);
                 CxUiSize tsz = cxuiFontMeasure(font, temp);
@@ -169,7 +169,7 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
                                  r.x + (r.w - tsz.w) / 2,
                                  r.y + (r.h - tsz.h) / 2,
                                  temp,
-                                 self->fg);
+                                 s->style.distinct ? barInk(s->style.color) : self->fg);
                 }
             }
         }
@@ -242,6 +242,12 @@ int32 BarChart_addSeries(_In_ BarChart* self, _In_opt_ strref name, BarStyle sty
 {
     BarSeries* s = barseriesCreate(name, style, saSize(self->categories));
     return saPushC(&self->series, object, &s);
+}
+
+void BarChart_setStyle(_In_ BarChart* self, int32 series, BarStyle style)
+{
+    if (series >= 0 && series < saSize(self->series))
+        self->series.a[series]->style = style;
 }
 
 void BarChart_insertCategory(_In_ BarChart* self, int32 at, _In_opt_ strref name)

@@ -11,6 +11,7 @@ class CxUiImage;
 class MainWin;
 class SettingsWin;
 class RunHistoryWin;
+class RestoreWin;
 [methodprefix ssui] class SubspaceUI {
     Subspace *ss;
     object[TaskQueue] uiq;
@@ -19,6 +20,7 @@ class RunHistoryWin;
     object[MainWin] mainw;
     object[SettingsWin] settingsw;
     object[RunHistoryWin] runhistw;
+    object[RestoreWin] restorew;
 
     hashtable[string,object] images;    // by name and DPI; UI thread only
 

@@ -12,7 +12,7 @@ typedef struct SegInfo {
     size_t size;
 } SegInfo;
 
-typedef (*entrypoint)();
+typedef int (*entrypoint)();
 
 addr_t loadProgram(strref filename);
 entrypoint getProgramEntry(addr_t baseaddr);

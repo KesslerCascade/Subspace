@@ -10,6 +10,7 @@ typedef struct SymbolState {
     bool resolved;
 } SymbolState;
 
+#ifdef WIN32
 static bool traceOutputs(DisasmTrace* trace, Symbol* sym)
 {
     for (int i = 0; i < 16; i++) {
@@ -18,6 +19,7 @@ static bool traceOutputs(DisasmTrace* trace, Symbol* sym)
     }
     return false;
 }
+#endif
 
 static void reportSymbol(ControlState* cs, addr_t base, SymbolListEntry* ent, SymbolState* saved,
                          int count)
@@ -32,11 +34,12 @@ static void reportSymbol(ControlState* cs, addr_t base, SymbolListEntry* ent, Sy
     cfieldSet(msg, _S"name", strref, (strref)sym->name);
 #endif
     if (sym->resolved)
-        cfieldSet(msg, _S"addr", uint32, (uint32)sym->addr);
+        cfieldSet(msg, _S"addr", uint64, (uint64)sym->addr);
 
     for (SymbolFind* find = sym->find; find->type != 0; ++find) {
         if (find->type == SYMBOL_FIND_EXPORT) {
             cfieldSet(msg, _S"export", strref, (strref)find->name);
+#ifdef WIN32
         } else if (find->type == SYMBOL_FIND_DISASM) {
             uint32 result = SYMREPORT_NOMATCH;
             if (!traceOutputs(find->disasm, sym))
@@ -50,6 +53,7 @@ static void reportSymbol(ControlState* cs, addr_t base, SymbolListEntry* ent, Sy
                 symbolList[i].sym->addr     = saved[i].addr;
                 symbolList[i].sym->resolved = saved[i].resolved;
             }
+#endif
         }
     }
 
@@ -61,13 +65,19 @@ static void reportSymbol(ControlState* cs, addr_t base, SymbolListEntry* ent, Sy
     controlMsgDestroy(msg);
 }
 
-void symbolReport(ControlState* cs, addr_t base)
+int symbolResolveAll(addr_t base)
 {
     int count = 0;
     while (symbolList[count].sym) {
         _symResolve(base, symbolList[count].sym);
         ++count;
     }
+    return count;
+}
+
+void symbolReport(ControlState* cs, addr_t base)
+{
+    int count = symbolResolveAll(base);
 
     SymbolState* saved = xaAlloc(sizeof(SymbolState) * count);
     for (int i = 0; i < count; i++) {

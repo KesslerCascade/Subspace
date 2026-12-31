@@ -16,14 +16,19 @@
 #include "run/runinfo.h"
 #include "ui/panel/gameinfo/gameinfopanel.h"
 #include "ui/panel/hullgraph/hullgraphpanel.h"
+#include "ui/panel/notes/notespanel.h"
 #include "ui/panel/runsummary/runsummarypanel.h"
 #include "ui/panel/scrapgraph/scrapgraphpanel.h"
 #include "ui/panel/sectordetail/sectordetailpanel.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
 #include "ui/summaryimage/share.h"
+#include "ui/util/msgbox.h"
 #include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
+#include "ui/win/folderbar.h"
+#include "ui/win/restorebar.h"
+#include "ui/win/syncbar.h"
 #include "ui/win/updatebar.h"
 #include "quitconfirm.h"
 
@@ -45,6 +50,7 @@ static void MainWin_registerPanels(MainWin* self, SubspaceUI* ui)
 
     REGISTERPANEL(gameinfopanel);
     REGISTERPANEL(hullgraphpanel);
+    REGISTERPANEL(notespanel);
     REGISTERPANEL(runsummarypanel);
     REGISTERPANEL(scrapgraphpanel);
     // Hidden until it shows something. Layouts skip it as long as it isn't here.
@@ -101,7 +107,7 @@ static void playGame(SubspaceUI* ui)
     if (welcome && welcomepanelActive(welcome))
         welcomepanelFinish(welcome);
 
-    gmgrPlay(ui->ss->gmgr, NULL);
+    syncbarPlay(ui->mainw->syncbar);
 }
 
 static void togglePause(SubspaceUI* ui)
@@ -138,7 +144,7 @@ static void shareRun(SubspaceUI* ui)
         updateShareButton(self, true);
         cxuiTimerStart(self->sharetimer);
     } else {
-        cxuiMessageBox(&(CxUiMessageBoxDesc){ .parent = self->win,
+        msgBox(ui->ss, &(CxUiMessageBoxDesc){ .parent = self->win,
                                               .title  = langGet(ui->ss, _S"subspace_title"),
                                               .text   = langGet(ui->ss, _S"share_failed"),
                                               .kind   = CXUI_MB_Error });
@@ -265,10 +271,16 @@ bool MainWin_make(_In_ MainWin* self)
     cxuiContainerAppend(self->zbox, self->welcomepanel->h);
     cxuiContainerAppend(self->zbox, self->dock->box);
 
-    self->updatebar = updatebarCreate(self);
-    CxUiBox* main   = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
+    self->updatebar  = updatebarCreate(self);
+    self->folderbar  = folderbarCreate(self);
+    self->restorebar = restorebarCreate(self);
+    self->syncbar    = syncbarCreate(self);
+    CxUiBox* main    = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
     cxuiWidgetSetExpand(main, CXUI_EXPAND_Both);
     cxuiContainerAppend(main, self->updatebar->h);
+    cxuiContainerAppend(main, self->folderbar->h);
+    cxuiContainerAppend(main, self->restorebar->h);
+    cxuiContainerAppend(main, self->syncbar->h);
     cxuiContainerAppend(main, self->zbox);
 
     CxUiBox* content = cxuiBoxCreate(NULL);
@@ -324,6 +336,9 @@ void MainWin_update(_In_ MainWin* self)
     panelUpdate(welcome);
     cxuiZBoxSetActive(self->zbox, welcomepanelActive(welcome) ? 0 : 1);
     updatebarUpdate(self->updatebar);
+    folderbarUpdate(self->folderbar);
+    restorebarUpdate(self->restorebar);
+    syncbarUpdate(self->syncbar);
 
     GameInst* inst = NULL;
     // update play button state
@@ -394,10 +409,16 @@ bool MainWin_updatePanel(_In_ MainWin* self, _In_opt_ strref name)
 void MainWin_finish(_In_ MainWin* self)
 {
     checkLayout(self);
+    Panel* notes = NULL;
+    if (self->win && htFind(self->panels, strref, _S"notes", object, &notes))
+        notespanelSave(objDynCast(NotesPanel, notes));
+    objRelease(&notes);
     if (self->timer)
         cxuiTimerStop(self->timer);
     if (self->sharetimer)
         cxuiTimerStop(self->sharetimer);
+    if (self->syncbar)
+        syncbarFinish(self->syncbar);
     if (self->win)
         cxuiDestroy(self->win);
     objRelease(&self->timer);
@@ -417,6 +438,9 @@ void MainWin_destroy(_In_ MainWin* self)
     objRelease(&self->sharebtn);
     objRelease(&self->sharetimer);
     objRelease(&self->updatebar);
+    objRelease(&self->folderbar);
+    objRelease(&self->restorebar);
+    objRelease(&self->syncbar);
     objRelease(&self->zbox);
     objRelease(&self->dock);
     objRelease(&self->timer);
@@ -436,6 +460,7 @@ void MainWin_setLayoutDirty(_In_ MainWin* self)
 void MainWin_showMenu(_In_ MainWin* self);
 void MainWin_loadLayout(_In_ MainWin* self);
 void MainWin_saveLayout(_In_ MainWin* self);
+void MainWin_resetLayout(_In_ MainWin* self);
 #include "ui/win/mainwin.auto.inc"
 // clang-format on
 // Autogen ends -------

@@ -3,6 +3,7 @@
 #include "creditsmusic.h"
 #include "feature/feature.h"
 #include "ftl/sil.h"
+#include "lang.h"
 #include "log/gamelog.h"
 #include "osdep.h"
 #include "patch/patchlist.h"
@@ -92,7 +93,8 @@ void quantumSlipstreamRegister(PackageModuleInfo* module)
 
     if (!pkg || !PackageModuleInfo_init(pkg)(pkg)) {
         logFmt(Error, _S"Failed to open overlay ${string}", stvar(string, settings.overlay));
-        osShowError("Mod overlay could not be loaded, running unmodded.");
+        osShowError(strC(langGet(_S"game_overlay_failed",
+                                 _S"Mod overlay could not be loaded, running unmodded.")));
         return;
     }
 

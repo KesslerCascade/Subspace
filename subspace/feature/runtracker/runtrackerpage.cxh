@@ -1,10 +1,12 @@
 #include "ui/page/settingspage.cxh"
 #include "gamemgr/gameinst.cxh"
 
+class CategoryBox;
 class RunTracker;
 class RunTrackerPage extends SettingsPage {
     RunTracker* feature;
 
+    object[CategoryBox] category;
     CxUiTextField *rundirtext;
     CxUiCheck *live;
     CxUiRadioGroup *liveformat;

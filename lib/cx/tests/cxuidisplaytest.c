@@ -414,6 +414,57 @@ static int test_cxuid_window(void)
     return 0;
 }
 
+// ---- light and dark ----
+
+typedef struct UiModeTest {
+    CxUiWindow* w[3];
+    int32 dark[3];   // -1 where the platform can't tell
+} UiModeTest;
+
+// The theme is read once GTK has restyled the window, so each is made and read in calls of their own.
+static bool uiModeBuild(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiModeTest* t = stvlAtPtr(cvars, 0);
+    int32 i       = stvlAt(cvars, 1, int32);
+    t->w[i]       = cxuiWindowCreate(&(CxUiWindowDesc){ .size  = { 200, 100 },
+                                                        .theme = i == 1 ? CXUI_Theme_Dark : CXUI_Theme_Light });
+    cxuiWindowShow(t->w[i], CXUI_SHOW_Normal);
+    return true;
+}
+
+static bool uiModeRead(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiModeTest* t = stvlAtPtr(cvars, 0);
+    int32 i       = stvlAt(cvars, 1, int32);
+    bool dark     = false;
+    t->dark[i]    = cxuiTestFrameDark(t->w[i], &dark) ? dark : -1;
+    return true;
+}
+
+// A window's own mode holds whatever the system's theme is. CTest gives this one a system theme that
+// is dark by its name alone.
+static int test_cxuid_thememode(void)
+{
+    UI_START_NATIVE();
+    UiModeTest t = { 0 };
+    for (int32 i = 0; i < 3; i++) {
+        cxuiCallSync(closureCreate(uiModeBuild, stvar(ptr, &t), stvar(int32, i)));
+        osSleep(timeMS(100));
+        cxuiCallSync(closureCreate(uiModeRead, stvar(ptr, &t), stvar(int32, i)));
+    }
+    cxuiShutdown();
+    for (int32 i = 0; i < 3; i++)
+        objRelease(&t.w[i]);
+    if (t.dark[0] < 0)
+        TEST_SKIP(_SL("the platform can't report whether the frame is dark"), stvNone);
+    if (t.dark[0] || !t.dark[1] || t.dark[2])
+        TEST_FAIL(1, _SL("light window dark ${int}, dark one ${int}, second light one ${int}"), stvar(int32, t.dark[0]),
+                  stvar(int32, t.dark[1]), stvar(int32, t.dark[2]));
+    return 0;
+}
+
 // ---- raising ----
 
 typedef struct UiRaiseTest {
@@ -1517,6 +1568,7 @@ typedef struct UiTextTest {
     CxUiTextField* find;
     CxUiTextField* cmd;
     CxUiTextField* other;
+    CxUiTextField* brief;   // only a few columns
     int32 tabs;         // Tabs the command line's handler took
     int32 cmdKeys;      // keys it saw
     int32 changes;      // edits to the command line
@@ -1597,6 +1649,7 @@ static bool uiTxBuild(stvlist* cvars, stvlist* args)
     t->find  = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .text = _S"needle", .cue = _S"Find" });
     t->cmd   = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .cue = _S"Command" });
     t->other = cxuiTextFieldCreate(NULL);
+    t->brief = cxuiTextFieldCreate(&(CxUiTextFieldDesc){ .columns = 4 });
     cxuiWidgetSetFont(t->cmd, &(CxUiFontDesc){ .faces = _S"monospace" });
     cxuiOnKey(t->cmd, uiTxCmdKey, stvar(ptr, t));
     cxuiOnChange(t->cmd, uiTxCmdChange, stvar(ptr, t));
@@ -1609,6 +1662,7 @@ static bool uiTxBuild(stvlist* cvars, stvlist* args)
     cxuiContainerAppend(col, ff);
     cxuiContainerAppend(col, t->cmd);
     cxuiContainerAppend(col, of);
+    cxuiContainerAppend(col, t->brief);
     cxuiContainerAppend(t->w, col);
     objRelease(&ff);
     objRelease(&of);
@@ -1635,6 +1689,16 @@ static bool uiTxSettled(stvlist* cvars, stvlist* args)
     CxUiRect b;
     return uiTxShown(t->find, true, _S"needle", _S"Find") && uiTxShown(t->cmd, false, NULL, _S"Command") &&
            uiTxShown(t->other, true, NULL, NULL) && cxuiTestBounds(CxUiWidget(t->other), &b) && b.h > 0;
+}
+
+// A field of 4 columns is well under half as wide as one of the default 20.
+static bool uiTxBrief(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiTextTest* t  = stvlAtPtr(cvars, 0);
+    CxUiSize brief = cxuiNaturalSize(t->brief), normal = cxuiNaturalSize(t->cmd);
+    TEST_INFO(_SL("4 columns ${int}, 20 columns ${int}"), stvar(int32, brief.w), stvar(int32, normal.w));
+    return brief.w > 0 && brief.w * 2 < normal.w;
 }
 
 // Text from a C string, which the field copies, set over the text it has
@@ -1803,6 +1867,7 @@ static int test_cxuid_text(void)
     cxuiCallSync(closureCreate(uiTxBuild, stvar(ptr, &t)));
     bool settled = uiPollSync(uiTxSettled, &t, timeS(5));
     bool fromC   = settled && cxuiCallSync(closureCreate(uiTxSetFromC, stvar(ptr, &t)));
+    bool brief   = settled && cxuiCallSync(closureCreate(uiTxBrief, stvar(ptr, &t)));
     bool focused = settled && uiTxFocusSync(&t, t.cmd);
     // A display without a keyboard never activates the window, so nothing in it can have focus.
     bool noKeyboard = settled && !focused && !cxuiCallSync(closureCreate(uiTxActive, stvar(ptr, &t)));
@@ -1884,11 +1949,16 @@ static int test_cxuid_text(void)
     objRelease(&t.find);
     objRelease(&t.cmd);
     objRelease(&t.other);
+    objRelease(&t.brief);
     objRelease(&t.w);
     TEST_INFO(_SL("keys through the platform: ${int}"), stvar(int32, t.native));
     if (settled && !fromC) {
         strDestroy(&cmdText);
         TEST_FAIL(1, _SL("text set from a C string over the field's own isn't what it shows"), stvNone);
+    }
+    if (settled && !brief) {
+        strDestroy(&cmdText);
+        TEST_FAIL(1, _SL("a field of a few columns is as wide as a long one"), stvNone);
     }
     if (noKeyboard) {
         strDestroy(&cmdText);
@@ -3779,6 +3849,125 @@ static int test_cxuid_textarea(void)
         TEST_FAIL(1, _SL("Enter broke the line ${int} (OK pressed ${int}, changes ${int}), Tab moved on ${int}"),
                   stvar(int32, broke), stvar(int32, oks), stvar(int32, changes), stvar(int32, tabbed));
     return 0;
+}
+
+// ---- text areas with a drawn scroll bar ----
+
+typedef struct UiBarTest {
+    CxUiWindow* w;
+    CxUiTextArea* area;
+    CxUiTextFrame* frame;
+    CxUiRect at;     // the area's bounds, with little text
+    int64 from;      // where it was scrolled before a step
+    int32 step;
+    bool wheel;      // the wheel could be turned
+    string why;
+} UiBarTest;
+
+static bool uiBarBuild(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t = stvlAtPtr(cvars, 0);
+    t->w         = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui drawn scroll bar test" });
+    CxUiBox* col = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V, .margin = { 8, 8, 8, 8 } });
+    t->area      = cxuiTextAreaCreate(&(CxUiTextAreaDesc){ .text = _S"one", .lines = 8, .columns = 30, .wrap = true });
+    t->frame     = cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field = CxUiTextField(t->area), .drawnScrollBar = true });
+    cxuiContainerAppend(col, t->frame);
+    cxuiContainerAppend(t->w, col);
+    objRelease(&col);
+    cxuiWindowShow(t->w, CXUI_SHOW_Normal);
+    return true;
+}
+
+// Whether the bar agrees with where the platform has the area
+static bool uiBarState(UiBarTest* t, CxUiTestTextInfo* ai)
+{
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    CxUiRect at        = { 0 };
+    bool ok = sb && cxuiTestTextInfo(CxUiTextField(t->area), ai) && cxuiTestBounds(CxUiWidget(t->area), &at) &&
+              !ai->nativeBar && ai->scrollPos == cxuiDScrollBarPos(sb);
+    cxuiTestTextInfoDestroy(ai);
+    strFormat(&t->why, _SL("step ${int}: the bar shows ${int}, ${int} and ${int} of ${int}; the area is at ${int}, its end ${int}, ${int} wide"),
+              stvar(int32, t->step), stvar(int32, sb && cxuiWidgetVisible(sb)), stvar(int64, sb ? cxuiDScrollBarPos(sb) : -1),
+              stvar(int64, sb ? sb->_page : -1), stvar(int64, sb ? sb->_range : -1), stvar(int64, ai->scrollPos),
+              stvar(int32, ai->atEnd), stvar(int32, at.w));
+    if (t->step > 0 && (at.x != t->at.x || at.w != t->at.w))
+        return false;
+    t->at = at;
+    return ok;
+}
+
+static bool uiBarDo(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t       = stvlAtPtr(cvars, 0);
+    CxUiTextField* f   = CxUiTextField(t->area);
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    t->step            = stvlAt(cvars, 1, int32);
+    t->from            = cxuiDScrollBarPos(sb);
+    switch (t->step) {
+    case 1:
+        for (int32 i = 0; i < 60; i++)
+            cxuiTextAreaAppend(t->area, _S"\na line that is long enough to be broken at a word into several of them");
+        cxuiTextFieldSetCaret(f, 0);
+        return true;
+    case 2: cxuiTextAreaScrollToEnd(t->area); return true;
+    case 3: return cxuiTestNativeClick(CxUiCanvas(sb), 5, 3);
+    case 4: cxuiTextFieldSetCaret(f, 0); return true;
+    case 5:
+        t->wheel = cxuiTestTextWheel(t->area, 2);
+        return t->wheel;
+    case 6: cxuiTextFieldSelectAll(f); return cxuiTestType(f, _S"short");
+    default: return false;
+    }
+}
+
+static bool uiBarDone(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiBarTest* t        = stvlAtPtr(cvars, 0);
+    CxUiTestTextInfo ai = { 0 };
+    if (!uiBarState(t, &ai))
+        return false;
+    CxUiDScrollBar* sb = t->frame->_vbar;
+    int64 pos          = cxuiDScrollBarPos(sb), last = sb->_range - sb->_page;
+    bool shows         = cxuiWidgetVisible(sb) && CxUiWidget(sb)->peer && sb->_page > 0 && last > sb->_page;
+    switch (t->step) {
+    case 0: return !cxuiWidgetVisible(sb) && t->at.w > 0;
+    case 1: return shows && pos == 0 && !ai.atEnd;
+    case 2: return shows && ai.atEnd && pos >= last - 1;
+    case 3: return shows && pos >= t->from - sb->_page - 1 && pos < t->from - sb->_page / 2;
+    case 4: return shows && pos <= 4;   // GTK leaves out the margin above the first line
+    case 5: return shows && pos > 0;
+    default: return !cxuiWidgetVisible(sb) && pos == 0;
+    }
+}
+
+// A native text area whose frame draws its scroll bar: none of the platform's, and the bar agrees
+// with where the platform has the text after each step, without ever changing the text's width.
+// Lines appended bring the bar; scrolling to the end, a click on the bar's track, moving the caret,
+// and the wheel move it; typing over all of the text takes it away.
+static int test_cxuid_textareabar(void)
+{
+    UI_START_NATIVE();
+    UiBarTest t = { 0 };
+    cxuiCallSync(closureCreate(uiBarBuild, stvar(ptr, &t)));
+    bool ok = uiPollSync(uiBarDone, &t, timeS(5));
+    for (int32 i = 1; ok && i <= 6; i++) {
+        bool did = cxuiCallSync(closureCreate(uiBarDo, stvar(ptr, &t), stvar(int32, i)));
+        // Not every platform can be clicked or turn the wheel.
+        ok = did ? uiPollSync(uiBarDone, &t, timeS(5)) : i == 3 || i == 5;
+        TEST_INFO(_SL("did ${int}, ${string}"), stvar(int32, did), stvar(string, t.why));
+    }
+    cxuiShutdown();
+    objRelease(&t.area);
+    objRelease(&t.frame);
+    objRelease(&t.w);
+    int ret = 0;
+    if (!ok)
+        TEST_FAILV(ret, 1, _SL("${string}"), stvar(string, t.why));
+    strDestroy(&t.why);
+    return ret;
 }
 
 // ---- sliders and progress bars ----
@@ -5769,6 +5958,67 @@ static int test_cxuid_owned(void)
     return ret;
 }
 
+// ---- activation after a popup of a popup ----
+
+typedef struct UiNestTest {
+    CxUiWindow* main;
+    CxUiWindow* list;
+    CxUiWindow* edit;
+    bool listActive;
+    bool mainActive;
+} UiNestTest;
+
+static bool uiNestIsActive(CxUiWindow* w)
+{
+    bool active = false;
+    return !cxuiTestWindowActive(w, &active) || active;
+}
+
+static CxUiResult uiNestEndEdit(stvlist* cvars, CxUiTimerEvent* ev)
+{
+    cxuiWindowEndPopup(((UiNestTest*)stvlAtPtr(cvars, 0))->edit, 1);
+    cxuiTimerStop(ev->timer);
+    return CXUI_Default;
+}
+
+static bool uiNestRun(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiNestTest* t = stvlAtPtr(cvars, 0);
+    t->main = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui nested popup test", .size = { 400, 300 } });
+    t->list = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui first popup", .size = { 300, 200 } });
+    t->edit = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui second popup", .size = { 200, 100 } });
+    cxuiWindowShow(t->main, CXUI_SHOW_Normal);
+    cxuiWindowShowModal(t->list, t->main, NULL);
+    CxUiTimer* timer = cxuiTimerCreate(timeMS(100), 0, uiNestEndEdit, stvar(ptr, t));
+    cxuiTimerStart(timer);
+    cxuiWindowPopup(t->edit, t->list);
+    objRelease(&timer);
+    t->listActive = uiNestIsActive(t->list);
+    cxuiWindowClose(t->list);
+    t->mainActive = uiNestIsActive(t->main);
+    return true;
+}
+
+// Each popup gives activation back to the window it belongs to, also one that had a popup itself.
+static int test_cxuid_nested(void)
+{
+    UI_START_NATIVE();
+    UiNestTest t = { 0 };
+    cxuiCallSync(closureCreate(uiNestRun, stvar(ptr, &t)));
+    cxuiShutdown();
+    objRelease(&t.main);
+    objRelease(&t.list);
+    objRelease(&t.edit);
+#if defined(_PLATFORM_WIN)
+    // Elsewhere the window manager decides, later.
+    if (!t.listActive || !t.mainActive)
+        TEST_FAIL(1, _SL("the first popup active after the second ${int}, the main window after the first ${int}"),
+                  stvar(int32, t.listActive), stvar(int32, t.mainActive));
+#endif
+    return 0;
+}
+
 // ---- a window realized without being shown ----
 
 static bool uiHiddenBuild(stvlist* cvars, stvlist* args)
@@ -6274,6 +6524,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "flood", test_cxuid_flood },
     { "grp_loop", test_cxuid_grp_loop },
     { "window", test_cxuid_window },
+    { "thememode", test_cxuid_thememode },
     { "raise", test_cxuid_raise },
     { "canvas", test_cxuid_canvas },
     { "layout", test_cxuid_layout },
@@ -6291,6 +6542,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "listmulti", test_cxuid_listmulti },
     { "renderview", test_cxuid_renderview },
     { "textarea", test_cxuid_textarea },
+    { "textareabar", test_cxuid_textareabar },
     { "sliders", test_cxuid_sliders },
     { "scrollbox", test_cxuid_scrollbox },
     { "frames", test_cxuid_frames },
@@ -6300,6 +6552,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "filedialog", test_cxuid_filedialog },
     { "colordialog", test_cxuid_colordialog },
     { "owned", test_cxuid_owned },
+    { "nested", test_cxuid_nested },
     { "hidden", test_cxuid_hidden },
     { "idle", test_cxuid_idle },
     { "canvasinput", test_cxuid_canvasinput },

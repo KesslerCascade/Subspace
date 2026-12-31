@@ -66,14 +66,99 @@ DisasmTrace GameOver_OnLoop_trace = {
                 .args = { { 0 }, { .addr = 0x6c746974 } } },   // 'titl'
               { DT_OP(SKIP), .imin = 7, .imax = 16, .flow = DT_FLOW_JMP_BOTH },
              { I_MOV,
-                .argf   = { ARG_REG },
-                .args   = { { REG_ECX } },
-                .argout = { 0, DT_OUT_SYM1 } },        // this = SoundControl::Sounds
+                .argf   = { ARG_REG, ARG_REG },
+                .args   = { { REG_ECX }, { REG_UNDEF } },
+                .argout = { 0, DT_OUT_SYM1 } },   // this = SoundControl::Sounds
               { DT_OP(SKIP), .imin = 0, .imax = 2 },
-             { I_CALL, .argout = { DT_OUT_SYM2 } },   // CALL SoundControl::StartPlaylist
+             { I_CALL,
+                .argf   = { ARG_REG },
+                .args   = { { REG_UNDEF } },
+                .argout = { DT_OUT_SYM2 } },   // CALL SoundControl::StartPlaylist
               { DT_OP(FINISH) } },
     .out  = { &SYM(SoundControl_Sounds),               // DT_OUT_SYM1
               &SYM(SoundControl_StartPlaylist) }
+};
+
+// The title music, where it's started by a virtual function of an interface:
+// ISoundControl::Ref()->StartPlaylist(playlist)
+DisasmTrace GameOver_OnLoop_sound_trace = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(GameOver_OnLoop),
+    .ops  = { { DT_OP(SKIP), .imin = 0, .imax = 12 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // this pointer,
+              { DT_OP(SKIP), .imin = 0, .imax = 10 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(CFPS_GetSpeedFactor) } },
+             { DT_OP(SKIP), .imin = 10, .imax = 50 },
+             { I_MOV,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .addr = 0x6c746974 } } },   // 'titl'
+              { DT_OP(SKIP), .imin = 5, .imax = 20, .flow = DT_FLOW_JMP_BOTH },
+             { DT_OP(LABEL), .val = 1 },
+             { DT_OP(CALL) },   // CALL ISoundControl::Ref, which only returns a static variable
+              { I_MOV,
+                .argf  = { ARG_REG, ARG_REG },
+                .args  = { { REG_EAX }, { REG_UNDEF } },
+                .outip = DT_OUT_SYM1 },
+             { I_RET },
+             { DT_OP(GOTO), .val = 1 },
+             { DT_OP(SKIP), .imin = 1, .imax = 6 },
+             { I_MOV,
+                .argf   = { 0, ARG_MATCH },
+                .args   = { { 0 }, { REG_EAX, .idx = REG_UNDEF } },
+                .argcap = { DT_CAPTURE2 } },   // virtual table
+              { DT_OP(SKIP), .imin = 0, .imax = 6 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .argcap = { DT_CAPTURE3, DT_MATCH2 },
+                .argout = { 0, DT_OUT_SYM2 } },   // function
+              { DT_OP(SKIP), .imin = 0, .imax = 6 },
+             { I_CALL,
+                .argf   = { ARG_MATCH },
+                .argcap = { DT_MATCH3 } },   // CALL ISoundControl->StartPlaylist
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ISoundControl_Ref),   // DT_OUT_SYM1
+              &SYM(ISoundControl_vtable_StartPlaylist_offset) }
+};
+
+// the same, called through the table without loading the function first
+DisasmTrace GameOver_OnLoop_sound_trace_2 = {
+    .c    = DTRACE_ADDR,
+    .csym = &SYM(GameOver_OnLoop),
+    .ops  = { { DT_OP(SKIP), .imin = 0, .imax = 12 },
+             { I_MOV,
+                .argf   = { 0, ARG_REG },
+                .args   = { { 0 }, { REG_ECX } },
+                .argcap = { DT_CAPTURE1 } },   // this pointer,
+              { DT_OP(SKIP), .imin = 0, .imax = 10 },
+             { I_CALL, .argf = { ARG_ADDR }, .argsym = { &SYM(CFPS_GetSpeedFactor) } },
+             { DT_OP(SKIP), .imin = 10, .imax = 50 },
+             { I_MOV,
+                .argf = { 0, ARG_ADDR },
+                .args = { { 0 }, { .addr = 0x6c746974 } } },   // 'titl'
+              { DT_OP(SKIP), .imin = 5, .imax = 20, .flow = DT_FLOW_JMP_BOTH },
+             { DT_OP(LABEL), .val = 1 },
+             { DT_OP(CALL) },   // CALL ISoundControl::Ref, which only returns a static variable
+              { I_MOV,
+                .argf  = { ARG_REG, ARG_REG },
+                .args  = { { REG_EAX }, { REG_UNDEF } },
+                .outip = DT_OUT_SYM1 },
+             { I_RET },
+             { DT_OP(GOTO), .val = 1 },
+             { DT_OP(SKIP), .imin = 1, .imax = 6 },
+             { I_MOV,
+                .argf   = { 0, ARG_MATCH },
+                .args   = { { 0 }, { REG_EAX, .idx = REG_UNDEF } } },   // virtual table
+              { DT_OP(SKIP), .imin = 0, .imax = 8 },
+             { I_CALL,
+                .argf   = { ARG_PTRSIZE },
+                .args   = { { .ptrsize = 4 } },
+                .argout = { DT_OUT_SYM2 } },   // CALL ISoundControl->StartPlaylist
+              { DT_OP(FINISH) } },
+    .out  = { &SYM(ISoundControl_Ref),   // DT_OUT_SYM1
+              &SYM(ISoundControl_vtable_StartPlaylist_offset) }
 };
 
 DisasmTrace GameOver_SetVictory_trace = {

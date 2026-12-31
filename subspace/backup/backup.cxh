@@ -1,0 +1,155 @@
+#include <cx/taskqueue.cxh>
+#include <cx/ssdtree/node/ssdnode.cxh>
+#include "backup/sync.cxh"
+#include "subspace.h"
+
+// Why something is backed up
+enum BackupReason {
+    BACKUP_Start,       // of Subspace: whatever isn't there yet
+    BACKUP_Saved,       // FTL has saved the run
+    BACKUP_Menu,        // FTL is at its main menu
+    BACKUP_Exit,        // FTL has ended
+    BACKUP_Asked,       // by the user
+    BACKUP_Deleted,     // a run was deleted, or edited
+    BACKUP_Stop,        // the end of Subspace
+    BACKUP_Replaced,    // an older state is about to be restored
+    BACKUP_Restored,    // and was
+    BACKUP_Answered,    // the user has chosen what to continue with
+    BACKUP_Playing,     // FTL was started
+    BACKUP_Look,        // for something new from other computers
+};
+
+enum BackupResult {
+    BACKUPRES_None,         // nothing was backed up yet
+    BACKUPRES_Running,
+    BACKUPRES_Good,
+    BACKUPRES_NoFolder,     // the folder that the user chose isn't there
+    BACKUPRES_Failed,
+};
+
+typedef struct BackupStatus {
+    int32 result;       // BackupResult
+    int64 last;         // when the last one was made, or 0
+    bool nosaves;       // where FTL keeps its files isn't known yet
+} BackupStatus;
+
+class GameInst;
+class BackupState;
+
+// Copies FTL's profile, the run in progress, and Subspace's history of runs to the backup folder:
+//   states/<installation>/<set>/        the profile and the run at some moment
+//   runs/<run>/<installation>-<n>.zip   everything the database has about a run
+//   database/<installation>/            the whole database
+//   deleted/<installation>/<run>.json   runs that the user deleted, until their files go too
+//   computers/<installation>.json       what the others have to know, if they are to be in sync
+//   folders/<run>/<installation>-<n>.zip  the files in the folder of a run
+//   screenshots/<name of the computer>/   and computers/<installation>.files, a list of them
+//
+// Nothing there is used while playing. An installation only writes, changes, and deletes its own files,
+// so that programs that synchronize the folder never have a conflict to solve. A file has its name once
+// it's complete. All of it happens on a thread of its own.
+class Backup {
+    Subspace *ss;
+    object[TaskQueue] queue;
+    Event wake;             // the end of the program interrupts what can wait
+    Event stopped;
+    atomic[bool] stopping;
+    atomic[int32] waiting;  // how many more there are to do
+
+    RWLock lock;            // for all of these
+    int32 result;
+    int64 last;
+    int64 next;             // when the run may be backed up again
+    int64 due;              // when to do that, as it was saved since, or 0
+    object[GameInst] dueinst;
+    int64 editdue;          // when to back up the runs that the user has edited, or 0
+    object[BackupState] offer;      // the last state of a run whose saved game is gone
+    bool crashed;                   // because FTL ended while it was played
+    sarray[object[SyncComputer]] computers; // that use the folder, this one too
+    bool newer;                     // some of it is from a newer version of Subspace
+    bool measured;                  // these are known
+    SyncSize runfiles;
+    SyncSize pictures;
+
+    // main thread only
+    bool started;
+    int64 nextlook;
+
+    // only tasks on the queue use these
+    string install;
+    string root;
+    object[SSDNode] index;  // what is known about the runs, and which of the others' files were read
+    bool oldindex;          // it was made with other tables
+    string laststate;       // the directory of the last state, what was in it, and how the run stood
+    string lastcontent;
+    string lastprofile;     // the hash of the profile
+    string lastover;        // the hash of a saved game that was left by a run that has ended
+    int32 lastrun;
+    string set;             // where FTL has its files, and what is there now
+    string livecontent;
+    string liveprofile;
+    object[SSDNode] known;  // the counters of what this computer has last written or taken
+    string knowncontent;
+    string knownprofile;
+    object[SSDNode] note;   // about this computer
+    string notetext;        // as it was written
+    int32 status;           // how the run stood the last time anyone looked
+    bool unfinished;        // not all runs are written yet
+    bool filesleft;         // nor all of their files and screenshots, or they can't be taken yet
+    int64 laststop;
+
+    bool enabled();
+    void enable(bool yes);
+    // Gets the folder, whether it is there or not
+    void getFolder([inout] string *out);
+    // Changes the folder; empty for the default
+    void setFolder(strref path);
+    void getStatus([out] BackupStatus *out);
+
+    // Backs up everything now, even if it is turned off
+    void now();
+    // Does what is due. Called on the main thread every few seconds.
+    void tick();
+
+    // FTL has told where it keeps its files
+    void saveFiles(GameInst *inst, strref save, strref folder, bool menu);
+    void gameExited(GameInst *inst);
+    void gameStarted();
+    // Looks for what other computers have done, without waiting for the next time
+    void look();
+    void runDeleted(strref uid);
+    // The user has changed something about runs. They are backed up once nothing follows for a while.
+    void runsEdited();
+
+    // Whether other computers use the folder too. That needs one outside of this installation.
+    bool syncEnabled();
+    bool syncPossible();
+    void enableSync(bool yes);
+    // Whether something is synced besides the rest, a SyncWhat
+    bool syncsWhat(int32 what);
+    bool syncWanted(int32 what);    // the same, but also while syncing is off
+    void setSyncsWhat(int32 what, bool yes);
+    // Finds out how much there is of it, and updates the settings
+    void measure();
+    // @return false if it isn't known yet
+    bool getSize(int32 what, [out] SyncSize *out);
+    void getComputers([inout] sa_SyncComputer *out);
+    // Gets what the user calls this computer; empty if it has only the name from the system
+    void getName([inout] string *out);
+    void setName([in] [opt] strref name);
+    // Drops a computer that is gone, and its files
+    void forget(strref install);
+
+    // Gets the state to continue from after the saved game was lost, or NULL
+    // @param crashed Receives whether FTL just ended in the middle of the run
+    [opt] BackupState *lost([out] bool *crashed);
+    // The user doesn't want it
+    void forgetLost();
+
+    // Finishes what is left, for the end of the program
+    void stop();
+
+    factory create(Subspace *ss);
+    init();
+    destroy();
+}

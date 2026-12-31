@@ -1,8 +1,23 @@
 #pragma once
 
+#include "subspace.h"
 #include "ui/widget/barchart.h"
 
 // What bar charts have in common, whatever they look like
+
+/// The setting for colors that color-blind users can tell apart
+#define SETTING_COLORBLIND _S"ui/colorblind"
+
+/// A series' style, with the other color and easier to tell apart if the user has chosen that
+BarStyle barStyle(Subspace* ss, BarStyle style, CxUiColor distinct);
+
+/// Black or white, whichever is easier to read on a color
+CxUiColor barInk(CxUiColor c);
+
+/// Fills a series' bar in a category, with a gap of the background's color to the one that it's on top
+/// of if its style asks for that
+void barFill(CxUiDraw* d, sa_BarSeries list, int32 series, int32 cat, CxUiRect r, float32 scale,
+             CxUiColor bg);
 
 /// Where a series' bar runs from and to in a category, in values
 void barSpan(sa_BarSeries list, int32 series, int32 cat, int32* from, int32* to);

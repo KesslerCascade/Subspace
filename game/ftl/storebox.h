@@ -5,6 +5,8 @@
 #include "hook/function.h"
 
 extern DisasmTrace StoreBox_Purchase_trace;
+extern DisasmTrace StoreBox_Purchase_sound_trace;
+extern DisasmTrace StoreBox_Purchase_sound_trace_2;
 
 // FTL functions & wrappers below
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "run/hulltracker.h"
-#include "ui/widget/barchart.h"
+#include "ui/widget/bars.h"
 
 // The series in the chart, in order. Repair is the first since it's in the background.
 enum HullGraphSeries {
@@ -21,8 +21,10 @@ enum HullGraphSeries {
 typedef struct HullSeries {
     const char* name;       // of its text
     BarStyle style;
+    CxUiColor distinct;     // its color for color-blind users
 } HullSeries;
 
 extern const HullSeries hullSeries[HGS_Count];
 
+BarStyle hullSeriesStyle(Subspace* ss, int series);
 int32 hullSeriesValue(const HullTotals* total, int series);

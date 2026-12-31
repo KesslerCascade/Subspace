@@ -1,5 +1,7 @@
 #include "control.h"
 
+#include <cx/format.h>
+
 #include "ftl/stdlib.h"
 
 #include "feature/feature.h"
@@ -16,6 +18,7 @@
 #include "ftl/struct.h"
 #include "ftl/textlibrary.h"
 #include "ftl/worldmanager.h"
+#include "lang.h"
 #include "patch/patchlist.h"
 #include "infoblock.h"
 
@@ -29,6 +32,7 @@ void infoBlockRender(void)
         return;
 
     char buf[128];
+    string text = 0;
     basic_string tmp;
     Pointf sz;
     float x    = 1280 - 5;
@@ -74,11 +78,16 @@ void infoBlockRender(void)
             // if we're time warping, the calculated FPS will include dummy frames that aren't
             // actually rendered
             if (TimeWarp_feature.enabled && gs.timeWarpActive && gs.warpFactor > 1) {
-                snprintf(buf, sizeof(buf), "FPS: %d (%d)", gs.lastRender1s, gs.lastFrame1s);
+                strFormat(&text,
+                          langGet(_S"game_fps_warp", _S"FPS: ${int} (${int})"),
+                          stvar(int32, gs.lastRender1s),
+                          stvar(int32, gs.lastFrame1s));
             } else {
-                snprintf(buf, sizeof(buf), "FPS: %d", gs.lastRender1s);
+                strFormat(&text,
+                          langGet(_S"game_fps", _S"FPS: ${int}"),
+                          stvar(int32, gs.lastRender1s));
             }
-            basic_string_set(&tmp, buf);
+            basic_string_set_str(&tmp, text);
             sz   = easy_measurePrintLines(INFOBLOCK_FONT, 0, 0, 999, &tmp);
             colw = max(colw, sz.x);
             sz   = easy_printRightAlign(INFOBLOCK_FONT, x, y, &tmp);
@@ -110,12 +119,8 @@ void infoBlockRender(void)
 
         if (settings->seed == i) {
             StarMap* map = WorldManager_starMap(CApp_world(theApp));
-            snprintf(buf,
-                     sizeof(buf),
-                     "Seed: %s%d",
-                     seededRunActive() ? "S-" : "",
-                     StarMap_sectorMapSeed(map));
-            basic_string_set(&tmp, buf);
+            seededRunFormatSeed(&text, StarMap_sectorMapSeed(map), seededRunActive());
+            basic_string_set_str(&tmp, text);
             sz   = easy_measurePrintLines(INFOBLOCK_FONT, 0, 0, 999, &tmp);
             colw = max(colw, sz.x);
             sz   = easy_printRightAlign(INFOBLOCK_FONT, x, y, &tmp);
@@ -132,6 +137,8 @@ void infoBlockRender(void)
             y    = 5;
         }
     }
+
+    strDestroy(&text);
 }
 
 // ---- Patching ----------------

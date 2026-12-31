@@ -10,6 +10,7 @@ typedef struct BarStyle {
     int32 width;        // of the bar, in percent of a category's space
     bool stacked;       // on top of the stacked series before it, rather than from the axis
     bool labels;        // shows the value in the bar
+    bool distinct;      // easier to tell from the others: a gap below it, and readable labels
 } BarStyle;
 
 class BarSeries {
@@ -43,6 +44,7 @@ class BarChart {
     void clear();
     // Adds a series with every value 0, and returns its number
     int32 addSeries(strref name, BarStyle style);
+    void setStyle(int32 series, BarStyle style);
     void insertCategory(int32 at, strref name);
     void setCategory(int32 at, strref name);
     void setValue(int32 series, int32 category, int32 value);

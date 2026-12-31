@@ -10,19 +10,26 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "backup/backup.h"
 #include "feature/featureregistry.h"
 #include "feature/seededruns/seededruns.h"
 #include "gamedata/gamedata.h"
 #include "gamemgr/gamemgr.h"
+#include "run/categories.h"
+#include "run/runedit.h"
 #include "run/runinfo.h"
 #include "run/scraptracker.h"
 #include "ui/panel/gameinfo/statlayoutinfo.h"
+#include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
 #include "ui/util/runtext.h"
 #include "ui/widget/colors.h"
+#include "ui/widget/uimenu.h"
 #include "ui/widget/uitext.h"
+#include "ui/win/categorydialog.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/seeddialog.h"
+#include "ui/win/syncbar.h"
 
 #define HEADER_HEIGHT 42
 #define FOOTER_HEIGHT 22
@@ -31,6 +38,10 @@
 static const CxUiColor colorHeader     = CXUI_HEX(0x000080);
 static const CxUiColor colorStatsLabel = CXUI_HEX(0x383838);
 static const CxUiColor colorStatsLine  = CXUI_HEX(0x303030);
+static const CxUiColor colorStatsHover = CXUI_HEX(0x505050);
+
+// what the category menu returns; those after are the categories
+enum { MENU_None = 1, MENU_New, MENU_Manage, MENU_First };
 
 _objfactory_guaranteed GameInfoPanel* GameInfoPanel_create(SubspaceUI* ui)
 {
@@ -73,9 +84,31 @@ static void updateNextSeed(GameInfoPanel* self)
     strDestroy(&text);
 }
 
+// When another computer last had anything to do with the backup folder
+static void updateSynced(GameInfoPanel* self)
+{
+    Subspace* ss       = self->ss;
+    SyncComputer* last = NULL;
+    string text = 0, time = 0;
+    sa_SyncComputer computers;
+    backupGetComputers(ss->backup, &computers);
+    foreach (sarray, idx, SyncComputer*, other, computers) {
+        if (!other->self && (!last || other->time > last->time))
+            last = other;
+    }
+    if (last && backupSyncEnabled(ss->backup)) {
+        runTextTime(&time, ss, last->time);
+        strFormat(&text, langGet(ss, _S"sync_last"), stvar(string, last->name), stvar(string, time));
+    }
+    flowtextSetText(self->notrunning, 3, text);
+    saDestroy(&computers);
+    strDestroy(&text);
+    strDestroy(&time);
+}
+
 static void playGame(SubspaceUI* ui)
 {
-    gmgrPlay(ui->ss->gmgr, NULL);
+    syncbarPlay(ui->mainw->syncbar);
 }
 
 static FlowText* makeMessage(GameInfoPanel* self, strref title, int32 gap)
@@ -166,13 +199,29 @@ static void statsLayout(GameInfoPanel* self, StatsLayout* out, int32 width)
     }
 }
 
-static void drawStat(CxUiDraw* d, CxUiFont* font, StatLayoutInfo* li, CxUiRect cell, int32 labelw)
+// An arrow down, as on a drop-down
+// @param x Its right edge
+// @return How much room it takes
+static int32 drawArrow(CxUiDraw* d, int32 x, CxUiRect cell)
+{
+    int32 h = max((int32)(4 * cxuiDrawScale(d)), 1);
+    int32 y = cell.y + (cell.h - h) / 2;
+    for (int32 i = 0; i < h; i++) cxuiDrawFill(d, x - h * 2 + i + 1, y + i, (h - i) * 2 - 1, 1, colorText);
+    return h * 2;
+}
+
+static void drawStat(CxUiDraw* d, CxUiFont* font, StatLayoutInfo* li, CxUiRect cell, int32 labelw,
+                     bool hover)
 {
     float32 scale = cxuiDrawScale(d);
     int32 line = max((int32)scale, 1), pad = (int32)(4 * scale);
 
+    if (hover)
+        cxuiDrawFill(d, cell.x + labelw, cell.y, cell.w - labelw, cell.h, colorStatsHover);
     cxuiDrawFill(d, cell.x, cell.y, labelw, cell.h, colorStatsLabel);
     cxuiDrawFill(d, cell.x, cell.y + cell.h - line, cell.w, line, colorStatsLine);
+    if (li->menu)
+        cell.w -= drawArrow(d, cell.x + cell.w - pad, cell) + pad * 2;
     cxuiDrawTextBox(d,
                     font,
                     (CxUiRect){ cell.x, cell.y, labelw - pad, cell.h },
@@ -203,15 +252,125 @@ static CxUiResult statsPaint(stvlist* cvars, CxUiPaintEvent* ev)
     foreach (sarray, idx, StatLayoutInfo*, li, self->items) {
         if (li->span) {
             CxUiRect cell = { 0, top + (lay.rows + spanned++) * lay.rowh, sz.w, lay.rowh };
-            drawStat(ev->draw, font, li, cell, lay.labelw[0]);
+            drawStat(ev->draw, font, li, cell, lay.labelw[0], li->menu && self->hover);
         } else {
             int32 col = i / lay.rows, x = col ? lay.labelw[0] + valuew : 0;
             CxUiRect cell = { x, top + i % lay.rows * lay.rowh, lay.labelw[col] + valuew, lay.rowh };
-            drawStat(ev->draw, font, li, cell, lay.labelw[col]);
+            drawStat(ev->draw, font, li, cell, lay.labelw[col], false);
             i++;
         }
     }
 
+    return CXUI_Handled;
+}
+
+// Finds the item with the menu
+// @param out Receives where its value is
+static bool menuRect(GameInfoPanel* self, CxUiRect* out)
+{
+    CxUiSize sz = { 0 };
+    StatsLayout lay;
+    int32 spanned = 0;
+    if (!cxuiCanvasSize(self->stats, &sz))
+        return false;
+
+    statsLayout(self, &lay, sz.w);
+    foreach (sarray, idx, StatLayoutInfo*, li, self->items) {
+        if (li->menu) {
+            int32 y = (lay.rows + spanned) * lay.rowh - cxuiDScrollBarPos(self->scroll);
+            *out    = (CxUiRect){ lay.labelw[0], y, sz.w - lay.labelw[0], lay.rowh };
+            return true;
+        }
+        spanned += li->span ? 1 : 0;
+    }
+    return false;
+}
+
+static void addCategory(UiMenu* menu, int32 id, strref name, strref current)
+{
+    string title = 0;
+    strDup(&title, name);
+    pageLiteral(&title);
+    uiMenuAddCheck(menu, id, title, strEqi(name, current));
+    strDestroy(&title);
+}
+
+static void categoryMenu(GameInfoPanel* self, CxUiRect at)
+{
+    Subspace* ss = self->ss;
+    RunInfo* run = subspaceRun(ss);
+    string name  = 0;
+    sa_string names;
+    if (!run)
+        return;
+
+    bool recording = runinfoIsRecording(run);
+    int64 runid    = run->runid;
+    withReadLock (&run->lock) {
+        strDup(&name, run->category);
+    }
+    objRelease(&run);
+
+    UiMenu* menu = uiMenuCreate();
+    uiMenuAddCheck(menu, MENU_None, langGet(ss, _S"category_none"), strEmpty(name));
+    categoriesList(&names, ss);
+    foreach (sarray, idx, string, category, names) {
+        addCategory(menu, MENU_First + idx, category, name);
+    }
+    uiMenuAddSeparator(menu);
+    uiMenuAdd(menu, MENU_New, langGet(ss, _S"category_new"), true);
+    uiMenuAdd(menu, MENU_Manage, langGet(ss, _S"category_manage"), true);
+    if (recording) {
+        uiMenuAddSeparator(menu);
+        uiMenuAdd(menu, 0, langGet(ss, _S"category_menu_default"), false);
+    }
+
+    int32 id    = uiMenuPopup(menu, CxUiWidget(self->stats), at.x, at.y + at.h);
+    bool chosen = id == MENU_None || (id >= MENU_First && id - MENU_First < saSize(names));
+    if (id == MENU_Manage)
+        categoryManage(ss, self->ui->mainw->win);
+    else if (id == MENU_New)
+        chosen = categoryNew(ss, self->ui->mainw->win, &name);
+    else if (chosen)
+        strDup(&name, id == MENU_None ? NULL : names.a[id - MENU_First]);
+
+    if (chosen) {
+        sa_int64 runids;
+        saInit(&runids, int64, 1);
+        saPush(&runids, int64, runid);
+        // the next run is likely to be of the same kind
+        if (runeditSetCategory(ss, runids, name) && recording)
+            categoriesSetDefault(ss, name);
+        saDestroy(&runids);
+    }
+    saDestroy(&names);
+    strDestroy(&name);
+}
+
+static bool openMenu(stvlist* cvars, stvlist* args)
+{
+    GameInfoPanel* self = stvlNextObj(cvars, GameInfoPanel);
+    CxUiRect at;
+    if (self->ui->mainw && self->ui->mainw->win && menuRect(self, &at))
+        categoryMenu(self, at);
+    return true;
+}
+
+static CxUiResult statsMouse(stvlist* cvars, CxUiMouseEvent* ev)
+{
+    GameInfoPanel* self = stvlNextPtr(cvars);
+    CxUiRect at;
+    bool hover = ev->action != CXUI_MOUSE_Leave && menuRect(self, &at) && ev->x >= at.x &&
+        ev->x < at.x + at.w && ev->y >= at.y && ev->y < at.y + at.h;
+
+    if (hover != self->hover) {
+        self->hover = hover;
+        cxuiCanvasSetCursor(self->stats, hover ? CXUI_CURSOR_Hand : CXUI_CURSOR_Arrow);
+        cxuiCanvasInvalidateAll(self->stats);
+    }
+    // not from in here, as the menu waits until something is chosen
+    if (hover && ev->action == CXUI_MOUSE_Down && ev->button == CXUI_BTN_Left)
+        cxuiPost(closureCreate(openMenu, stvar(object, self)));
     return CXUI_Handled;
 }
 
@@ -268,6 +427,7 @@ static void makeInfo(GameInfoPanel* self)
     cxuiOnPaint(self->stats, statsPaint, stvar(ptr, self));
     cxuiOnResize(self->stats, statsResize, stvar(ptr, self));
     cxuiOnWheel(self->stats, statsWheel, stvar(ptr, self));
+    cxuiOnMouse(self->stats, statsMouse, stvar(ptr, self));
 
     self->scroll = cxuiDScrollBarCreate(
         &(CxUiDScrollBarDesc){ .orient = CXUI_ORIENT_V, .autoHide = true });
@@ -306,7 +466,8 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
                       12,
                       10,
                       playGame);
-    flowtextAdd(self->notrunning, langGet(ss, _S"ftl_howtoplay3"), 12, false, 0);
+    flowtextAdd(self->notrunning, langGet(ss, _S"ftl_howtoplay3"), 12, false, 20);
+    flowtextAdd(self->notrunning, _S" ", 12, false, 0);
 
     self->loading = makeMessage(self, _S"ftl_loading", 20);
     flowtextAdd(self->loading, langGet(ss, _S"ftl_progress"), 12, false, 4);
@@ -334,8 +495,8 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
     makeInfo(self);
 
     // the value of an item can change when nothing else about the run does
-    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
-    ssuiListen(self->ui, self, GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
+    ssuiListen(self->ui, self, (uiNotifyCallback)GameInfoPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)GameInfoPanel_onScrapUpdate, _S"Scrap_Refresh");
 
     self->zbox = cxuiZBoxCreate(NULL);
     cxuiWidgetSetExpand(self->zbox, CXUI_EXPAND_Both);
@@ -465,6 +626,15 @@ void GameInfoPanel_updateRun(_In_ GameInfoPanel* self, RunInfo* run)
         }
 
         // column-spanned items
+        if (run->runid > 0) {
+            li = statlayoutinfoCreate(langGet(self->ss, _S"runinfo_category"),
+                                      strEmpty(run->category) ? langGet(self->ss, _S"category_none") :
+                                                                (strref)run->category,
+                                      true);
+            li->menu = true;
+            saPushC(&self->items, object, &li);
+        }
+
         int64 ltime = toLocalTime(run->startTime);
         TimeParts p;
         timeDecompose(&p, ltime);
@@ -542,6 +712,7 @@ bool GameInfoPanel_update(_In_ GameInfoPanel* self)
     // sub-panel selection
 
     if (!inst) {
+        updateSynced(self);
         gotoSubPanel(self, self->notrunning->canvas);
         goto out;
     }

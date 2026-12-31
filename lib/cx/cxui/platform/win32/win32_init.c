@@ -245,6 +245,7 @@ const CxUiBackend _cxuiWin32Backend = {
     .textAreaMeasure  = _cxuiWin32TextAreaMeasure,
     .textAppend       = _cxuiWin32TextAppend,
     .textScrollToEnd  = _cxuiWin32TextScrollToEnd,
+    .textScrollTo     = _cxuiWin32TextScrollTo,
 
     .labelCreate      = _cxuiWin32LabelCreate,
     .labelSetText     = _cxuiWin32LabelSetText,

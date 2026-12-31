@@ -1,5 +1,6 @@
 /.vs
 /.vscode/*.json
+/backup
 /build
 /cache
 /db

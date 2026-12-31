@@ -1,0 +1,61 @@
+#include <cx/obj.h>
+#include <cx/ssdtree/node/ssdnode.cxh>
+#include <cx/string.h>
+
+// What can be restored. The backups are read on their queue, and shown by the user interface.
+
+// The profile and the run at some moment, or now
+class BackupState {
+    string path;            // empty for the present
+    string id;
+    int64 time;
+    bool foreign;           // another installation has made it
+    bool replaced;          // it's what was there before something else was restored
+    bool hasprofile;
+    bool hasrun;
+    int32 unlocked;         // how many ships are, or -1
+    int32 achievements;     // how many it has, or -1
+
+    string install;
+    string computer;        // the name of the one that made it, if known
+    int32 status;           // RunStatus
+    string content;         // the hash of the files, as syncing compares them
+    object[SSDNode] parts;
+    string savepath;        // where its saved game is, if that isn't in the same file
+
+    // these only if there is a run
+    string run;             // its id, if known
+    int64 saved;            // when FTL saved it
+    int32 result;           // RunResult; RUN_Active if the history doesn't have it
+    string shiptype;
+    string shipname;
+    int32 sector;
+    int32 beacons;
+
+    factory create();
+}
+
+// A run that the history doesn't have
+class BackupRun {
+    string path;
+    string uid;
+    int64 start;
+    int32 result;           // RunResult
+    string shiptype;
+    string shipname;
+    int64 sectorpoint;
+    bool deleted;           // by the user
+
+    factory create();
+}
+
+class BackupList {
+    bool nofolder;          // the backup folder isn't there
+    bool nosaves;           // where FTL keeps its files isn't known
+    object[BackupState] current;
+    sarray[object[BackupState]] states;     // the newest first
+    sarray[object[BackupRun]] runs;         // the latest first
+
+    factory create();
+    init();
+}

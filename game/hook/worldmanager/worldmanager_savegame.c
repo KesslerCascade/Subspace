@@ -1,4 +1,5 @@
 #include "control/controlclient.h"
+#include "control/savefiles.h"
 #include "feature/seededruns.h"
 #include "feature/tweaks.h"
 #include "ftl/filehelper.h"
@@ -32,6 +33,10 @@ void subspace_WorldManager_SaveGame_post(WorldManager* self)
         saveFilePath(&sfile);
         seededRunSave((strref)sfile.buf);
         basic_string_destroy(&sfile);
+
+        // not for our copies, or for a run that is over
+        if (!gs.autoSaveInProgress && !gs.postGameSaveInProgress)
+            saveFilesSend(false);
     }
 }
 

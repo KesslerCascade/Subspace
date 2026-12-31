@@ -14,6 +14,7 @@
 #include "run/logrelay.h"
 #include "run/runinfo.h"
 #include "run/scraptracker.h"
+#include "ui/panel/scrapgraph/scrapseries.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 
@@ -70,8 +71,8 @@ static void updateSector(ScrapGraphPanel* self, RunInfo* run, int64 sectorpoint)
             barchartInsertCategory(self->chart, idx, NULL);
         }
         barchartSetCategory(self->chart, idx, temp);
-        barchartSetValue(self->chart, self->rewards, idx, total.rewards);
-        barchartSetValue(self->chart, self->items, idx, total.dropvalue);
+        barchartSetValue(self->chart, SGS_Rewards, idx, total.rewards);
+        barchartSetValue(self->chart, SGS_Items, idx, total.dropvalue);
         objRelease(&tracker);
     }
 
@@ -141,12 +142,24 @@ bool ScrapGraphPanel_make(_In_ ScrapGraphPanel* self)
     self->h     = objAcquire(CxUiWidget(self->chart->canvas));
 
     // get UI updates from the scrap tracker
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapUpdate, _S"Scrap_Update");
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapReset, _S"Scrap_Reset");
-    ssuiListen(self->ui, self, ScrapGraphPanel_onScrapRefresh, _S"Scrap_Refresh");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapUpdate, _S"Scrap_Update");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapReset, _S"Scrap_Reset");
+    ssuiListen(self->ui, self, (uiNotifyCallback)ScrapGraphPanel_onScrapRefresh, _S"Scrap_Refresh");
 
     loadRun(self);
     return parent_make();
+}
+
+extern bool Panel_update(_In_ Panel* self);   // parent
+#define parent_update() Panel_update((Panel*)(self))
+bool ScrapGraphPanel_update(_In_ ScrapGraphPanel* self)
+{
+    if (self->chart) {
+        for (int i = 0; i < SGS_Count; i++)
+            barchartSetStyle(self->chart, i, scrapSeriesStyle(self->ss, i, false));
+        barchartRedraw(self->chart);
+    }
+    return parent_update();
 }
 
 void ScrapGraphPanel_clear(_In_ ScrapGraphPanel* self)
@@ -161,12 +174,11 @@ void ScrapGraphPanel_clear(_In_ ScrapGraphPanel* self)
         barchartInsertCategory(self->chart, i - 1, temp);
     }
 
-    BarStyle style = { .color = cxuiRGB(200, 40, 40), .width = 70, .stacked = true, .labels = true };
-    self->rewards  = barchartAddSeries(self->chart, langGet(self->ss, _S"scrapsource_rewards"), style);
-
-    // the value of items that were found, on top of the scrap
-    style.color = cxuiRGB(40, 200, 40);
-    self->items = barchartAddSeries(self->chart, langGet(self->ss, _S"scrapsource_items"), style);
+    for (int i = 0; i < SGS_Count; i++) {
+        barchartAddSeries(self->chart,
+                          langGet(self->ss, (strref)scrapSeries[i].name),
+                          scrapSeriesStyle(self->ss, i, false));
+    }
 
     strDestroy(&temp);
 }

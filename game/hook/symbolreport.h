@@ -18,6 +18,9 @@ extern SymbolListEntry symbolList[];
 #define SYMREPORT_NOMATCH  0xfffffffeu   // the trace didn't match anything
 #define SYMREPORT_NOOUTPUT 0xffffffffu   // the trace doesn't output the symbol that uses it
 
+// Resolves every symbol and returns how many there are.
+int symbolResolveAll(addr_t base);
+
 // Resolves every symbol and sends where it was found, to check traces against a known version.
 // Must be called before anything is patched.
 //

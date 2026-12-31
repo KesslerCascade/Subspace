@@ -1,5 +1,6 @@
 #include "seededruns.h"
 
+#include <cx/format.h>
 #include <cx/math/pcg.h>
 
 #include <stddef.h>
@@ -17,6 +18,7 @@
 #include "ftl/starmap.h"
 #include "ftl/storebox.h"
 #include "ftl/worldmanager.h"
+#include "lang.h"
 #include "log/gamelog.h"
 #include "patch/patchlist.h"
 
@@ -92,7 +94,7 @@ static uint32_t hashName(basic_string* name)
 {
     // FNV-1a
     uint32_t h = 0x811c9dc5;
-    for (unsigned long i = 0; name && i < name->len; i++)
+    for (size_t i = 0, len = name ? basic_string_len(name) : 0; i < len; i++)
         h = (h ^ (uint8_t)name->buf[i]) * 0x01000193;
     return h;
 }
@@ -205,22 +207,31 @@ void seededRunDescribe(ControlMsg* msg)
     cfieldSet(msg, _S"ae", bool, Settings_GetDlcEnabled());
 }
 
+void seededRunFormatSeed(string* out, int seed, bool stable)
+{
+    string num = 0;
+    strFormat(&num, _S"${string}${int}", stvar(strref, stable ? _S"S-" : NULL), stvar(int32, seed));
+    strFormat(out, langGet(_S"game_seed", _S"Seed: ${string}"), stvar(string, num));
+    strDestroy(&num);
+}
+
 void seededRunRenderHangar(void)
 {
     SeededRunsSettings* settings = SeededRuns_feature.settings;
     if (!SeededRuns_feature.enabled || (settings->seed == 0 && !settings->stable))
         return;
 
-    char buf[32];
+    string line = 0;
     if (settings->seed == 0)
-        snprintf(buf, sizeof(buf), "Seed: Random (S)");
+        strDup(&line, langGet(_S"game_seed_random", _S"Seed: Random (S)"));
     else
-        snprintf(buf, sizeof(buf), "Seed: %s%d", settings->stable ? "S-" : "", settings->seed);
+        seededRunFormatSeed(&line, settings->seed, settings->stable);
 
     // left of the difficulty, where no tooltip covers it
     GL_Color color = { 1, 0.86f, 0.67f, 1 };
     basic_string text;
-    basic_string_set(&text, buf);
+    basic_string_set_str(&text, line);
+    strDestroy(&line);
     CSurface_GL_SetColor(color);
     easy_printRightAlign(HANGAR_FONT, HANGAR_X, HANGAR_Y, &text);
     basic_string_destroy(&text);
@@ -241,7 +252,7 @@ void seededRunBeginLoad(strref savefile)
         return;
 
     // A game that was saved without Subspace has a map from FTL's own random numbers, so it has to
-    // go on as an ordinary run
+    // continue as an ordinary run
     if (saveDataLoad(savefile) == SAVEDATA_CHANGED)
         logStr(Warn, _S"The saved game was changed without Subspace, so it can't be a stable run");
     run = loaded;
@@ -305,6 +316,11 @@ void seededRunBeginSector(StarMap* map)
                                  0));
 }
 
+void seededRunLoadSector(void)
+{
+    makingSector = true;
+}
+
 void seededRunEndSector(StarMap* map)
 {
     makingSector = false;
@@ -319,8 +335,9 @@ void seededRunLeaveSector(StarMap* map)
 
 static int compareStrings(basic_string* a, basic_string* b)
 {
-    int ret = memcmp(a->buf, b->buf, min(a->len, b->len));
-    return ret ? ret : (int)a->len - (int)b->len;
+    size_t alen = basic_string_len(a), blen = basic_string_len(b);
+    int ret = memcmp(a->buf, b->buf, min(alen, blen));
+    return ret ? ret : (int)alen - (int)blen;
 }
 
 static int compareTexts(EventText* a, EventText* b)
@@ -328,19 +345,6 @@ static int compareTexts(EventText* a, EventText* b)
     int ret = compareStrings(&a->text.data, &b->text.data);
     ret     = ret ? ret : compareStrings(&a->planet, &b->planet);
     return ret ? ret : compareStrings(&a->back, &b->back);
-}
-
-static void swapStrings(basic_string* a, basic_string* b)
-{
-    basic_string tmp = *a;
-    *a               = *b;
-    *b               = tmp;
-
-    // short ones are in the structure itself
-    if (a->buf == b->stackbuf)
-        a->buf = a->stackbuf;
-    if (b->buf == a->stackbuf)
-        b->buf = b->stackbuf;
 }
 
 void seededRunSortTexts(EventGenerator* gen)
@@ -358,9 +362,9 @@ void seededRunSortTexts(EventGenerator* gen)
                 bool literal          = t->text.isLiteral;
                 t->text.isLiteral     = t[-1].text.isLiteral;
                 t[-1].text.isLiteral  = literal;
-                swapStrings(&t->text.data, &t[-1].text.data);
-                swapStrings(&t->planet, &t[-1].planet);
-                swapStrings(&t->back, &t[-1].back);
+                basic_string_swap(&t->text.data, &t[-1].text.data);
+                basic_string_swap(&t->planet, &t[-1].planet);
+                basic_string_swap(&t->back, &t[-1].back);
             }
         }
     }
@@ -464,7 +468,7 @@ void seededRunBeginQuest(basic_string* name)
 static bool startsWith(basic_string* name, const char* prefix)
 {
     size_t len = strlen(prefix);
-    return name->len >= len && !memcmp(name->buf, prefix, len);
+    return basic_string_len(name) >= len && !memcmp(name->buf, prefix, len);
 }
 
 bool seededRunBeginLoadEvent(basic_string* name, int seed)
