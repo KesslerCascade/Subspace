@@ -211,6 +211,19 @@ bool subspaceLoadData(Subspace* ss, strref ftldir)
     return ret;
 }
 
+// FTL's own names are read in the language of the UI
+static void reloadData(Subspace* ss)
+{
+    GameData* data = subspaceData(ss);
+    string ftldir  = 0;
+    if (data && ssdStringOut(ss->settings, _S"ftl/exe", &ftldir)) {
+        pathParent(&ftldir, ftldir);
+        subspaceLoadData(ss, ftldir);
+    }
+    strDestroy(&ftldir);
+    objRelease(&data);
+}
+
 void subspaceUpdateUI(Subspace* ss)
 {
     ssuiUpdate(ss->ui);
@@ -503,6 +516,8 @@ int entryPoint()
             backupTick(subspace.backup);
         } while (!(subspace.exit || subspace.reloadui));
         ssuiStop(subspace.ui);
+        if (subspace.reloadui)
+            reloadData(&subspace);
     } while (subspace.reloadui);
 
     bool restart = subspace.restart;
