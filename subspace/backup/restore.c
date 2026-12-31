@@ -25,6 +25,14 @@ bool restorePlaying(Subspace* ss)
 
 /* ---------- What there is ---------- */
 
+static void readProfile(BackupState* state, Buffer data)
+{
+    ProfileInfo profile;
+    profileRead(&profile, data);
+    state->unlocked     = profile.ships;
+    state->achievements = profile.achievements;
+}
+
 static void readSave(BackupState* state, Buffer data)
 {
     SaveGameInfo save;
@@ -68,7 +76,7 @@ BackupState* bkReadState(Backup* self, strref path)
     partsMerge(state->parts, info, _S"parts");
     state->replaced   = ssdVal(bool, info, _S"replaced", false);
     state->hasprofile = files[0].data || files[1].data;
-    state->unlocked   = profileShips(files[0].data);
+    readProfile(state, files[0].data);
     state->saved      = files[2].time;
     readSave(state, files[2].data);
 
@@ -219,7 +227,7 @@ BackupList* restoreList(Backup* self)
     if (!list->nosaves) {
         bkReadLive(files, &where, restorePlaying(self->ss), false);
         list->current->hasprofile = files[0].data != NULL;
-        list->current->unlocked   = profileShips(files[0].data);
+        readProfile(list->current, files[0].data);
         readSave(list->current, files[1].data);
         packFilesDestroy(files, 3);
     }

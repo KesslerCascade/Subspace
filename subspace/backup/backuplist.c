@@ -15,7 +15,8 @@ _objfactory_guaranteed BackupState* BackupState_create()
     BackupState* self;
     self = objInstCreate(BackupState);
 
-    self->unlocked = -1;
+    self->unlocked     = -1;
+    self->achievements = -1;
 
     objInstInit(self);
     return self;

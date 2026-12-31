@@ -7,22 +7,33 @@
 #include "ui/win/mainwin.h"
 
 // The inside of the window, in device-independent pixels
-#define WIDTH  760
+#define WIDTH  890
 #define HEIGHT 250
 
-enum Columns { COL_Computer, COL_Time, COL_Ship, COL_Name, COL_Sector, COL_Beacon, COL_Unlocked, COL_Count };
+enum Columns {
+    COL_Computer,
+    COL_Time,
+    COL_Ship,
+    COL_Name,
+    COL_Sector,
+    COL_Beacon,
+    COL_Unlocked,
+    COL_Achievements,
+    COL_Count
+};
 
 static const struct {
     strref title;
     int32 width;
 } columns[COL_Count] = {
-    [COL_Computer] = { _S"sync_col_computer", 130 },
-    [COL_Time]     = { _S"sync_col_time", 140 },
-    [COL_Ship]     = { _S"runhistory_col_shiptype", 95 },
-    [COL_Name]     = { _S"runhistory_col_shipname", 120 },
-    [COL_Sector]   = { _S"runhistory_col_sector", 55 },
-    [COL_Beacon]   = { _S"restore_col_beacon", 60 },
-    [COL_Unlocked] = { _S"restore_col_unlocked", 105 },
+    [COL_Computer]     = { _S"sync_col_computer", 130 },
+    [COL_Time]         = { _S"sync_col_time", 140 },
+    [COL_Ship]         = { _S"runhistory_col_shiptype", 95 },
+    [COL_Name]         = { _S"runhistory_col_shipname", 120 },
+    [COL_Sector]       = { _S"runhistory_col_sector", 55 },
+    [COL_Beacon]       = { _S"restore_col_beacon", 80 },
+    [COL_Unlocked]     = { _S"restore_col_unlocked", 125 },
+    [COL_Achievements] = { _S"restore_col_achievements", 115 },
 };
 
 typedef struct Chooser {
@@ -34,7 +45,7 @@ typedef struct Chooser {
 
 static void addState(Subspace* ss, CxUiListStore* store, BackupState* state, bool current)
 {
-    string time = 0, sector = 0, beacon = 0, unlocked = 0;
+    string time = 0, sector = 0, beacon = 0, unlocked = 0, achievements = 0;
     runTextTime(&time, ss, state->hasrun && state->saved > 0 ? state->saved : state->time);
     if (state->hasrun) {
         strFromInt32(&sector, state->sector, 10);
@@ -42,6 +53,8 @@ static void addState(Subspace* ss, CxUiListStore* store, BackupState* state, boo
     }
     if (state->unlocked >= 0)
         strFromInt32(&unlocked, state->unlocked, 10);
+    if (state->achievements >= 0)
+        strFromInt32(&achievements, state->achievements, 10);
     cxuiListStoreAppend(store,
                         current ? langGet(ss, _S"sync_this") : (strref)state->computer,
                         time,
@@ -49,11 +62,13 @@ static void addState(Subspace* ss, CxUiListStore* store, BackupState* state, boo
                         state->shipname,
                         sector,
                         beacon,
-                        unlocked);
+                        unlocked,
+                        achievements);
     strDestroy(&time);
     strDestroy(&sector);
     strDestroy(&beacon);
     strDestroy(&unlocked);
+    strDestroy(&achievements);
 }
 
 static CxUiResult onSelect(stvlist* cvars, CxUiChangeEvent* ev)

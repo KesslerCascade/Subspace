@@ -66,21 +66,25 @@ void savegameDestroy(_Inout_ SaveGameInfo* info)
     strDestroy(&info->shipType);
 }
 
-int32 profileShips(_In_opt_ Buffer data)
+bool profileRead(_Out_ ProfileInfo* out, _In_opt_ Buffer data)
 {
+    *out        = (ProfileInfo) { .ships = -1, .achievements = -1 };
     Reader r    = { .p = data ? data->data : NULL, .left = bufLen(data) };
     string name = 0;
-    int32 ret   = 0;
+    int32 ships = 0, achievements = 0;
 
     if (readInt(&r) != PROFILE_FORMAT)
-        return -1;
+        return false;
     readInt(&r);   // whether the list of ships was opened
-    int32 achievements = readInt(&r);
-    for (int32 i = 0; i < achievements && !r.failed; i++) {
+    int32 count = readInt(&r);
+    for (int32 i = 0; i < count && !r.failed; i++) {
         readString(&r, &name);
         readInt(&r);   // the difficulty, and that for each layout of the ship
         if (strFind(name, 0, _S"_VICTORY") != -1) {
             for (int j = 0; j < 3; j++) readInt(&r);
+        } else if (!strEndsWith(name, _S"_QUEST")) {
+            // the victories and quests of each ship are in the list, but aren't achievements
+            achievements++;
         }
     }
     for (int32 i = 0; i < PROFILE_SHIPS; i++) {
@@ -88,8 +92,10 @@ int32 profileShips(_In_opt_ Buffer data)
         int32 third    = readInt(&r);   // its third layout
         if ((unlocked & ~1) || (third & ~1))
             r.failed = true;
-        ret += unlocked;
+        ships += unlocked;
     }
     strDestroy(&name);
-    return r.failed ? -1 : ret;
+    if (!r.failed)
+        *out = (ProfileInfo) { .ships = ships, .achievements = achievements };
+    return !r.failed;
 }

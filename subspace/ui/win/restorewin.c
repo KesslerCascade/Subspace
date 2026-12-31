@@ -21,7 +21,7 @@
 #include "ui/util/runtext.h"
 
 // The inside of the window, in device-independent pixels
-#define WIDTH  860
+#define WIDTH  920
 #define HEIGHT 500
 
 // in the order of the radio buttons
@@ -32,16 +32,17 @@ typedef struct ColumnInfo {
     int32 width;   // fits the text if 0
 } ColumnInfo;
 
-enum StateColumns { SC_Time, SC_Ship, SC_Name, SC_Sector, SC_Beacon, SC_Unlocked, SC_Note, SC_Count };
+enum StateColumns { SC_Time, SC_Ship, SC_Name, SC_Sector, SC_Beacon, SC_Unlocked, SC_Achievements, SC_Note, SC_Count };
 
 static const ColumnInfo statecolumns[SC_Count] = {
-    [SC_Time]     = { _S"restore_col_time", 0 },
-    [SC_Ship]     = { _S"runhistory_col_shiptype", 0 },
-    [SC_Name]     = { _S"runhistory_col_shipname", 150 },
-    [SC_Sector]   = { _S"runhistory_col_sector", 0 },
-    [SC_Beacon]   = { _S"restore_col_beacon", 0 },
-    [SC_Unlocked] = { _S"restore_col_unlocked", 0 },
-    [SC_Note]     = { _S"runhistory_col_notes", 180 },
+    [SC_Time]         = { _S"restore_col_time", 0 },
+    [SC_Ship]         = { _S"runhistory_col_shiptype", 0 },
+    [SC_Name]         = { _S"runhistory_col_shipname", 150 },
+    [SC_Sector]       = { _S"runhistory_col_sector", 0 },
+    [SC_Beacon]       = { _S"restore_col_beacon", 0 },
+    [SC_Unlocked]     = { _S"restore_col_unlocked", 0 },
+    [SC_Achievements] = { _S"restore_col_achievements", 0 },
+    [SC_Note]         = { _S"runhistory_col_notes", 180 },
 };
 
 enum RunColumns { RC_Start, RC_Result, RC_Ship, RC_Name, RC_Sector, RC_Note, RC_Count };
@@ -111,7 +112,7 @@ static void addNote(string* out, strref note)
 static void addState(RestoreWin* self, BackupState* state)
 {
     Subspace* ss = self->ss;
-    string time = 0, sector = 0, beacon = 0, unlocked = 0, note = 0;
+    string time = 0, sector = 0, beacon = 0, unlocked = 0, achievements = 0, note = 0;
     runTextTime(&time, ss, state->time);
     if (state->hasrun) {
         strFromInt32(&sector, state->sector, 10);
@@ -120,6 +121,8 @@ static void addState(RestoreWin* self, BackupState* state)
     }
     if (state->unlocked >= 0)
         strFromInt32(&unlocked, state->unlocked, 10);
+    if (state->achievements >= 0)
+        strFromInt32(&achievements, state->achievements, 10);
     if (state->replaced)
         addNote(&note, langGet(ss, _S"restore_note_replaced"));
     if (state->foreign)
@@ -132,11 +135,13 @@ static void addState(RestoreWin* self, BackupState* state)
                         sector,
                         beacon,
                         unlocked,
+                        achievements,
                         note);
     strDestroy(&time);
     strDestroy(&sector);
     strDestroy(&beacon);
     strDestroy(&unlocked);
+    strDestroy(&achievements);
     strDestroy(&note);
 }
 
@@ -157,14 +162,20 @@ static void addRun(RestoreWin* self, BackupRun* run)
     strDestroy(&sector);
 }
 
+static void countText(string* out, int32 count)
+{
+    if (count >= 0)
+        strFromInt32(out, count, 10);
+    else
+        strCopy(out, _S"?");
+}
+
 static void showPresent(RestoreWin* self)
 {
     BackupState* now = self->list->current;
-    string text = 0, unlocked = 0;
-    if (now->unlocked >= 0)
-        strFromInt32(&unlocked, now->unlocked, 10);
-    else
-        strCopy(&unlocked, _S"?");
+    string text = 0, unlocked = 0, achievements = 0;
+    countText(&unlocked, now->unlocked);
+    countText(&achievements, now->achievements);
     if (now->hasrun)
         strFormat(&text,
                   langGet(self->ss, _S"restore_now_run"),
@@ -172,13 +183,18 @@ static void showPresent(RestoreWin* self)
                   stvar(string, now->shipname),
                   stvar(int32, now->sector),
                   stvar(int32, now->beacons),
-                  stvar(string, unlocked));
+                  stvar(string, unlocked),
+                  stvar(string, achievements));
     else
-        strFormat(&text, langGet(self->ss, _S"restore_now_norun"), stvar(string, unlocked));
+        strFormat(&text,
+                  langGet(self->ss, _S"restore_now_norun"),
+                  stvar(string, unlocked),
+                  stvar(string, achievements));
     pageLiteral(&text);
     cxuiLabelSetText(self->present, self->list->nosaves ? NULL : text);
     strDestroy(&text);
     strDestroy(&unlocked);
+    strDestroy(&achievements);
 }
 
 static bool loadDone(stvlist* cvars, stvlist* args)
@@ -300,6 +316,19 @@ static void addParagraph(string* out, strref text)
     strNConcat(out, *out, strEmpty(*out) ? _S"" : _S"\n\n", text);
 }
 
+// Says what is unlocked in a profile
+static void addProfile(string* out, strref format, BackupState* state)
+{
+    string para = 0, unlocked = 0, achievements = 0;
+    countText(&unlocked, state->unlocked);
+    countText(&achievements, state->achievements);
+    strFormat(&para, format, stvar(string, unlocked), stvar(string, achievements));
+    addParagraph(out, para);
+    strDestroy(&para);
+    strDestroy(&unlocked);
+    strDestroy(&achievements);
+}
+
 // Asks if something would be lost, or if it isn't what the user may think
 static bool confirm(RestoreWin* self, BackupState* state, bool profile, bool save)
 {
@@ -327,12 +356,10 @@ static bool confirm(RestoreWin* self, BackupState* state, bool profile, bool sav
         addParagraph(&text, langGet(ss, _S"restore_ask_ended"));
     if (profile && now->hasprofile) {
         runTextTime(&time, ss, state->time);
-        strFormat(&para,
-                  langGet(ss, _S"restore_ask_profile"),
-                  stvar(string, time),
-                  stvar(int32, max(state->unlocked, 0)),
-                  stvar(int32, max(now->unlocked, 0)));
+        strFormat(&para, langGet(ss, _S"restore_ask_profile"), stvar(string, time));
         addParagraph(&text, para);
+        addProfile(&text, langGet(ss, _S"restore_ask_profile_now"), now);
+        addProfile(&text, langGet(ss, _S"restore_ask_profile_new"), state);
     }
 
     bool ret = true;

@@ -18,5 +18,10 @@ typedef struct SaveGameInfo {
 bool savegameRead(_Out_ SaveGameInfo* out, _In_opt_ Buffer data);
 void savegameDestroy(_Inout_ SaveGameInfo* info);
 
-// How many ships are unlocked in a profile, not counting their other layouts, or -1 if that can't be told
-int32 profileShips(_In_opt_ Buffer data);
+// What is unlocked in a profile; all -1 if that can't be told
+typedef struct ProfileInfo {
+    int32 ships;          // not counting their other layouts
+    int32 achievements;   // those that the game shows
+} ProfileInfo;
+
+bool profileRead(_Out_ ProfileInfo* out, _In_opt_ Buffer data);
