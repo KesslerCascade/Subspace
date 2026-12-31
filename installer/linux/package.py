@@ -93,6 +93,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="Release", choices=["Debug", "RelWithDebInfo", "Release"])
     ap.add_argument("--out", type=Path, default=ROOT / "build/appimage")
+    ap.add_argument("--leave-out", nargs="+", default=[], metavar="PATH", help="files in data/ that aren't packed, such as lang/en-pig.json")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     args = ap.parse_args()
 
@@ -108,7 +109,7 @@ def main():
     exe = app / "usr/bin/subspace"
     strip(main_tree / args.config / "subspace", exe, out / "symbols")
     strip(game_tree / args.config / "libsubspacegame.so", app / "usr/bin/libsubspacegame.so", out / "symbols")
-    run(main_tree / "tools" / args.config / "mkdat", app / "usr/bin/subspace.dat", ROOT / "data")
+    run(main_tree / "tools" / args.config / "mkdat", app / "usr/bin/subspace.dat", ROOT / "data", *args.leave_out)
     run("gcc", "-O2", "-Wall", "-Wextra", "-o", app / "AppRun", HERE / "launcher.c", "-ldl")
 
     bundled = []

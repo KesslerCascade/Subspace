@@ -103,7 +103,7 @@ jobs:
       - name: Prepare the build container
         run: docker build -t subspace-linux installer/linux
       - name: Build AppImage
-        run: docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" subspace-linux /src/installer/linux/package.py
+        run: docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" subspace-linux /src/installer/linux/package.py --leave-out lang/en-pig.json
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
         with:
