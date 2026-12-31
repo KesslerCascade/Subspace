@@ -21,7 +21,7 @@
 #include "ui/win/mainwin.h"
 #include "util/syncfolder.h"
 
-#define GUIDE_URL _S"https://kesslercascade.github.io/Subspace/backup.html#move"
+#define GUIDE_URL _S"https://kesslercascade.github.io/Subspace/sync-troubleshooting.html#move"
 
 // Whether the user has seen it
 #define SETTING_SEEN      _S"ui/syncfolder/subspace"
