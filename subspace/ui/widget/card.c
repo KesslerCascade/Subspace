@@ -12,7 +12,10 @@
 #include "ui/subspaceui.h"
 #include "ui/widget/uitext.h"
 
-#define MARGIN 8
+#include <math.h>
+
+#define MARGIN    8
+#define TITLE_GAP 6
 
 const CardColors cardLight = {
     .bg      = CXUI_HEX(0xffffff),
@@ -61,6 +64,20 @@ static CxUiResult onPaint(stvlist* cvars, CxUiPaintEvent* ev)
     CxUiRect inside = { margin, margin, sz.w - margin * 2, sz.h - margin * 2 };
     cardDraw(self, d, inside);
     return CXUI_Handled;
+}
+
+static CxUiResult onResize(stvlist* cvars, CxUiResizeEvent* ev)
+{
+    Card* self   = stvlNextPtr(cvars);
+    int32 margin = cxuiPx(self->canvas, MARGIN);
+    int32 height = cardHeightFor(self, ev->size.w - margin * 2);
+
+    if (height > 0) {
+        float32 scale = cxuiWidgetScale(self->canvas);
+        height        = (int32)ceilf((height + margin * 2) / scale);
+        cxuiWidgetSetNaturalSize(self->canvas, cxuiLen(100), cxuiLen(height));
+    }
+    return CXUI_Default;
 }
 
 static CxUiResult onMouse(stvlist* cvars, CxUiMouseEvent* ev)
@@ -119,27 +136,43 @@ void Card_make(_In_ Card* self, SubspaceUI* ui, int32 height, const CardColors* 
     cxuiWidgetSetNaturalSize(self->canvas, cxuiLen(100), cxuiLen(height));
     cxuiWidgetSetExpand(self->canvas, CXUI_EXPAND_H);
     cxuiOnPaint(self->canvas, onPaint, stvar(ptr, self));
+    cxuiOnResize(self->canvas, onResize, stvar(ptr, self));
     cxuiOnMouse(self->canvas, onMouse, stvar(ptr, self));
     cxuiOnKey(self->canvas, onKey, stvar(ptr, self));
     cxuiOnFocus(self->canvas, onFocus, stvar(ptr, self));
 }
 
+static CxUiFont* titleFont(Card* self)
+{
+    return uiFontFor(&self->titlefont,
+                     CxUiWidget(self->canvas),
+                     UI_FONT_SANS,
+                     9,
+                     CXUI_FONT_Bold);
+}
+
+int32 Card_titleHeight(_In_ Card* self)
+{
+    CxUiFontMetrics fm;
+    cxuiFontMetrics(titleFont(self), &fm);
+    return fm.height + cxuiPx(self->canvas, TITLE_GAP);
+}
+
 int32 Card_drawTitle(_In_ Card* self, CxUiDraw* d, CxUiRect box, _In_opt_ strref text, CxUiColor fg)
 {
-    CxUiFont* font = uiFontFor(&self->titlefont,
-                               CxUiWidget(self->canvas),
-                               UI_FONT_SANS,
-                               9,
-                               CXUI_FONT_Bold);
-    CxUiFontMetrics fm;
-    cxuiFontMetrics(font, &fm);
-    box.h = fm.height;
-    uiTextDrawFit(d, font, box, text, CXUI_TEXT_Left | CXUI_TEXT_Middle, fg);
-    return box.h + cxuiPx(self->canvas, 6);
+    int32 used = cardTitleHeight(self);
+    box.h      = used - cxuiPx(self->canvas, TITLE_GAP);
+    uiTextDrawFit(d, titleFont(self), box, text, CXUI_TEXT_Left | CXUI_TEXT_Middle, fg);
+    return used;
 }
 
 void Card_draw(_In_ Card* self, CxUiDraw* d, CxUiRect box)
 {
+}
+
+int32 Card_heightFor(_In_ Card* self, int32 width)
+{
+    return 0;
 }
 
 void Card_clicked(_In_ Card* self)

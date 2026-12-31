@@ -13,6 +13,7 @@
 #include "ui/subspaceui.h"
 #include "ui/widget/uitext.h"
 
+// until its width is known
 #define CARD_HEIGHT 75
 
 _objinit_guaranteed bool FeaturesPage_init(_In_ FeaturesPage* self)
@@ -53,6 +54,11 @@ void FeatureCard_clicked(_In_ FeatureCard* self)
         featureEnable(self->feat, !enabled);
 }
 
+static CxUiFont* descFont(FeatureCard* self)
+{
+    return uiFontFor(&self->textfont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, 0);
+}
+
 extern void Card_draw(_In_ Card* self, CxUiDraw* d, CxUiRect box);   // parent
 #define parent_draw(d, box) Card_draw((Card*)(self), d, box)
 void FeatureCard_draw(_In_ FeatureCard* self, CxUiDraw* d, CxUiRect box)
@@ -88,15 +94,16 @@ void FeatureCard_draw(_In_ FeatureCard* self, CxUiDraw* d, CxUiRect box)
     if (enabled)
         cxuiDrawTextBox(d, small, right, enabled, CXUI_TEXT_Right | CXUI_TEXT_Middle, fg);
 
-    // a long one may use some of the margin
     box.y += used;
-    box.h += gap - used;
-    uiTextDrawWrapped(d,
-                      uiFontFor(&self->textfont, CxUiWidget(self->canvas), UI_FONT_SANS, 9, 0),
-                      box,
-                      self->desc,
-                      CXUI_TEXT_Left,
-                      fg);
+    box.h -= used;
+    uiTextDrawWrapped(d, descFont(self), box, self->desc, CXUI_TEXT_Left, fg);
+}
+
+extern int32 Card_heightFor(_In_ Card* self, int32 width);   // parent
+#define parent_heightFor(width) Card_heightFor((Card*)(self), width)
+int32 FeatureCard_heightFor(_In_ FeatureCard* self, int32 width)
+{
+    return cardTitleHeight(self) + uiTextWrappedHeight(descFont(self), self->desc, width);
 }
 
 _objfactory_guaranteed FeatureCard* FeatureCard_create(SubspaceUI* ui, SubspaceFeature* feat,

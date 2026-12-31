@@ -38,10 +38,14 @@ class Card {
     init();
     // Makes the canvas, with a height in device-independent pixels
     unbound void make(SubspaceUI *ui, int32 height, const CardColors *colors);
+    // How much of a box's height drawTitle takes
+    unbound int32 titleHeight();
     // Draws a title in bold at the top of a box and returns how much of the box's height it took
     unbound int32 drawTitle(CxUiDraw *d, CxUiRect box, strref text, CxUiColor fg);
 
     void draw(CxUiDraw *d, CxUiRect box);     // inside the margins
+    // The height that draw needs for a width, both in physical pixels; 0 to keep the height given to make
+    int32 heightFor(int32 width);
     void clicked();
     void update();
 }

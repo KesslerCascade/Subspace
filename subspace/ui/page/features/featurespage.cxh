@@ -17,6 +17,7 @@ class FeatureCard extends Card {
 
     factory create(SubspaceUI *ui, SubspaceFeature *feat, const CardColors *colors);
     override draw;
+    override heightFor;
     override clicked;
     override update;
 }
