@@ -9,7 +9,9 @@
 #include "ui/win/settingswin.h"
 // clang-format on
 // ==================== Auto-generated section ends ======================
+#include "backup/backup.h"
 #include "feature/featureregistry.h"
+#include "ui/page/backup/backuppage.h"
 #include "ui/page/features/featurespage.h"
 #include "ui/page/keybinds/keybindspage.h"
 #include "ui/page/setup/setuppage.h"
@@ -28,6 +30,8 @@ static void SettingsWin_registerPages(SettingsWin* self, SubspaceUI* ui)
     p = SettingsPage(featurespageCreate(ui));
     saPushC(&self->pages, object, &p);
     p = SettingsPage(keybindspageCreate(ui));
+    saPushC(&self->pages, object, &p);
+    p = SettingsPage(backuppageCreate(ui));
     saPushC(&self->pages, object, &p);
     p = SettingsPage(summaryimagepageCreate(ui));
     saPushC(&self->pages, object, &p);
@@ -165,6 +169,8 @@ void SettingsWin_show(_In_ SettingsWin* self)
     settingswinMake(self);
     settingswinUpdateAll(self);
     settingswinShowPage(self, 0);
+    backupMeasure(self->ui->ss->backup);
+    backupLook(self->ui->ss->backup);
     cxuiWindowShowModal(self->win, self->ui->mainw->win, NULL);
 }
 

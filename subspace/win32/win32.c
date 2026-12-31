@@ -1,3 +1,4 @@
+#include "subspace.h"
 #include <cx/log.h>
 #include <cx/platform/base.h>
 #include <cx/string.h>
@@ -41,6 +42,16 @@ void fatalError(strref msg, bool winerr)
     ExitProcess(1);
 }
 
+void computerName(string* out)
+{
+    wchar_t name[256];
+    DWORD len = 256;
+    if (GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &len))
+        strFromUTF16(out, name, len);
+    else
+        strClear(out);
+}
+
 bool fileInUse(strref path)
 {
     string native = 0;
@@ -57,6 +68,34 @@ bool fileInUse(strref path)
         CloseHandle(h);
     strDestroy(&native);
     return ret;
+}
+
+static HANDLE folderlock = INVALID_HANDLE_VALUE;
+
+bool lockFolder(strref path)
+{
+    string native = 0;
+    strConcat(&native, path, LOCK_FILENAME);
+    pathToPlatform(&native, native);
+    // It goes away with the program, however that ends
+    folderlock = CreateFileW(strToUTF16S(native),
+                             GENERIC_WRITE | DELETE,
+                             FILE_SHARE_READ,
+                             NULL,
+                             OPEN_ALWAYS,
+                             FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+                             NULL);
+    // a folder that can't be written to is noticed later
+    bool ret   = folderlock != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION;
+    strDestroy(&native);
+    return ret;
+}
+
+void unlockFolder(void)
+{
+    if (folderlock != INVALID_HANDLE_VALUE)
+        CloseHandle(folderlock);
+    folderlock = INVALID_HANDLE_VALUE;
 }
 
 static DYNAMIC_TIME_ZONE_INFORMATION dtzi;

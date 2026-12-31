@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "backup/backup.h"
 #include "feature/featureregistry.h"
 #include "feature/seededruns/seededruns.h"
 #include "gamedata/gamedata.h"
@@ -23,6 +24,7 @@
 #include "ui/widget/uitext.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/seeddialog.h"
+#include "ui/win/syncbar.h"
 
 #define HEADER_HEIGHT 42
 #define FOOTER_HEIGHT 22
@@ -73,9 +75,31 @@ static void updateNextSeed(GameInfoPanel* self)
     strDestroy(&text);
 }
 
+// When another computer last had anything to do with the backup folder
+static void updateSynced(GameInfoPanel* self)
+{
+    Subspace* ss       = self->ss;
+    SyncComputer* last = NULL;
+    string text = 0, time = 0;
+    sa_SyncComputer computers;
+    backupGetComputers(ss->backup, &computers);
+    foreach (sarray, idx, SyncComputer*, other, computers) {
+        if (!other->self && (!last || other->time > last->time))
+            last = other;
+    }
+    if (last && backupSyncEnabled(ss->backup)) {
+        runTextTime(&time, ss, last->time);
+        strFormat(&text, langGet(ss, _S"sync_last"), stvar(string, last->name), stvar(string, time));
+    }
+    flowtextSetText(self->notrunning, 3, text);
+    saDestroy(&computers);
+    strDestroy(&text);
+    strDestroy(&time);
+}
+
 static void playGame(SubspaceUI* ui)
 {
-    gmgrPlay(ui->ss->gmgr, NULL);
+    syncbarPlay(ui->mainw->syncbar);
 }
 
 static FlowText* makeMessage(GameInfoPanel* self, strref title, int32 gap)
@@ -306,7 +330,8 @@ bool GameInfoPanel_make(_In_ GameInfoPanel* self)
                       12,
                       10,
                       playGame);
-    flowtextAdd(self->notrunning, langGet(ss, _S"ftl_howtoplay3"), 12, false, 0);
+    flowtextAdd(self->notrunning, langGet(ss, _S"ftl_howtoplay3"), 12, false, 20);
+    flowtextAdd(self->notrunning, _S" ", 12, false, 0);
 
     self->loading = makeMessage(self, _S"ftl_loading", 20);
     flowtextAdd(self->loading, langGet(ss, _S"ftl_progress"), 12, false, 4);
@@ -542,6 +567,7 @@ bool GameInfoPanel_update(_In_ GameInfoPanel* self)
     // sub-panel selection
 
     if (!inst) {
+        updateSynced(self);
         gotoSubPanel(self, self->notrunning->canvas);
         goto out;
     }

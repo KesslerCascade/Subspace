@@ -44,6 +44,8 @@ typedef enum GameInstState {
     int failReason;
 
     object[RunInfo] activeRun;   // run that is being updated by this instance
+    object[RunInfo] lastRun;     // the last one that was, also after it has ended
+    bool played;                 // a run was played since it was last at the menu
 
     factory create(GameMgr *mgr, strref exepath, LaunchMode mode);
     factory createForClient(GameMgr *mgr, ControlClient *client, uint32 cookie); // for dev mode clients

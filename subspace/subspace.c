@@ -1,6 +1,8 @@
 #include "subspace.h"
 #include "version.h"
 
+#include "backup/backup.h"
+#include "backup/importjob.h"
 #include "control/controlserver.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
@@ -9,6 +11,7 @@
 #include "gamemgr/gamemgr.h"
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
+#include "process.h"
 #include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
@@ -288,7 +291,11 @@ static void subspaceStartup(void)
     }
     vfsSetCurDir(subspace.fs, SSNS);
 
+    if (!lockFolder(subspace.basedir))
+        fatalError(_S"Subspace is already running.", false);
+
     // 04 -------- Load Settings
+    importSettings(&subspace);
     subspace.settings = setsOpen(subspace.fs, SETTINGS_FILENAME, 0);
     upgradeSettings(subspace.settings);
 
@@ -300,7 +307,7 @@ static void subspaceStartup(void)
             fatalError(_S"Subspace is already running.", false);
         folderError(
             _S
-            "Subspace can't write to its folder:\n\n${string}\n\nPlease move somewhere writable, such as your Documents folder or the desktop. Not under Program Files.");
+            "Subspace can't write to its folder:\n\n${string}\n\nPlease move it somewhere writable, such as C:\\Games. Not under Program Files, or to a folder that a service such as OneDrive synchronizes.");
     }
     logBootWindowEnd();
     logFmt(Notice, _S"Subspace ${string} starting up!", stvar(strref, (strref)subspace_version_str));
@@ -337,9 +344,10 @@ static void subspaceStartup(void)
     subspace.db = dbCreate(&subspace);
     openDatabase();
 
-    // 11 -------- Log relay and live log
+    // 11 -------- Log relay, live log, and backups
     subspace.runlog  = logrelayCreate(&subspace);
     subspace.livelog = livelogCreate(&subspace);
+    subspace.backup  = backupCreate(&subspace);
 
     // 12 -------- UI setup
     subspace.ui = ssuiCreate(&subspace);
@@ -395,8 +403,9 @@ static void subspaceShutdown()
     // 12 -------- UI teardown
     ssuiShutdown(subspace.ui);
 
-    // 11 -------- Log relay and live log
+    // 11 -------- Log relay, live log, and backups
     livelogStop(subspace.livelog);
+    backupStop(subspace.backup);
     objRelease(&subspace.runlog);
 
     // 10 -------- Database shutdown
@@ -432,14 +441,28 @@ static void subspaceShutdown()
     // 01 -------- event that workers can use to notify the main thread of something
     eventDestroy(&subspace.notify);
 
+    // Another Subspace can start here now
+    unlockFolder();
+
     // Release some objects that were kept avialable during shutdown
     objRelease(&subspace.updater);
     objRelease(&subspace.svr);
     objRelease(&subspace.livelog);
+    objRelease(&subspace.backup);
     objRelease(&subspace.workq);
 
     // Final cleanup
     rwlockDestroy(&subspace.lock);
+}
+
+static void startAgain(void)
+{
+    string exe = 0;
+    fsExe(&exe);
+    ProcessHandle proc = procRun(exe, cmdArgs);
+    if (proc)
+        procCloseHandle(&proc);
+    strDestroy(&exe);
 }
 
 int entryPoint()
@@ -477,11 +500,15 @@ int entryPoint()
         do {
             eventWaitTimeout(&subspace.notify, timeS(10));
             updaterTick(subspace.updater);
+            backupTick(subspace.backup);
         } while (!(subspace.exit || subspace.reloadui));
         ssuiStop(subspace.ui);
     } while (subspace.reloadui);
 
+    bool restart = subspace.restart;
     subspaceShutdown();
+    if (restart)
+        startAgain();
 
     return 0;
 }

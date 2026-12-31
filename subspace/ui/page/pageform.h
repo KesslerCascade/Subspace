@@ -20,6 +20,8 @@ CxUiRadioGroup* _pageRadioGroup(CxUiWidget* parent, int32 gap, CxUiChangeFn chan
     _pageRadioGroup(CxUiWidget(parent), gap, changed, self)
 
 /// A heading
+// Doubles every `&`, for a text in a label that isn't ours
+void pageLiteral(string* text);
 CxUiLabel* _pageTitle(CxUiWidget* parent, strref text);
 #define pageTitle(parent, text) _pageTitle(CxUiWidget(parent), text)
 

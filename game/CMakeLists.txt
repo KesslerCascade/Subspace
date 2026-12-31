@@ -137,6 +137,7 @@ add_executable(subspacegame
     control/controlconnect.c
     control/messagequeue.c
     control/runlog.c
+    control/savefiles.c
     control/cmds.c
     control/cmds/cmdbindkey.c
     control/cmds/cmdcleartostart.c

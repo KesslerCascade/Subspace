@@ -1,0 +1,40 @@
+#include <cx/obj.h>
+#include <cx/string.h>
+#include <cx/thread/atomic.h>
+
+enum ImportResult {
+    IMPORT_Done,
+    IMPORT_Partly,          // some of it couldn't be read or written
+    IMPORT_Nothing,         // it isn't a folder of Subspace
+    IMPORT_Playing,         // FTL is running
+    IMPORT_InUse,           // the other copy is
+    IMPORT_Newer,           // it's from a newer version
+    IMPORT_Cancelled,
+    IMPORT_Failed,
+};
+
+enum ImportStage {
+    IMPORTSTAGE_Looking,
+    IMPORTSTAGE_Runs,
+    IMPORTSTAGE_Files,
+    IMPORTSTAGE_Finished,
+};
+
+// Takes over what another copy of Subspace has. Everyone may read the atomic ones while it runs, and
+// the others after it.
+class ImportJob {
+    string dir;             // its folder, or our own for only the copies of the database that are in it
+    bool all;               // the settings, mods, and FTL's saved games too, for a copy that is new
+
+    atomic[int32] stage;    // ImportStage
+    atomic[int32] done;     // of the runs or files
+    atomic[int32] total;
+    atomic[bool] cancel;
+
+    int32 result;           // ImportResult
+    int32 runs;             // how many were added or updated
+    int32 files;            // how many were copied
+    bool settings;          // the settings are ready for the next start
+
+    factory create([in] [opt] strref dir, bool all);
+}

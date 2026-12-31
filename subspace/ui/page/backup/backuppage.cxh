@@ -1,0 +1,38 @@
+#include "ui/page/settingspage.cxh"
+
+class CxUiGrid;
+class CxUiListStore;
+
+class BackupPage extends SettingsPage {
+    object[CxUiListStore] store;    // the computers, and which they are
+    sarray[string] installs;
+
+    // these belong to h
+    CxUiCheck *check;
+    CxUiTextField *folder;
+    CxUiButton *open;
+    CxUiLabel *inside;          // about a folder in the installation
+    CxUiButton *now;
+    CxUiLabel *status;
+    CxUiLabel *nosaves;
+    CxUiCheck *sync;
+    CxUiLabel *syncnote;        // why it can't be turned on, or what is wrong
+    CxUiCheck *runfiles;        // what else is synced, and how much of it there is
+    CxUiLabel *runfilesize;
+    CxUiCheck *pictures;
+    CxUiLabel *picturesize;
+    CxUiTextField *pcname;      // of this computer
+    CxUiBox *syncbox;
+    CxUiGrid *grid;
+    CxUiButton *forget;
+    CxUiBox *keepsave;          // about Don't Delete on Load, while it is off
+
+    void updateStatus();
+    void updateComputers();
+    void updateButtons();
+
+    factory create(SubspaceUI *ui);
+    init();
+    override make;
+    override update;
+}

@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "backup/backup.h"
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "gamemgr/gameinst.h"
@@ -17,6 +18,7 @@
 #include "run/runinfo.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
+#include "ui/util/runtext.h"
 #include "ui/win/exportdialog.h"
 #include "ui/win/mainwin.h"
 #include "ui/win/seeddialog.h"
@@ -227,7 +229,9 @@ static CxUiResult onDelete(stvlist* cvars, CxUiActivateEvent* ev)
     RunHistoryWin* self = stvlNextPtr(cvars);
     int64 runid         = runhistorywinSelectedRunId(self);
 
-    if (runid > 0 && confirm(self, _S"runhistory_delete_confirm", CXUI_MB_Warning)) {
+    bool kept = backupEnabled(self->ss->backup);
+    if (runid > 0 &&
+        confirm(self, kept ? _S"runhistory_delete_kept" : _S"runhistory_delete_confirm", CXUI_MB_Warning)) {
         rundbDelete(self->ss, runid);
         runhistorywinQuery(self);
     }
@@ -478,19 +482,6 @@ static void formatStart(RunHistoryWin* self, string* out, int64 start)
     strDestroy(&day);
 }
 
-static strref resultName(RunHistoryWin* self, int32 result)
-{
-    switch (result) {
-    case RUN_Victory:
-        return langGet(self->ss, _S"runhistory_victory");
-    case RUN_Defeat:
-        return langGet(self->ss, _S"runhistory_defeat");
-    case RUN_Abandoned:
-        return langGet(self->ss, _S"runhistory_abandoned");
-    }
-    return NULL;
-}
-
 static strref difficultyName(RunHistoryWin* self, int32 difficulty)
 {
     switch (difficulty) {
@@ -528,7 +519,7 @@ static void addRow(RunHistoryWin* self, sa_stvar cols, int64 activeid)
 
     int64 row = cxuiListStoreAppend(self->store,
                                     start,
-                                    resultName(self, result),
+                                    runTextResultInList(self->ss, result),
                                     langGetD(self->ss, shipkey, shiptype),
                                     shipname,
                                     seedtext,

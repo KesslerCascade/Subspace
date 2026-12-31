@@ -1,0 +1,28 @@
+#include <cxui.h>
+
+class CxUiButton;
+class CxUiLabel;
+class CxUiPanel;
+class MainWin;
+
+// A line at the top of the main window that warns once if a program such as OneDrive synchronizes the folder of
+// Subspace, or the one where FTL has its files
+class FolderBar {
+    MainWin *mainw;
+    object[CxUiPanel] h;
+
+    // these belong to h
+    CxUiLabel *text;
+    CxUiButton *yes;
+    CxUiButton *no;
+
+    string looked;          // where FTL's files were when it was last looked at
+    bool started;
+    string service;         // what synchronizes the folder of Subspace, if anything
+    string savesservice;    // and the other one
+    bool moving;
+    strref message;         // what came of it, a key for the language database
+
+    factory create(MainWin *mainw);
+    void update();
+}

@@ -27,6 +27,10 @@ endif()
 set(EXTRA_CXAUTOGEN_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(SUBSPACE_AUTOGEN
+    backup/backup.cxh
+    backup/backuplist.cxh
+    backup/import.cxh
+    backup/sync.cxh
     control/controlclient.cxh
     control/controltask.cxh
     control/controlserver.cxh
@@ -78,6 +82,7 @@ set(SUBSPACE_AUTOGEN
     ui/image/imageload.cxh
     ui/image/imageresample.cxh
     ui/page/settingspage.cxh
+    ui/page/backup/backuppage.cxh
     ui/page/features/featurespage.cxh
     ui/page/keybinds/keybindspage.cxh
     ui/page/setup/setuppage.cxh
@@ -99,15 +104,37 @@ set(SUBSPACE_AUTOGEN
     ui/widget/dock.cxh
     ui/widget/flowtext.cxh
     ui/widget/imagebutton.cxh
+    ui/win/folderbar.cxh
     ui/win/mainwin.cxh
+    ui/win/restorebar.cxh
+    ui/win/restorewin.cxh
     ui/win/runhistory.cxh
     ui/win/settingswin.cxh
+    ui/win/syncbar.cxh
     ui/win/updatebar.cxh
     )
 
 add_cxautogen(${SUBSPACE_AUTOGEN})
 
 add_executable(subspace
+    backup/backup.c
+    backup/backuplist.c
+    backup/files.c
+    backup/import.c
+    backup/pack.c
+    backup/pictures.c
+    backup/record.c
+    backup/restore.c
+    backup/retention.c
+    backup/runfiles.c
+    backup/savefolder.c
+    backup/savegame.c
+    backup/note.c
+    backup/parts.c
+    backup/sync.c
+    backup/syncrule.c
+    backup/syncruns.c
+    backup/syncstate.c
     control/cmds.c
     control/controlclient.c
     control/controlserver.c
@@ -126,6 +153,7 @@ add_executable(subspace
     control/cmds/cmdlogmsg.c
     control/cmds/cmdnewgame.c
     control/cmds/cmdrunlog.c
+    control/cmds/cmdsavefiles.c
     control/cmds/cmdscreenshot.c
     control/cmds/cmdsector.c
     control/cmds/cmdstats.c
@@ -197,6 +225,7 @@ add_executable(subspace
     ui/image/drivers/imagesvg.c
     ui/page/pageform.c
     ui/page/settingspage.c
+    ui/page/backup/backuppage.c
     ui/page/features/featurespage.c
     ui/page/keybinds/keybindspage.c
     ui/page/setup/setuppage.c
@@ -224,20 +253,27 @@ add_executable(subspace
     ui/widget/imagebutton.c
     ui/widget/uitext.c
     ui/win/about.c
+    ui/win/folderbar.c
+    ui/win/importdialog.c
     ui/win/mainwin.c
     ui/win/mainwinlayout.c
     ui/win/mainwinmenu.c
     ui/win/quitconfirm.c
+    ui/win/restorebar.c
+    ui/win/restorewin.c
     ui/win/runhistory.c
     ui/win/exportdialog.c
     ui/win/seeddialog.c
     ui/win/settingswin.c
+    ui/win/syncbar.c
+    ui/win/syncwin.c
     ui/win/updatebar.c
     update/updatefetch.c
     update/updateinfo.c
     update/updater.c
     util/pathfilter.c
     util/pathsubst.c
+    util/uniqueid.c
     win32/certtrust.c
     win32/gamefinder.c
     win32/keychar.c
@@ -245,6 +281,7 @@ add_executable(subspace
     win32/subspace.manifest
     win32/subspace.rc
     win32/dropmark.c
+    win32/syncfolder.c
     win32/uimenu.c
     win32/updaterun.c
     win32/win32.c

@@ -10,6 +10,7 @@
 // clang-format on
 // ==================== Auto-generated section ends ======================
 #include <cx/format.h>
+#include "backup/backup.h"
 #include "control/controlclient.h"
 #include "control/controlserver.h"
 #include "feature/featureregistry.h"
@@ -91,6 +92,8 @@ static void instCloseCb(ProcessHandle* h, uint32 pid, void* userdata)
         ginstClearRun(inst);
 
         subspaceClearGame(ss, inst);
+        if (inst->mode == LAUNCH_PLAY)
+            backupGameExited(ss->backup, inst);
 
         bool unanswered = false;
         withWriteLock (&inst->lock) {
@@ -175,7 +178,9 @@ void GameInst_setStateLocked(_In_ GameInst* self, GameInstState state)
     if (self->state != state) {
         self->state = state;
 
-        if (state != GI_Run) {
+        if (state == GI_Run) {
+            self->played = true;
+        } else {
             if (self->activeRun)
                 runinfoSetRecording(self->activeRun, false);
             objRelease(&self->activeRun);
@@ -259,6 +264,10 @@ void GameInst_setRun(_In_ GameInst* self, RunInfo* run)
             runinfoSetRecording(self->activeRun, false);
         objRelease(&self->activeRun);
         self->activeRun = objAcquire(run);
+        if (run) {
+            objRelease(&self->lastRun);
+            self->lastRun = objAcquire(run);
+        }
     }
 }
 
@@ -286,6 +295,7 @@ void GameInst_destroy(_In_ GameInst* self)
     strDestroy(&self->overlay);
     htDestroy(&self->features);
     objRelease(&self->activeRun);
+    objRelease(&self->lastRun);
     // Autogen ends -------
 }
 

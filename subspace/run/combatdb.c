@@ -575,3 +575,83 @@ bool combatdbClose(_Inout_ CombatReader** rd)
     xaDestroy(rd);
     return ret;
 }
+
+// ---- Copying ----------------
+
+static bool copyBefore(Subspace* ss, strref sql, int64 to, int64 from, int64 savepoint)
+{
+    DbStmt* stmt = dbPrepare(ss->db, sql);
+    if (!stmt)
+        return false;
+
+    dbstmtBind(stmt, 1, stvar(int64, to));
+    dbstmtBind(stmt, 2, stvar(int64, from));
+    dbstmtBind(stmt, 3, stvar(int64, savepoint));
+    bool ret = dbstmtExec(stmt);
+    objRelease(&stmt);
+    return ret;
+}
+
+bool combatdbCopy(Subspace* ss, int64 to, int64 from, int64 savepoint, int64 before)
+{
+    if (!copyBefore(ss,
+                    _S"INSERT INTO combatlog (runid, savepoint, sectorpoint, seq, count, fight, time, "
+                    "size, data) SELECT ?1, savepoint, sectorpoint, seq, count, fight, time, size, data "
+                    "FROM combatlog WHERE runid = ?2 AND savepoint < ?3",
+                    to,
+                    from,
+                    savepoint) ||
+        !copyBefore(ss,
+                    _S"INSERT INTO combatlog_current (runid, seq, savepoint, sectorpoint, fight, time, "
+                    "gametime, id, param1, param2, param3, param4, param5, param6, param7, param8) "
+                    "SELECT ?1, seq, savepoint, sectorpoint, fight, time, gametime, id, param1, param2, "
+                    "param3, param4, param5, param6, param7, param8 "
+                    "FROM combatlog_current WHERE runid = ?2 AND savepoint < ?3",
+                    to,
+                    from,
+                    savepoint))
+        return false;
+
+    int32 seq, fight;
+    combatdbLast(&seq, &fight, ss, to);
+
+    // those of the last beacon have to be unpacked, to leave out what came later
+    CombatReader* rd = combatdbOpen(ss, from);
+    for (int i = saSize(rd->blocks) - 1; i >= 0; i--) {
+        if (rd->blocks.a[i].savepoint != savepoint)
+            saRemove(&rd->blocks, i);
+    }
+
+    bool ret = true;
+    LogRow row;
+    while (ret && combatdbNext(rd, &row)) {
+        if (row.time > before)
+            continue;
+
+        DbStmt* stmt = dbPrepare(
+            ss->db,
+            _S"INSERT INTO combatlog_current (runid, seq, savepoint, sectorpoint, fight, time, "
+            "gametime, id, param1, param2, param3, param4, param5, param6, param7, param8) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!stmt) {
+            ret = false;
+            break;
+        }
+
+        int col = 1;
+        dbstmtBind(stmt, col++, stvar(int64, to));
+        dbstmtBind(stmt, col++, stvar(int32, ++seq));
+        dbstmtBind(stmt, col++, stvar(int64, row.savepoint));
+        dbstmtBind(stmt, col++, stvar(int64, row.sectorpoint));
+        dbstmtBind(stmt, col++, stvar(int32, row.fight));
+        dbstmtBind(stmt, col++, stvar(int64, row.time));
+        dbstmtBind(stmt, col++, stvar(float64, row.gametime));
+        dbstmtBind(stmt, col++, stvar(strref, (strref)row.spec->id));
+        for (int i = 0; i < row.spec->numParams; i++) {
+            dbstmtBind(stmt, col++, row.params[i]);
+        }
+        ret = dbstmtExec(stmt);
+        objRelease(&stmt);
+    }
+    return combatdbClose(&rd) && ret;
+}

@@ -82,7 +82,9 @@ class RunInfo {
 
     factory create(Subspace *ss);
     void newGame(int seed, strref shipType, strref shipName, int difficulty);
-    void loadGame(int seed, strref shipType, strref shipName, int difficulty, int beacons);
+    // savetime is when the saved game was written, 0 if not known
+    void loadGame(int seed, strref shipType, strref shipName, int difficulty, int beacons,
+                  int64 savetime);
 
     bool loadHistoric(int64 runid);
     void replayLog(int64 savepoint, int64 sectorpoint);

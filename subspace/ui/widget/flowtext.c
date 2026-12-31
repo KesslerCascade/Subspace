@@ -305,6 +305,15 @@ void FlowText_setButtonText(_In_ FlowText* self, _In_opt_ strref before)
     cxuiCanvasInvalidateAll(self->canvas);
 }
 
+void FlowText_setText(_In_ FlowText* self, int32 para, _In_opt_ strref text)
+{
+    if (para < 0 || para >= saSize(self->paras))
+        return;
+    strDup(&self->paras.a[para]->text, text);
+    self->paras.a[para]->hidden = strEmpty(text);
+    cxuiCanvasInvalidateAll(self->canvas);
+}
+
 void FlowText_setProgress(_In_ FlowText* self, float32 value)
 {
     self->progress = value;

@@ -26,6 +26,9 @@ void combatdbPackOthers(Subspace* ss, int64 runid);
 // Gets the numbers of the last entry and the last fight of a run, 0 if there are none
 void combatdbLast(_Out_ int32* seq, _Out_ int32* fight, Subspace* ss, int64 runid);
 
+// Copies the entries of a run from before a savepoint, and those at it up to a time, to a new one
+bool combatdbCopy(Subspace* ss, int64 to, int64 from, int64 savepoint, int64 before);
+
 typedef struct CombatReader CombatReader;
 
 // Reads the entries of a run in order, whether they are packed or not

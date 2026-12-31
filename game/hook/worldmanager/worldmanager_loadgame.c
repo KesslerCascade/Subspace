@@ -22,12 +22,31 @@
 #include "hook/hook.h"
 #include "patch/patchlist.h"
 
+#include <cx/fs.h>
+
 // ---- Hooks ----------------
+
+// When the saved game was written, 0 if not known
+static int64 saveTime;
+
+static int64 fileTime(basic_string* file)
+{
+    string path = 0;
+    FSStat stat = { 0 };
+
+    if (file)
+        pathFromPlatform(&path, (strref)file->buf);
+    if (!file || fsStat(path, &stat) != FS_File)
+        stat.modified = 0;
+    strDestroy(&path);
+    return stat.modified;
+}
 
 int subspace_WorldManager_LoadGame_pre(WorldManager* self, basic_string* file)
 {
     gc.loadingGame   = true;
     gc.replacingShip = true;
+    saveTime         = fileTime(file);   // FTL deletes it
 
     if (Tweaks_feature.enabled && tweaksPreserveLoad())
         gs.ignoreFileDeletion = true;
@@ -62,6 +81,7 @@ void subspace_WorldManager_LoadGame_post(WorldManager* self, basic_string* file)
         cfieldSet(msg, _S"difficulty", int32, g_Settings_difficulty);
         seededRunDescribe(msg);
         cfieldSet(msg, _S"beacons", int32, stats[1].current);
+        cfieldSet(msg, _S"savetime", int64, saveTime);
         controlClientQueue(msg);
 
         msg = controlMsgCreate(_S"GameState");

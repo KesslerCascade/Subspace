@@ -20,9 +20,11 @@
 #include "run/livelog.h"
 #include "run/logent.h"
 #include "run/logrelay.h"
+#include "run/rundb.h"
 #include "run/scraptracker.h"
 #include "run/summarytracker.h"
 #include "ui/subspaceui.h"
+#include "util/uniqueid.h"
 
 _objfactory_guaranteed RunInfo* RunInfo_create(Subspace* ss)
 {
@@ -79,7 +81,10 @@ static void RunInfo_newUntracked(RunInfo* self, int seed, strref shipType, strre
 static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref shipName,
                                int difficulty)
 {
-    int64 now = clockWall();
+    int64 now  = clockWall();
+    string uid = 0, origin = 0;
+    uniqueidNew(&uid, UNIQUEID_Run);
+    uniqueidInstall(&origin, self->ss);
 
     withWriteLock (&self->lock) {
         self->seed = seed;
@@ -94,7 +99,7 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     DbStmt*
         stmt = dbPrepare(self->ss->db,
                          _S"INSERT INTO runs (seed, shiptype, shipname, difficulty, start, "
-                          "stableid, ae, ftlver) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                          "stableid, ae, ftlver, uid, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     dbstmtBind(stmt, 1, stvar(int32, seed));
     dbstmtBind(stmt, 2, stvar(strref, shipType));
     dbstmtBind(stmt, 3, stvar(strref, shipName));
@@ -103,6 +108,8 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     dbstmtBind(stmt, 6, stvar(int64, self->stableid));
     dbstmtBind(stmt, 7, stvar(int32, self->ae));
     dbstmtBind(stmt, 8, stvar(strref, strEmpty(self->ftlVersion) ? _S"" : self->ftlVersion));
+    dbstmtBind(stmt, 9, stvar(string, uid));
+    dbstmtBind(stmt, 10, stvar(string, origin));
     if (dbstmtExec(stmt)) {
         withWriteLock (&self->lock) {
             self->runid = dbLastId(self->ss->db);
@@ -118,6 +125,8 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
         logStr(Error, _S"Could not track run due to database error");
     }
     objRelease(&stmt);
+    strDestroy(&uid);
+    strDestroy(&origin);
 }
 
 static void loadBeacons(Database* db, int64 runid, sa_int64* out)
@@ -163,7 +172,7 @@ static void loadSectors(Database* db, int64 runid, sa_SectorInfo* out)
     objRelease(&stmt);
 }
 
-// A run may go on in another version of FTL than it was started in
+// A run may be continued in another version of FTL than it was started in
 static void saveVersion(RunInfo* self)
 {
     if (strEmpty(self->ftlVersion))
@@ -178,31 +187,78 @@ static void saveVersion(RunInfo* self)
     objRelease(&stmt);
 }
 
-static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType, strref shipName,
-                                        int difficulty, int beacons)
+#define TRACKED_SQL                                                        \
+    "runid, start, savepoint, sectorpoint, beacons_explored, "             \
+    "ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
+#define TRACKED_COLUMNS 11
+
+// Selects the run that the saved game is from. If that continued from there, or has ended, it is a copy
+// of the run up to the time when the game was saved.
+static DbStmt* selectSaved(RunInfo* self, int beacons, int64 savetime)
 {
-    // Try to find this run if it exists. There may be several after a restart with the same seed,
-    // but FTL has only one saved game, which is the newest one's.
+    SavedRun saved;
+    if (!rundbFindSaved(self->ss, &saved, self, beacons, savetime))
+        return NULL;
+
+    int64 runid = saved.runid;
+    if (!saved.active) {
+        runid = rundbCopy(self->ss, &saved, beacons);
+        if (runid < 0)
+            return NULL;
+        logFmt(Info,
+               _S"The saved game is from beacon ${int} of run [${int}]",
+               stvar(int32, SPOINT_NUM(saved.savepoint)),
+               stvar(int64, saved.runid));
+    }
+
+    DbStmt* stmt = dbPrepare(self->ss->db, _S"SELECT " TRACKED_SQL "FROM runs WHERE runid = ?");
+    if (stmt)
+        dbstmtBind(stmt, 1, stvar(int64, runid));
+    return stmt;
+}
+
+// Selects a run that the saved game can be from, going only by how far it got. There may be several after
+// a restart with the same seed, but FTL has only one saved game, which is the newest one's.
+static DbStmt* selectUnfinished(RunInfo* self, int beacons)
+{
     DbStmt* stmt = dbPrepare(
         self->ss->db,
-        _S
-        "SELECT runid, start, savepoint, sectorpoint, beacons_explored, ships_defeated, scrap_collected, crew_hired, scrap_actual, damage_taken, rundir "
-        "FROM runs "
-        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? AND result = 0 AND end = 0 "
-        "AND stableid = ? ORDER BY runid DESC LIMIT 1");
+        _S"SELECT " TRACKED_SQL "FROM runs "
+        "WHERE seed = ? AND shiptype = ? AND shipname = ? AND difficulty = ? AND beacons_explored <= ? "
+        "AND result = 0 AND end = 0 AND stableid = ? ORDER BY start DESC, uid DESC LIMIT 1");
+    if (!stmt)
+        return NULL;
+
+    withReadLock (&self->lock) {
+        dbstmtBind(stmt, 1, stvar(int32, self->seed));
+        dbstmtBind(stmt, 2, stvar(string, self->shipType));
+        dbstmtBind(stmt, 3, stvar(string, self->shipName));
+        dbstmtBind(stmt, 4, stvar(int32, self->difficulty));
+        dbstmtBind(stmt, 5, stvar(int32, beacons));
+        dbstmtBind(stmt, 6, stvar(int64, self->stableid));
+    }
+    return stmt;
+}
+
+static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType, strref shipName,
+                                        int difficulty, int beacons, int64 savetime)
+{
+    withWriteLock (&self->lock) {
+        self->seed = seed;
+        strDup(&self->shipType, shipType);
+        strDup(&self->shipName, shipName);
+        self->difficulty = difficulty;
+    }
+
+    DbStmt* stmt = selectSaved(self, beacons, savetime);
+    if (!stmt)
+        stmt = selectUnfinished(self, beacons);
     if (!stmt)
         return;
-
-    dbstmtBind(stmt, 1, stvar(int32, seed));
-    dbstmtBind(stmt, 2, stvar(strref, shipType));
-    dbstmtBind(stmt, 3, stvar(strref, shipName));
-    dbstmtBind(stmt, 4, stvar(int32, difficulty));
-    dbstmtBind(stmt, 5, stvar(int32, beacons));
-    dbstmtBind(stmt, 6, stvar(int64, self->stableid));
     if (!dbstmtExec(stmt))
         logStr(Error, _S"Database error trying to find run!");
 
-    if (saSize(stmt->row) == 11) {
+    if (saSize(stmt->row) == TRACKED_COLUMNS) {
         // found one, load it
         sa_SectorInfo loadsectors = saInitNone;
         loadSectors(self->ss->db, stmt->row.a[0].data.st_int64, &loadsectors);
@@ -210,11 +266,7 @@ static void RunInfo_findOrCreateTracked(RunInfo* self, int seed, strref shipType
         loadBeacons(self->ss->db, stmt->row.a[0].data.st_int64, &loadbeacons);
 
         withWriteLock (&self->lock) {
-            self->seed = seed;
-            strDup(&self->shipType, shipType);
-            strDup(&self->shipName, shipName);
-            self->difficulty = difficulty;
-            self->modified   = clockWall();
+            self->modified = clockWall();
 
             stConvert(int64, &self->runid, stvar, stmt->row.a[0]);
             stConvert(int64, &self->startTime, stvar, stmt->row.a[1]);
@@ -330,13 +382,13 @@ void RunInfo_newGame(_In_ RunInfo* self, int seed, _In_opt_ strref shipType,
 }
 
 void RunInfo_loadGame(_In_ RunInfo* self, int seed, _In_opt_ strref shipType,
-                      _In_opt_ strref shipName, int difficulty, int beacons)
+                      _In_opt_ strref shipName, int difficulty, int beacons, int64 savetime)
 {
     RunTracker* rt  = fregGet(RunTracker, self->ss->freg);
     bool usetracker = featureIsEnabled(rt) && !runtrackerIsPaused(rt);
 
     if (usetracker)
-        RunInfo_findOrCreateTracked(self, seed, shipType, shipName, difficulty, beacons);
+        RunInfo_findOrCreateTracked(self, seed, shipType, shipName, difficulty, beacons, savetime);
     else
         RunInfo_newUntracked(self, seed, shipType, shipName, difficulty);
 

@@ -6,6 +6,7 @@
 #include <cx/taskqueue.h>
 
 #define SETTINGS_FILENAME    _S "/subspace.json"
+#define LOCK_FILENAME        _S "/subspace.lock"
 #define DAT_FILENAME         _S "/subspace.dat"
 #define DBDIR_FILENAME       _S "/db"
 #define DB_FILENAME          _S "subspace.db"
@@ -50,6 +51,7 @@ typedef struct Database Database;
 typedef struct LogRelay LogRelay;
 typedef struct LiveLog LiveLog;
 typedef struct Updater Updater;
+typedef struct Backup Backup;
 
 typedef struct Subspace {
     string basedir;
@@ -76,6 +78,7 @@ typedef struct Subspace {
     LanguageDB* lang;
     Database* db;
     Updater* updater;
+    Backup* backup;
     string langid;
 
     // global settings
@@ -85,6 +88,7 @@ typedef struct Subspace {
     string updatekey;
     bool devmode;
     bool exit;   // application is exiting
+    bool restart;   // and starts again
     bool reloadui;
 } Subspace;
 
@@ -113,6 +117,9 @@ bool logOpen(VFS* vfs, string filename);
 bool logClose(void);
 void fatalError(strref msg, bool osdeperr);
 bool fileInUse(strref path);   // by a program that keeps others from writing to it
+bool lockFolder(strref path);  // false if another Subspace has it
+void unlockFolder(void);
+void computerName(string* out);
 int64 toLocalTime(int64 time);
 bool openFolder(strref fpath);
 bool openURL(strref url);   // in the web browser

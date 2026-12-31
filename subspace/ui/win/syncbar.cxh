@@ -1,0 +1,46 @@
+#include <cxui.h>
+#include "backup/sync.cxh"
+
+class CxUiButton;
+class CxUiLabel;
+class CxUiPanel;
+class CxUiTimer;
+class MainWin;
+
+enum SyncBarState {
+    SYNCBAR_None,
+    SYNCBAR_Looking,        // for something newer
+    SYNCBAR_Waiting,        // for the rest of it
+    SYNCBAR_Choosing,       // the user is asked something
+};
+
+// Starts FTL, after a look at what other computers have left in the backup folder. A line at the top of the
+// main window says so if that takes longer, and what came of it.
+class SyncBar {
+    MainWin *mainw;
+    object[CxUiPanel] h;
+    object[CxUiTimer] timer;
+
+    // these belong to h
+    CxUiLabel *text;
+    CxUiButton *yes;
+    CxUiButton *no;
+
+    int32 state;            // SyncBarState
+    bool slow;              // it takes long enough to show it
+    object[SyncLook] look;
+    string message;         // what came of it
+
+    // Starts FTL, or whatever has to come first
+    void play();
+    void begin(SyncLook *last);
+    void answer(int32 choice);
+    void onLook(SyncLook *look);
+    void onAnswer(SyncLook *look, int32 outcome);
+    void launch();
+    void stop();
+    void update();
+    void finish();
+
+    factory create(MainWin *mainw);
+}

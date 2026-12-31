@@ -59,8 +59,9 @@ SelectTasksLabel2=Select what Setup should do besides installing Subspace, then 
 Running=Subspace or FTL is running. Please close both and try again.
 NotEmpty=There are other files in this folder. Subspace will be installed in a subfolder.
 NotEmptySilent=The folder has other files in it: %1
-NotWritable=The selected folder is not writable. Please choose another one, such as in your Documents folder. Subspace can't be installed under Program Files.
-DeleteData=Do you also want to delete your settings and run history?%n%nThis can't be undone. Choose No if you might install Subspace again.%n%nYour mods, screenshots, and save files are always kept.
+NotWritable=The selected folder is not writable. Please choose another one, such as C:\Games\Subspace. Subspace can't be installed under Program Files.
+Synced=This folder is synchronized by OneDrive. That can damage your run history, and lead to problems when Subspace runs on more than one computer.%n%nTo share your runs between computers, install Subspace outside of OneDrive on each, and turn on syncing in the settings.%n%nDo you want to install it here anyway?
+DeleteData=Do you also want to delete your settings and run history?%n%nThis can't be undone. Choose No if you might install Subspace again.%n%nYour backups, mods, screenshots, and save files are always kept.
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -213,6 +214,18 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
+function IsIn(Dir, Parent: String): Boolean;
+begin
+  Result := (Parent <> '') and
+    (Pos(Lowercase(AddBackslash(Parent)), Lowercase(AddBackslash(Dir))) = 1);
+end;
+
+function IsSynced(Dir: String): Boolean;
+begin
+  Result := IsIn(Dir, GetEnv('OneDrive')) or IsIn(Dir, GetEnv('OneDriveConsumer')) or
+    IsIn(Dir, GetEnv('OneDriveCommercial'));
+end;
+
 function NextButtonClick(Page: Integer): Boolean;
 var
   Dir: String;
@@ -229,7 +242,8 @@ begin
     MsgBox(CustomMessage('NotEmpty'), mbInformation, MB_OK);
     WizardForm.DirEdit.Text := AddBackslash(Dir) + 'Subspace';
     Result := False;
-  end;
+  end else if IsSynced(Dir) and not HasSubspace(Dir) and not WizardSilent then
+    Result := MsgBox(CustomMessage('Synced'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 // Also reached without the page for the directory, when there is an installation or in a silent one
@@ -262,7 +276,7 @@ begin
     DeleteData := SuppressibleMsgBox(CustomMessage('DeleteData'), mbConfirmation,
                                      MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
 
-  // Never the user's own files: mods, screenshots, and save files, which are in runs
+  // Never the user's own files: backups, mods, screenshots, and save files, which are in runs
   if (Step = usPostUninstall) and DeleteData then begin
     DeleteFile(App + '\subspace.json');
     DelTree(App + '\db', True, True, True);

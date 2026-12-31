@@ -4,12 +4,18 @@
 #include "gamedata/gamedata.h"
 #include "lang/lang.h"
 
-void runTextShip(string* out, Subspace* ss, RunInfo* run)
+strref runTextShipOf(Subspace* ss, strref shiptype)
 {
     string key = 0;
-    strConcat(&key, _S"ship_shortname_", run->shipType);
-    strDup(out, langGetD(ss, key, run->shipType));
+    strConcat(&key, _S"ship_shortname_", shiptype);
+    strref ret = langGetD(ss, key, shiptype);
     strDestroy(&key);
+    return ret;
+}
+
+void runTextShip(string* out, Subspace* ss, RunInfo* run)
+{
+    strDup(out, runTextShipOf(ss, run->shipType));
 }
 
 void runTextSector(string* out, Subspace* ss, GameData* data, RunInfo* run)
@@ -66,4 +72,35 @@ strref runTextResult(Subspace* ss, RunInfo* run)
     default:
         return NULL;
     }
+}
+
+strref runTextResultInList(Subspace* ss, int32 result)
+{
+    switch (result) {
+    case RUN_Victory:
+        return langGet(ss, _S"runhistory_victory");
+    case RUN_Defeat:
+        return langGet(ss, _S"runhistory_defeat");
+    case RUN_Abandoned:
+        return langGet(ss, _S"runhistory_abandoned");
+    default:
+        return NULL;
+    }
+}
+
+void runTextTime(string* out, Subspace* ss, int64 time)
+{
+    TimeParts p;
+    string day = 0;
+    timeDecompose(&p, toLocalTime(time));
+    strFormat(&day, _S"weekday_short${int}", stvar(int32, p.wday));
+    strFormat(out,
+              _S"${string} ${int}-${0int(2)}-${0int(2)} ${0int(2)}:${0int(2)}",
+              stvar(strref, langGet(ss, day)),
+              stvar(int32, p.year),
+              stvar(int32, p.month),
+              stvar(int32, p.day),
+              stvar(int32, p.hour),
+              stvar(int32, p.minute));
+    strDestroy(&day);
 }

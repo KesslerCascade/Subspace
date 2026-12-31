@@ -24,6 +24,9 @@
 #include "ui/summaryimage/share.h"
 #include "ui/widget/colors.h"
 #include "ui/win/settingswin.h"
+#include "ui/win/folderbar.h"
+#include "ui/win/restorebar.h"
+#include "ui/win/syncbar.h"
 #include "ui/win/updatebar.h"
 #include "quitconfirm.h"
 
@@ -101,7 +104,7 @@ static void playGame(SubspaceUI* ui)
     if (welcome && welcomepanelActive(welcome))
         welcomepanelFinish(welcome);
 
-    gmgrPlay(ui->ss->gmgr, NULL);
+    syncbarPlay(ui->mainw->syncbar);
 }
 
 static void togglePause(SubspaceUI* ui)
@@ -265,10 +268,16 @@ bool MainWin_make(_In_ MainWin* self)
     cxuiContainerAppend(self->zbox, self->welcomepanel->h);
     cxuiContainerAppend(self->zbox, self->dock->box);
 
-    self->updatebar = updatebarCreate(self);
-    CxUiBox* main   = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
+    self->updatebar  = updatebarCreate(self);
+    self->folderbar  = folderbarCreate(self);
+    self->restorebar = restorebarCreate(self);
+    self->syncbar    = syncbarCreate(self);
+    CxUiBox* main    = cxuiBoxCreate(&(CxUiBoxDesc){ .orient = CXUI_ORIENT_V });
     cxuiWidgetSetExpand(main, CXUI_EXPAND_Both);
     cxuiContainerAppend(main, self->updatebar->h);
+    cxuiContainerAppend(main, self->folderbar->h);
+    cxuiContainerAppend(main, self->restorebar->h);
+    cxuiContainerAppend(main, self->syncbar->h);
     cxuiContainerAppend(main, self->zbox);
 
     CxUiBox* content = cxuiBoxCreate(NULL);
@@ -324,6 +333,9 @@ void MainWin_update(_In_ MainWin* self)
     panelUpdate(welcome);
     cxuiZBoxSetActive(self->zbox, welcomepanelActive(welcome) ? 0 : 1);
     updatebarUpdate(self->updatebar);
+    folderbarUpdate(self->folderbar);
+    restorebarUpdate(self->restorebar);
+    syncbarUpdate(self->syncbar);
 
     GameInst* inst = NULL;
     // update play button state
@@ -398,6 +410,8 @@ void MainWin_finish(_In_ MainWin* self)
         cxuiTimerStop(self->timer);
     if (self->sharetimer)
         cxuiTimerStop(self->sharetimer);
+    if (self->syncbar)
+        syncbarFinish(self->syncbar);
     if (self->win)
         cxuiDestroy(self->win);
     objRelease(&self->timer);
@@ -417,6 +431,9 @@ void MainWin_destroy(_In_ MainWin* self)
     objRelease(&self->sharebtn);
     objRelease(&self->sharetimer);
     objRelease(&self->updatebar);
+    objRelease(&self->folderbar);
+    objRelease(&self->restorebar);
+    objRelease(&self->syncbar);
     objRelease(&self->zbox);
     objRelease(&self->dock);
     objRelease(&self->timer);

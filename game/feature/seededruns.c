@@ -241,7 +241,7 @@ void seededRunBeginLoad(strref savefile)
         return;
 
     // A game that was saved without Subspace has a map from FTL's own random numbers, so it has to
-    // go on as an ordinary run
+    // continue as an ordinary run
     if (saveDataLoad(savefile) == SAVEDATA_CHANGED)
         logStr(Warn, _S"The saved game was changed without Subspace, so it can't be a stable run");
     run = loaded;

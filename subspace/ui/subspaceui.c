@@ -15,6 +15,7 @@
 #include "ui/image/imageload.h"
 #include "ui/util/uiupdatedispatch.h"
 #include "ui/win/mainwin.h"
+#include "ui/win/restorewin.h"
 #include "ui/win/runhistory.h"
 #include "ui/win/settingswin.h"
 
@@ -149,9 +150,12 @@ static bool uiStopFunc(stvlist* cvars, stvlist* args)
 
     if (ui->runhistw)
         runhistorywinFinish(ui->runhistw);
+    if (ui->restorew)
+        restorewinFinish(ui->restorew);
     settingswinFinish(ui->settingsw);
     mainwinFinish(ui->mainw);
     objRelease(&ui->runhistw);
+    objRelease(&ui->restorew);
     objRelease(&ui->settingsw);
     objRelease(&ui->mainw);
     htClear(&ui->images);
@@ -179,6 +183,7 @@ void SubspaceUI_destroy(_In_ SubspaceUI* self)
     objRelease(&self->mainw);
     objRelease(&self->settingsw);
     objRelease(&self->runhistw);
+    objRelease(&self->restorew);
     htDestroy(&self->images);
     rwlockDestroy(&self->listenerlock);
     htDestroy(&self->listeners);

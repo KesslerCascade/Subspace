@@ -18,6 +18,7 @@
 #include "ui/subspaceui.h"
 #include "ui/widget/colors.h"
 #include "ui/widget/uitext.h"
+#include "ui/win/importdialog.h"
 #include "ui/win/mainwin.h"
 #include "update/updater.h"
 
@@ -251,6 +252,13 @@ static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onImport(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    WelcomePanel* self = stvlNextPtr(cvars);
+    importFrom(self->ss, self->ui->mainw->win, true);
+    return CXUI_Handled;
+}
+
 /* ---------- Steps ---------- */
 
 static bool chooseTask(stvlist* cvars, stvlist* args)
@@ -360,6 +368,7 @@ static void beginGameStep(WelcomePanel* self)
                      langGet(ss, self->problem ? _S"welcome_choose" : _S"welcomefirst"));
     cxuiButtonSetTitle(self->next, langGet(ss, first ? _S"welcome_next" : _S"welcome_use"));
     cxuiWidgetSetVisible(self->dismiss, !first);
+    cxuiWidgetSetVisible(self->import, first);
     strDestroy(&exe);
     strDestroy(&text);
 
@@ -438,6 +447,8 @@ static void makeGameStep(WelcomePanel* self)
 
     CxUiBox* buttons = pageRow(box, 6);
     pageWinButton(buttons, langGet(ss, _S"settings_ftl_browse"), onBrowse, self);
+    self->import = pageWinButton(buttons, langGet(ss, _S"welcome_import"), onImport, self);
+    cxuiWidgetSetTip(self->import, langGet(ss, _S"welcome_import_tip"));
     pageFill(buttons);
     self->dismiss = pageWinButton(buttons, langGet(ss, _S"welcome_dismiss"), onDismiss, self);
     self->next    = pageWinButton(buttons, langGet(ss, _S"welcome_next"), onNext, self);

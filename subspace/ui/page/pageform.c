@@ -40,9 +40,24 @@ CxUiRadioGroup* _pageRadioGroup(CxUiWidget* parent, int32 gap, CxUiChangeFn chan
     return group;
 }
 
+void pageLiteral(string* text)
+{
+    if (strFind(*text, 0, _S"&") == strEnd)
+        return;
+    sa_string parts;
+    saInit(&parts, string, 4);
+    strSplit(&parts, *text, _S"&", true);
+    strJoin(text, parts, _S"&&");
+    saDestroy(&parts);
+}
+
 CxUiLabel* _pageTitle(CxUiWidget* parent, strref text)
 {
-    CxUiLabel* label = _pageLabel(parent, text);
+    string title = 0;
+    strDup(&title, text);
+    pageLiteral(&title);
+    CxUiLabel* label = _pageLabel(parent, title);
+    strDestroy(&title);
     cxuiWidgetSetFont(
         label,
         &(CxUiFontDesc){ .faces = UI_FONT_SANS, .size = 10, .flags = CXUI_FONT_Bold });
