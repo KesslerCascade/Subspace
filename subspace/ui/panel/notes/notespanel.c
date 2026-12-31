@@ -82,11 +82,13 @@ bool NotesPanel_make(_In_ NotesPanel* self)
     cxuiOnCommit(self->area, onLeave, stvar(ptr, self));
     self->frame = cxuiTextFrameCreate(&(CxUiTextFrameDesc){ .field    = CxUiTextField(self->area),
                                                             .padding  = { 6, 5 },
-                                                            .noBorder = true });
+                                                            .noBorder = true,
+                                                            .drawnScrollBar = true });
     CxUiPalette* dark = cxuiPaletteDark();
     CxUiPalette* pal  = cxuiPaletteClone(dark);
     cxuiPaletteSetColor(pal, CXUI_PAL_Input, colorPanel);
     cxuiPaletteSetColor(pal, CXUI_PAL_InputText, colorText);
+    cxuiPaletteSetColor(pal, CXUI_PAL_ScrollTrack, colorPanel);
     cxuiWidgetSetPalette(self->frame, pal);
     cxuiWidgetSetExpand(self->frame, CXUI_EXPAND_Both);
 
