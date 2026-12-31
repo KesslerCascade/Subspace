@@ -125,6 +125,7 @@ if(WIN32)
         win32/gamefinder.c
         win32/gamestart.c
         win32/keychar.c
+        win32/menuentry.c
         win32/process.c
         win32/subspace.manifest
         win32/subspace.rc
@@ -140,6 +141,7 @@ else()
         linux/gamestart.c
         linux/keychar.c
         linux/linux.c
+        linux/menuentry.c
         linux/process.c
         linux/uimenu.c
         linux/updaterun.c
@@ -150,9 +152,11 @@ else()
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/resources.c
         COMMAND ${GLIB_COMPILE_RESOURCES} --generate-source --sourcedir=${TOP_SOURCE_DIR}/site
+            --sourcedir=${TOP_SOURCE_DIR}/installer/linux
             --target=${CMAKE_CURRENT_BINARY_DIR}/resources.c
             ${CMAKE_CURRENT_SOURCE_DIR}/linux/subspace.gresource.xml
         DEPENDS linux/subspace.gresource.xml ${TOP_SOURCE_DIR}/site/icon.svg
+            ${TOP_SOURCE_DIR}/installer/linux/subspace.desktop
         VERBATIM)
 endif()
 

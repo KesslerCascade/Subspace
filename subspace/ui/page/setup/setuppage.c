@@ -13,6 +13,7 @@
 #include "feature/featureregistry.h"
 #include "gamemgr/gamefinder.h"
 #include "gamemgr/gamemgr.h"
+#include "menuentry.h"
 #include "ui/subspaceui.h"
 #include "ui/widget/bars.h"
 #include "ui/win/settingswin.h"
@@ -200,6 +201,14 @@ static CxUiResult onBrowseSaveOverride(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onMenu(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    SetupPage* self = stvlNextPtr(cvars);
+    menuEntrySet(self->ss, cxuiCheckValue(self->menucheck));
+    subspaceUpdateUI(self->ss);
+    return CXUI_Handled;
+}
+
 static CxUiResult onUpdateCheck(stvlist* cvars, CxUiChangeEvent* ev)
 {
     SetupPage* self = stvlNextPtr(cvars);
@@ -289,6 +298,14 @@ bool SetupPage_make(_In_ SetupPage* self)
                                       langGet(ss, _S"settings_colorblind_tip"),
                                       onColorBlind,
                                       self);
+
+    if (menuEntryState(ss) != MENU_Unavailable) {
+        self->menucheck = pageCheck(box,
+                                    langGet(ss, _S"settings_menu"),
+                                    langGet(ss, _S"settings_menu_tip"),
+                                    onMenu,
+                                    self);
+    }
 
     pageSpace(box, 1, 5);
     pageSeparator(box);
@@ -426,6 +443,13 @@ bool SetupPage_update(_In_ SetupPage* self)
 
     cxuiCheckSetValue(self->colorblindcheck,
                       ssdVal(bool, self->ss->settings, SETTING_COLORBLIND, false));
+
+    if (self->menucheck) {
+        // one that something else made isn't ours to remove
+        MenuEntry entry = menuEntryState(self->ss);
+        cxuiCheckSetValue(self->menucheck, entry != MENU_None);
+        cxuiWidgetSetEnabled(self->menucheck, entry != MENU_Other);
+    }
 
     setuppageUpdateCompatState(self);
     setuppageUpdateUpdates(self);

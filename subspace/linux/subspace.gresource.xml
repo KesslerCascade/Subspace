@@ -3,4 +3,7 @@
   <gresource prefix="/subspace/icons">
     <file alias="scalable/apps/subspace.svg">icon.svg</file>
   </gresource>
+  <gresource prefix="/subspace">
+    <file>subspace.desktop</file>
+  </gresource>
 </gresources>

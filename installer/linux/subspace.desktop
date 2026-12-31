@@ -5,5 +5,5 @@ Comment=Stat tracker for FTL: Faster Than Light
 Exec=subspace
 Icon=subspace
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 StartupWMClass=subspace

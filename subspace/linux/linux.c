@@ -66,12 +66,11 @@ bool dataFolder(string* out, strref installdir)
         goto out;
     }
 
-    // with this folder beside it, Subspace is portable
     if (appImagePath(&path, installdir))
         pathParent(&path, path);
     else
         strDup(&path, installdir);
-    strAppend(&path, _S"/subspace-data");
+    strNConcat(&path, path, _S"/", PORTABLE_FOLDER);
     if (!fsIsDir(path)) {
         char* dir = g_build_filename(g_get_user_data_dir(), "subspace", NULL);
         ret       = g_mkdir_with_parents(dir, 0700) == 0;

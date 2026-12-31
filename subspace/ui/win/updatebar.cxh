@@ -7,7 +7,7 @@ class CxUiPanel;
 class MainWin;
 
 // A line at the top of the main window, there only when it has something to say: that there is a new version
-// and how far its installation is, or to ask whether to look for one
+// and how far its installation is, or to ask whether to look for one or to be in the applications menu
 class UpdateBar {
     MainWin *mainw;
     object[CxUiPanel] h;
@@ -20,6 +20,7 @@ class UpdateBar {
 
     int32 state;            // UpdateState that the buttons are for
     bool ask;               // they answer the question instead
+    bool askmenu;           // or the one about the applications menu
     bool install;           // whether "yes" installs, or leads to the website
 
     factory create(MainWin *mainw);

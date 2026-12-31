@@ -12,6 +12,7 @@
 #include "kbmgr/kbmgr.h"
 #include "lang/lang.h"
 #include "process.h"
+#include "menuentry.h"
 #include "run/livelog.h"
 #include "run/logrelay.h"
 #include "ui/subspaceui.h"
@@ -397,6 +398,9 @@ static void subspaceStartup(void)
             quantumslipstreamChanged(qs);
     }
     strDestroy(&ftldir);
+
+    // corrects the entry in the applications menu if this program has moved
+    menuEntryState(&subspace);
 
     // Misc extra - startup validation
     gmgrCheckGame(subspace.gmgr);
