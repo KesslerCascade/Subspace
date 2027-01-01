@@ -23,6 +23,7 @@ class HullTracker implements LogSubscriber {
     Subspace *ss;
     weak[RunInfo] run;
     RWLock lock;
+    bool detached;          // given the log by logNotify only, and tells no one
 
     HullTotals total;      // total scrap over the run
     [noinit] hashtable[int64,opaque] sectors;    // per-sector totals
@@ -34,4 +35,5 @@ class HullTracker implements LogSubscriber {
     void reset();
 
     factory create(RunInfo* run);
+    factory createDetached(Subspace* ss);
 }

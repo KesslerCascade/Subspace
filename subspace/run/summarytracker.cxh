@@ -98,6 +98,7 @@ class SummaryDeal {
 class SummaryTracker implements LogSubscriber {
     Subspace *ss;
     RWLock lock;            // hold it to read the rest
+    bool detached;          // given the log by logNotify only, and tells no one
 
     sarray[object[SummarySector]] sectors;
     sarray[object[SummaryLine]] start;      // what the ship had at the beginning
@@ -113,4 +114,5 @@ class SummaryTracker implements LogSubscriber {
     int64 storepoint;       // the savepoint of the last store
 
     factory create(RunInfo* run);
+    factory createDetached(Subspace* ss);
 }

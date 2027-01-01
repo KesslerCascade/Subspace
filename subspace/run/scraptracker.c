@@ -57,6 +57,22 @@ _objfactory_guaranteed ScrapTracker* ScrapTracker_create(RunInfo* run)
     return self;
 }
 
+_objfactory_guaranteed ScrapTracker* ScrapTracker_createDetached(Subspace* ss)
+{
+    ScrapTracker* self;
+    self = objInstCreate(ScrapTracker);
+
+    self->ss       = ss;
+    self->detached = true;
+
+    objInstInit(self);
+
+    htInit(&self->beacons, int64, opaque(ScrapTotals), 200);
+    htInit(&self->sectors, int64, opaque(ScrapTotals), 16);
+
+    return self;
+}
+
 _objinit_guaranteed bool ScrapTracker_init(_In_ ScrapTracker* self)
 {
     // Autogen begins -----
@@ -74,7 +90,8 @@ void ScrapTracker_reset(_In_ ScrapTracker* self)
         saClear(&self->items);
         memset(&self->total, 0, sizeof(self->total));
     }
-    ssuiNotify(self->ss->ui, _S"Scrap_Reset", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Scrap_Reset", stvNone);
 }
 
 bool ScrapTracker_getTotal(_In_ ScrapTracker* self, ScrapTotals* out)
@@ -141,11 +158,12 @@ static void addDelta(ScrapTracker* self, int64 sectorpoint, int64 savepoint, Scr
         ScrapTotalAggregate(&self->total, delta);
     }
 
-    ssuiNotify(self->ss->ui,
-               _S"Scrap_Update",
-               stvar(int64, savepoint),
-               stvar(int64, sectorpoint),
-               stvar(bool, replay));
+    if (!self->detached)
+        ssuiNotify(self->ss->ui,
+                   _S"Scrap_Update",
+                   stvar(int64, savepoint),
+                   stvar(int64, sectorpoint),
+                   stvar(bool, replay));
 }
 
 // Finds the most recently added item of that name and location, or anywhere if it isn't there. The
@@ -310,11 +328,12 @@ void ScrapTracker_logNotify(_In_ ScrapTracker* self, LogEnt* ent, bool replay)
         }
 
         // this helps keep the UI updated
-        ssuiNotify(self->ss->ui,
-                   _S"Scrap_Update",
-                   stvar(int64, ent->savepoint),
-                   stvar(int64, ent->sectorpoint),
-                   stvar(bool, replay));
+        if (!self->detached)
+            ssuiNotify(self->ss->ui,
+                       _S"Scrap_Update",
+                       stvar(int64, ent->savepoint),
+                       stvar(int64, ent->sectorpoint),
+                       stvar(bool, replay));
     }
 }
 
@@ -325,7 +344,8 @@ void ScrapTracker_logReset(_In_ ScrapTracker* self)
 
 void ScrapTracker_logReplayComplete(_In_ ScrapTracker* self)
 {
-    ssuiNotify(self->ss->ui, _S"Scrap_Refresh", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Scrap_Refresh", stvNone);
 }
 
 void ScrapTracker_destroy(_In_ ScrapTracker* self)

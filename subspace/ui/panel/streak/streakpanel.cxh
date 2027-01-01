@@ -17,6 +17,7 @@ class StreakPanel extends Panel {
     CxUiButton *modebtn;
     CxUiButton *resetbtn;
     CxUiButton *undobtn;
+    CxUiButton *publishbtn;
 
     // what was read last; ships are places in streakShips, or -1
     StreakCount count;

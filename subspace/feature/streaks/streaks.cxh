@@ -1,7 +1,11 @@
 #include "feature/feature.cxh"
 
+class Publisher;
+
 // Counting wins in a row, and picking the next ship. What is counted is in run/streak.h.
 class Streaks extends SubspaceFeature {
+    object[Publisher] publisher;    // of the website
+
     factory create(Subspace *ss);
     override createSettingsPage;
     override applyDefaultSettings;

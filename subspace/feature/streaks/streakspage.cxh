@@ -7,6 +7,11 @@ class StreaksPage extends SettingsPage {
     // these belong to h
     CxUiTextField *category;
     CxUiCheck *fair;
+    CxUiTextField *folder;
+    CxUiCheck *publishauto;
+    CxUiButton *publish;
+    CxUiButton *preview;
+    CxUiLabel *status;
 
     factory create(Streaks *feature, SubspaceUI *ui);
     override make;

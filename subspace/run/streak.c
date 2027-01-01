@@ -7,6 +7,7 @@
 #include "db/database.h"
 #include "feature/featureregistry.h"
 #include "feature/seededruns/seededruns.h"
+#include "feature/publish/publish.h"
 #include "feature/streaks/streaks.h"
 #include "run/categories.h"
 #include "run/runinfo.h"
@@ -101,7 +102,30 @@ void streakSetOnDeck(Subspace* ss, int32 ship)
 
 /* ---------- Counting ---------- */
 
-static void listResets(Subspace* ss, sa_int64* out)
+// one that was given up to continue from an older save is continued by the other one
+#define WHERE_COUNTS \
+    "WHERE category = ?1 COLLATE NOCASE AND NOT (result = 3 AND uid <> '' AND EXISTS " \
+    "(SELECT 1 FROM runs AS later WHERE later.fromuid = runs.uid))"
+
+void streakListRuns(_Out_ sa_int64* out, Subspace* ss)
+{
+    string category = 0;
+    saInit(out, int64, 512);
+    streakCategory(&category, ss);
+    DbStmt* stmt = dbPrepare(ss->db,
+                             _S"SELECT runid FROM runs " WHERE_COUNTS " AND result <> 0 ORDER BY start, runid");
+    if (stmt)
+        dbstmtBind(stmt, 1, stvar(string, category));
+    while (stmt && dbstmtExec(stmt) && saSize(stmt->row) == 1) {
+        int64 runid = 0;
+        stConvert(int64, &runid, stvar, stmt->row.a[0]);
+        saPush(out, int64, runid);
+    }
+    objRelease(&stmt);
+    strDestroy(&category);
+}
+
+void streakListResets(_Out_ sa_int64* out, Subspace* ss)
 {
     saInit(out, int64, 4);
     DbStmt* stmt = dbPrepare(ss->db, _S"SELECT time FROM kc_resets WHERE active <> 0 ORDER BY time");
@@ -123,11 +147,8 @@ bool streakGet(_Out_ StreakCount* out, _Out_ StreakRun* run, _Out_ int64* runid,
     *runid = -1;
     streakCategory(&category, ss);
 
-    // one that was given up to continue from an older save is continued by the other one
     DbStmt* stmt = dbPrepare(ss->db,
-                             _S"SELECT runid, shiptype, result, start FROM runs WHERE category = ?1 COLLATE NOCASE "
-                               "AND NOT (result = 3 AND uid <> '' AND EXISTS "
-                               "(SELECT 1 FROM runs AS later WHERE later.fromuid = runs.uid)) ORDER BY start, runid");
+                             _S"SELECT runid, shiptype, result, start FROM runs " WHERE_COUNTS " ORDER BY start, runid");
     bool ret     = stmt != NULL;
     if (ret)
         dbstmtBind(stmt, 1, stvar(string, category));
@@ -145,7 +166,7 @@ bool streakGet(_Out_ StreakCount* out, _Out_ StreakRun* run, _Out_ int64* runid,
     }
     objRelease(&stmt);
 
-    listResets(ss, &resets);
+    streakListResets(&resets, ss);
     streakCount(out, runs.a, saSize(runs), resets.a, saSize(resets));
     if (out->playing >= 0) {
         *run   = runs.a[out->playing];
@@ -249,7 +270,7 @@ bool streakReset(Subspace* ss)
 int64 streakLastReset(Subspace* ss)
 {
     sa_int64 resets;
-    listResets(ss, &resets);
+    streakListResets(&resets, ss);
     int32 n   = saSize(resets);
     int64 ret = n > 0 ? resets.a[n - 1] : 0;
     saDestroy(&resets);
@@ -270,4 +291,14 @@ bool streakUndoReset(Subspace* ss)
     backupRunsEdited(ss->backup);
     streakChanged(ss);
     return ret;
+}
+
+void streakRunFinished(Subspace* ss, _In_opt_ strref category)
+{
+    string counts    = 0;
+    Streaks* feature = fregGet(Streaks, ss->freg);
+    streakCategory(&counts, ss);
+    if (feature && strEqi(category, counts))
+        publisherRunFinished(feature->publisher);
+    strDestroy(&counts);
 }

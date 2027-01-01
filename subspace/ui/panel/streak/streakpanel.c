@@ -12,6 +12,8 @@
 #include "ui/panel/streak/streakpanel.h"
 #include <cx/format.h>
 #include "feature/featureregistry.h"
+#include "feature/features.h"
+#include "feature/publish/publish.h"
 #include "run/streak.h"
 #include "ui/page/pageform.h"
 #include "ui/subspaceui.h"
@@ -317,6 +319,34 @@ static CxUiResult onUndo(stvlist* cvars, CxUiActivateEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onPublish(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    StreakPanel* self = stvlNextPtr(cvars);
+    Streaks* feature  = fregGet(Streaks, self->ss->freg);
+    if (feature)
+        publisherStart(feature->publisher, true);
+    return CXUI_Handled;
+}
+
+static void updatePublish(StreakPanel* self)
+{
+    string dir = 0, text = 0;
+    Streaks* feature   = fregGet(Streaks, self->ss->freg);
+    PublishState state = feature ? publisherGetState(feature->publisher, &text) : PUBLISH_Idle;
+    ssdStringOut(self->ss->settings, _S"feature/Streaks/settings/publishdir", &dir);
+    cxuiButtonSetTitle(self->publishbtn,
+                       langGet(self->ss,
+                               state == PUBLISH_Running    ? _S"streak_publish_running" :
+                                   state == PUBLISH_Failed ? _S"streak_publish_failed" :
+                                   state >= PUBLISH_Done   ? _S"streak_publish_done" :
+                                                             _S"streak_publish"));
+    cxuiWidgetSetTip(self->publishbtn, text);
+    cxuiWidgetSetVisible(self->publishbtn, self->enabled && !strEmpty(dir));
+    cxuiWidgetSetEnabled(self->publishbtn, state != PUBLISH_Running);
+    strDestroy(&dir);
+    strDestroy(&text);
+}
+
 extern bool Panel_make(_In_ Panel* self);   // parent
 #define parent_make() Panel_make((Panel*)(self))
 bool StreakPanel_make(_In_ StreakPanel* self)
@@ -341,6 +371,7 @@ bool StreakPanel_make(_In_ StreakPanel* self)
     self->modebtn  = pageButton(bar, langGet(ss, _S"streak_mode_on"), onMode, self);
     self->resetbtn = pageButton(bar, langGet(ss, _S"streak_reset"), onReset, self);
     self->undobtn  = pageButton(bar, langGet(ss, _S"streak_undo"), onUndo, self);
+    self->publishbtn = pageButton(bar, langGet(ss, _S"streak_publish"), onPublish, self);
     cxuiContainerAppend(panel, bar);
     self->h = CxUiWidget(panel);
 
@@ -372,6 +403,7 @@ bool StreakPanel_update(_In_ StreakPanel* self)
     cxuiWidgetSetVisible(self->undobtn, self->enabled && self->count.fresh);
     cxuiWidgetSetEnabled(self->pickbtn, left);
     cxuiWidgetSetEnabled(self->resetbtn, self->count.current > 0);
+    updatePublish(self);
     setTip(self);
     cxuiCanvasInvalidateAll(self->canvas);
     return parent_update();

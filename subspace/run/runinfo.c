@@ -449,6 +449,7 @@ void RunInfo_finish(_In_ RunInfo* self, RunResult result)
     if (recording) {
         combatdbPack(self->ss, self->runid, -1);
         streakChanged(self->ss);
+        streakRunFinished(self->ss, self->category);
     }
 
     if (self->focused)

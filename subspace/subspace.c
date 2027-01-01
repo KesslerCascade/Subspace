@@ -2,6 +2,8 @@
 #include "version.h"
 
 #include "backup/backup.h"
+#include "feature/features.h"
+#include "feature/publish/publish.h"
 #include "backup/importjob.h"
 #include "control/controlserver.h"
 #include "db/database.h"
@@ -432,6 +434,9 @@ static void subspaceShutdown()
     // 11 -------- Log relay, live log, and backups
     livelogStop(subspace.livelog);
     backupStop(subspace.backup);
+    Streaks* streaks = fregGet(Streaks, subspace.freg);
+    if (streaks)
+        publisherStop(streaks->publisher);
     objRelease(&subspace.runlog);
 
     // 10 -------- Database shutdown

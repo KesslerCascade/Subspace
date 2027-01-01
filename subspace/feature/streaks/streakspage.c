@@ -11,9 +11,11 @@
 // ==================== Auto-generated section ends ======================
 #include "feature/streaks/streakspage.h"
 #include "feature/streaks/streaks.h"
+#include "feature/publish/publish.h"
 #include "run/categories.h"
 #include "run/streak.h"
 #include "ui/subspaceui.h"
+#include "ui/win/settingswin.h"
 
 _objfactory_guaranteed StreaksPage* StreaksPage_create(Streaks* feature, SubspaceUI* ui)
 {
@@ -57,6 +59,40 @@ static CxUiResult onFair(stvlist* cvars, CxUiChangeEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    StreaksPage* self = stvlNextPtr(cvars);
+    string dir        = 0;
+    ssdStringOut(self->feature->settings, _S"publishdir", &dir);
+    if (pageBrowseFolder(self->ui->settingsw->win, langGet(self->ss, _S"publish_browse_title"), &dir)) {
+        ssdSet(self->feature->settings, _S"publishdir", true, stvar(string, dir));
+        streakspageUpdate(self);
+    }
+    strDestroy(&dir);
+    return CXUI_Handled;
+}
+
+static CxUiResult onAuto(stvlist* cvars, CxUiChangeEvent* ev)
+{
+    StreaksPage* self = stvlNextPtr(cvars);
+    ssdSet(self->feature->settings, _S"publishauto", true, stvar(bool, cxuiCheckValue(self->publishauto)));
+    return CXUI_Handled;
+}
+
+static CxUiResult onPublish(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    StreaksPage* self = stvlNextPtr(cvars);
+    publisherStart(self->feature->publisher, true);
+    return CXUI_Handled;
+}
+
+static CxUiResult onPreview(stvlist* cvars, CxUiActivateEvent* ev)
+{
+    StreaksPage* self = stvlNextPtr(cvars);
+    publisherStart(self->feature->publisher, false);
+    return CXUI_Handled;
+}
+
 extern bool SettingsPage_make(_In_ SettingsPage* self);   // parent
 #define parent_make() SettingsPage_make((SettingsPage*)(self))
 bool StreaksPage_make(_In_ StreaksPage* self)
@@ -73,6 +109,21 @@ bool StreaksPage_make(_In_ StreaksPage* self)
     pageSpace(box, 1, 8);
     self->fair = pageCheck(box, langGet(ss, _S"streaks_fair"), langGet(ss, _S"streaks_fair_tip"), onFair, self);
 
+    pageSpace(box, 1, 8);
+    pageSeparator(box);
+    pageText(box, langGet(ss, _S"publish_long"), 0);
+    row = pageRow(box, 8);
+    pageLabel(row, langGet(ss, _S"publish_folder"));
+    self->folder = pageTextField(row, 0, NULL, self);
+    cxuiWidgetSetEnabled(self->folder, false);
+    pageButton(row, langGet(ss, _S"settings_backup_browse"), onBrowse, self);
+    self->publishauto =
+        pageCheck(box, langGet(ss, _S"publish_auto"), langGet(ss, _S"publish_auto_tip"), onAuto, self);
+    row           = pageRow(box, 8);
+    self->preview = pageButton(row, langGet(ss, _S"publish_preview"), onPreview, self);
+    self->publish = pageButton(row, langGet(ss, _S"publish_now"), onPublish, self);
+    self->status  = pageText(box, _S"", 48);
+
     self->h = CxUiWidget(box);
     return true;
 }
@@ -81,11 +132,26 @@ extern bool SettingsPage_update(_In_ SettingsPage* self);   // parent
 #define parent_update() SettingsPage_update((SettingsPage*)(self))
 bool StreaksPage_update(_In_ StreaksPage* self)
 {
-    string name = 0;
+    string name = 0, dir = 0, text = 0;
     streakCategory(&name, self->ss);
     pageSetText(self->category, name);
     cxuiCheckSetValue(self->fair, ssdVal(bool, self->feature->settings, _S"fair", true));
+
+    ssdStringOut(self->feature->settings, _S"publishdir", &dir);
+    bool can     = featureIsEnabled(self->feature);
+    bool running = publisherGetState(self->feature->publisher, &text) == PUBLISH_Running;
+    cxuiCheckSetValue(self->publishauto, ssdVal(bool, self->feature->settings, _S"publishauto", false));
+    cxuiWidgetSetEnabled(self->publishauto, can && !strEmpty(dir));
+    cxuiWidgetSetEnabled(self->publish, can && !running && !strEmpty(dir));
+    cxuiWidgetSetEnabled(self->preview, can && !running);
+    if (!strEmpty(dir))
+        pathToPlatform(&dir, dir);
+    pageSetText(self->folder, dir);
+    pageLiteral(&text);
+    cxuiLabelSetText(self->status, text);
     strDestroy(&name);
+    strDestroy(&dir);
+    strDestroy(&text);
     return true;
 }
 

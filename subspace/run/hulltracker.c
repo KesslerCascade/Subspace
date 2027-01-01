@@ -32,6 +32,22 @@ _objfactory_guaranteed HullTracker* HullTracker_create(RunInfo* run)
     return self;
 }
 
+_objfactory_guaranteed HullTracker* HullTracker_createDetached(Subspace* ss)
+{
+    HullTracker* self;
+    self = objInstCreate(HullTracker);
+
+    self->ss       = ss;
+    self->detached = true;
+
+    objInstInit(self);
+
+    htInit(&self->beacons, int64, opaque(HullTotals), 200);
+    htInit(&self->sectors, int64, opaque(HullTotals), 16);
+
+    return self;
+}
+
 _objinit_guaranteed bool HullTracker_init(_In_ HullTracker* self)
 {
     // Autogen begins -----
@@ -73,7 +89,8 @@ void HullTracker_reset(_In_ HullTracker* self)
         htClear(&self->sectors);
         memset(&self->total, 0, sizeof(self->total));
     }
-    ssuiNotify(self->ss->ui, _S"Hull_Reset", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Hull_Reset", stvNone);
 }
 
 static void HullTotalAggregate(HullTotals* dest, HullTotals* src)
@@ -143,11 +160,12 @@ void HullTracker_logNotify(_In_ HullTracker* self, LogEnt* ent, bool replay)
             HullTotalAggregate(&self->total, &delta);
         }
 
-        ssuiNotify(self->ss->ui,
-                   _S"Hull_Update",
-                   stvar(int64, ent->savepoint),
-                   stvar(int64, ent->sectorpoint),
-                   stvar(bool, replay));
+        if (!self->detached)
+            ssuiNotify(self->ss->ui,
+                       _S"Hull_Update",
+                       stvar(int64, ent->savepoint),
+                       stvar(int64, ent->sectorpoint),
+                       stvar(bool, replay));
     } else if (ent->spec == &Log_Sector) {
         // when entering a new sector, pre-create the aggregate entries in the hashes so they
         // already exist
@@ -157,11 +175,12 @@ void HullTracker_logNotify(_In_ HullTracker* self, LogEnt* ent, bool replay)
         }
 
         // this helps keep the UI updated
-        ssuiNotify(self->ss->ui,
-                   _S"Hull_Update",
-                   stvar(int64, ent->savepoint),
-                   stvar(int64, ent->sectorpoint),
-                   stvar(bool, replay));
+        if (!self->detached)
+            ssuiNotify(self->ss->ui,
+                       _S"Hull_Update",
+                       stvar(int64, ent->savepoint),
+                       stvar(int64, ent->sectorpoint),
+                       stvar(bool, replay));
     }
 }
 
@@ -172,7 +191,8 @@ void HullTracker_logReset(_In_ HullTracker* self)
 
 void HullTracker_logReplayComplete(_In_ HullTracker* self)
 {
-    ssuiNotify(self->ss->ui, _S"Hull_Refresh", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Hull_Refresh", stvNone);
 }
 
 void HullTracker_destroy(_In_ HullTracker* self)

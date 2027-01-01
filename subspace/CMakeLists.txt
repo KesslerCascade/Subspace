@@ -54,6 +54,7 @@ set(SUBSPACE_AUTOGEN
     feature/screenshot/screenshot.cxh
     feature/screenshot/screenshotpage.cxh
     feature/seededruns/seededruns.cxh
+    feature/publish/publish.cxh
     feature/streaks/streaks.cxh
     feature/streaks/streakspage.cxh
     feature/timewarp/timewarp.cxh
@@ -234,6 +235,10 @@ add_executable(subspace
     feature/screenshot/screenshotpng.c
     feature/screenshot/screenshotxmp.c
     feature/seededruns/seededruns.c
+    feature/publish/git.c
+    feature/publish/pngsave.c
+    feature/publish/publish.c
+    feature/publish/sitedata.c
     feature/streaks/streaks.c
     feature/streaks/streakspage.c
     feature/timewarp/timewarp.c

@@ -201,6 +201,11 @@ bool openFolder(strref fpath)
     return ret;
 }
 
+bool openPage(strref fpath)
+{
+    return strEndsWithi(fpath, _S".html") && openFolder(fpath);
+}
+
 bool openURL(strref url)
 {
     // anything else could be run

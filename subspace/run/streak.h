@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cx/container.h>
 #include <cx/string.h>
 #include "run/streakrule.h"
 #include "subspace.h"
@@ -13,6 +14,12 @@ void streakCategory(_Inout_ string* out, Subspace* ss);
 /// Counts them all. The run that isn't over yet, if there is one, goes in run, or else that gets ship -1.
 /// @param runid Receives the number of that run, or -1
 bool streakGet(_Out_ StreakCount* out, _Out_ StreakRun* run, _Out_ int64* runid, Subspace* ss);
+
+/// Lists the runs that count and are over, in the order they were started
+void streakListRuns(_Out_ sa_int64* out, Subspace* ss);
+
+/// Lists the times of the resets that are active, the oldest first
+void streakListResets(_Out_ sa_int64* out, Subspace* ss);
 
 /// Whether new runs count
 bool streakMode(Subspace* ss);
@@ -42,6 +49,9 @@ bool streakTakesRun(_Inout_ string* category, Subspace* ss, int32 seed);
 
 /// Called when a run that counts was started, which takes its ship from the deck
 void streakRunStarted(Subspace* ss, _In_opt_ strref shiptype);
+
+/// Called when a run that was recorded is over
+void streakRunFinished(Subspace* ss, _In_opt_ strref category);
 
 /// Called after any of it has changed, here or on another computer
 void streakChanged(Subspace* ss);

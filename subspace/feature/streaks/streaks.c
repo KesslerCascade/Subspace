@@ -11,6 +11,7 @@
 // ==================== Auto-generated section ends ======================
 #include "feature/streaks/streaks.h"
 #include "feature/streaks/streakspage.h"
+#include "feature/publish/publish.h"
 #include "ui/subspaceui.h"
 #include <cx/format.h>
 #include "run/streak.h"
@@ -22,6 +23,7 @@ _objfactory_guaranteed Streaks* Streaks_create(Subspace* ss)
 
     self->ss = ss;
     strDup(&self->name, _S"Streaks");
+    self->publisher = publisherCreate(ss);
 
     objInstInit(self);
     return self;
@@ -96,6 +98,13 @@ void Streaks_updateHangar(_In_ Streaks* self)
     setText(self, _S"hangar", text ? text : _S"");
     setText(self, _S"hangarship", ship);
     strDestroy(&text);
+}
+
+void Streaks_destroy(_In_ Streaks* self)
+{
+    // Autogen begins -----
+    objRelease(&self->publisher);
+    // Autogen ends -------
 }
 
 // Autogen begins -----

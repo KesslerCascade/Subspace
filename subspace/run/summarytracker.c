@@ -99,6 +99,18 @@ _objfactory_guaranteed SummaryTracker* SummaryTracker_create(RunInfo* run)
     return self;
 }
 
+_objfactory_guaranteed SummaryTracker* SummaryTracker_createDetached(Subspace* ss)
+{
+    SummaryTracker* self;
+    self = objInstCreate(SummaryTracker);
+
+    self->ss       = ss;
+    self->detached = true;
+
+    objInstInit(self);
+    return self;
+}
+
 _objinit_guaranteed bool SummaryTracker_init(_In_ SummaryTracker* self)
 {
     // Autogen begins -----
@@ -505,19 +517,21 @@ void SummaryTracker_logNotify(_In_ SummaryTracker* self, LogEnt* ent, bool repla
         process(self, ent);
     }
 
-    if (!replay)
+    if (!replay && !self->detached)
         ssuiNotify(self->ss->ui, _S"Summary_Update", stvNone);
 }
 
 void SummaryTracker_logReset(_In_ SummaryTracker* self)
 {
     summarytrackerClear(self);
-    ssuiNotify(self->ss->ui, _S"Summary_Update", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Summary_Update", stvNone);
 }
 
 void SummaryTracker_logReplayComplete(_In_ SummaryTracker* self)
 {
-    ssuiNotify(self->ss->ui, _S"Summary_Update", stvNone);
+    if (!self->detached)
+        ssuiNotify(self->ss->ui, _S"Summary_Update", stvNone);
 }
 
 void SummaryLine_destroy(_In_ SummaryLine* self)

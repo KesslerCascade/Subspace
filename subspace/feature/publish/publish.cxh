@@ -1,0 +1,44 @@
+#include <cx/taskqueue.cxh>
+#include <cx/thread/atomic.h>
+#include "subspace.h"
+
+typedef enum PublishState {
+    PUBLISH_Idle,
+    PUBLISH_Running,
+    PUBLISH_Done,
+    PUBLISH_Unchanged,      // what is published is the same
+    PUBLISH_Failed
+} PublishState;
+
+// Makes the website with the statistics, in a folder of its own to look at it, or in a clone of the
+// repository that it is published from
+class Publisher {
+    Subspace *ss;
+    object[TaskQueue] queue;
+    atomic[bool] stopping;
+
+    RWLock lock;            // for the rest
+    PublishState state;
+    string text;            // what to tell about it
+    bool due;               // an automatic one waits
+
+    factory create(Subspace *ss);
+    init();
+    destroy();
+
+    // Starts it, unless it already runs
+    // @param push Publish it; or else, it opens in the browser
+    void start(bool push);
+    // After a run has ended. Does nothing unless the user wants that.
+    void runFinished();
+    PublishState getState([inout] string* text);
+    void stop();
+}
+
+class PublishJob extends ComplexTask {
+    Publisher *pub;
+    bool push;
+    bool automatic;
+
+    factory create(Publisher *pub, bool push, bool automatic);
+}

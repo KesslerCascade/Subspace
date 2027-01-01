@@ -162,6 +162,20 @@ bool openFolder(strref fpath)
     return (intptr)inst > 32;
 }
 
+bool openPage(strref fpath)
+{
+    string native = 0;
+    pathToPlatform(&native, fpath);
+
+    uint16* npath  = strToUTF16S(native);
+    HINSTANCE inst = npath && strEndsWithi(native, _S".html") ?
+        ShellExecuteW(NULL, L"open", npath, NULL, NULL, SW_SHOW) :
+        NULL;
+
+    strDestroy(&native);
+    return (intptr)inst > 32;
+}
+
 bool openURL(strref url)
 {
     // anything else would be run
