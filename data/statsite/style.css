@@ -89,6 +89,7 @@ section > h2 + .sub { margin-top: 2px; }
 .pic.item { width: 58px; height: 28px; }
 .pic.system { width: 30px; height: 30px; }
 .arms { display: flex; flex-wrap: wrap; gap: 3px; min-width: 119px; }
+.tag { background: var(--space); border-radius: 6px; min-height: 28px; padding: 3px 9px; display: inline-flex; align-items: center; }
 .withpic { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; white-space: nowrap; }
 
 /* The cycle: lit when it has won */

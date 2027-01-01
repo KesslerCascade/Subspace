@@ -43,7 +43,7 @@ function pic(type, id, kind, title) {
     const known = (data.names[`${type}/${id}`] || {}).p;
     return known ? el("span", { class: "pic " + kind, title },
                       el("img", { src: `img/${type.toLowerCase()}-${id}.png`, alt: title || "", loading: "lazy" })) :
-        title ? el("span", { class: "faint" }, title) : null;
+        title ? el("span", { class: "tag faint" }, title) : null;
 }
 
 const shipLink = (id, label) => el("a", { class: "withpic", href: link("ships", { ship: id }) }, pic("Ship", id, "ship"), label || data.labels[id] || id);
@@ -432,13 +432,14 @@ function oneRun(i) {
 
     const end = (r.things || []).filter(t => Stats.ATEND.includes(t[4]));
     if (r.things) {
+        const named = where => end.filter(t => t[0] === "Augment" && t[4] === where).map(t => el("span", { class: "tag" }, nameOf("Augment", t[1])));
         const group = (title, list) => list.length > 0 && el("div", {}, el("p", { class: "sub" }, title), el("div", { class: "arms" }, list));
         const of = (type, fate) => end.filter(t => t[0] === type && (!fate || t[4] === fate)).map(t => pic(type, t[1], "item", nameOf(type, t[1])));
         const crew = (r.things || []).filter(t => t[0] === "Crew" && !["died", "left"].includes(t[4]));
         out.push(section("Final loadout", null, el("div", { class: "tiles" },
             group("Weapons", of("Weapon", "used")), group("Drones", of("Drone", "used")),
-            group("Augments", end.filter(t => t[0] === "Augment" && t[4] === "used").map(t => el("span", {}, nameOf("Augment", t[1]) + " "))),
-            group("Cargo", ["Weapon", "Drone"].flatMap(t => of(t, "cargo")).concat(end.filter(t => t[0] === "Augment" && t[4] === "cargo").map(t => nameOf("Augment", t[1])))),
+            group("Augments", named("used")),
+            group("Cargo", ["Weapon", "Drone"].flatMap(t => of(t, "cargo")).concat(named("cargo"))),
             group("Crew", crew.map(t => pic("Crew", t[1], "system", nameOf("Crew", t[1])))))));
     } else if (r.weapons) {
         out.push(section("Final weapons", "From the notes.", weapons(r)));
