@@ -23,6 +23,7 @@
 #include "run/logrelay.h"
 #include "run/rundb.h"
 #include "run/scraptracker.h"
+#include "run/streak.h"
 #include "run/summarytracker.h"
 #include "ui/subspaceui.h"
 #include "util/uniqueid.h"
@@ -86,7 +87,9 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
     string uid = 0, origin = 0, category = 0;
     uniqueidNew(&uid, UNIQUEID_Run);
     uniqueidInstall(&origin, self->ss);
-    categoriesDefault(&category, self->ss);
+    bool streak = streakTakesRun(&category, self->ss, seed);
+    if (!streak)
+        categoriesDefault(&category, self->ss);
 
     withWriteLock (&self->lock) {
         self->seed = seed;
@@ -127,6 +130,9 @@ static void RunInfo_newTracked(RunInfo* self, int seed, strref shipType, strref 
                stvar(strref, shipName),
                stvar(strref, shipType));
         combatdbPackOthers(self->ss, self->runid);
+        if (streak)
+            streakRunStarted(self->ss, shipType);
+        streakChanged(self->ss);
     } else {
         logStr(Error, _S"Could not track run due to database error");
     }
@@ -440,8 +446,10 @@ void RunInfo_finish(_In_ RunInfo* self, RunResult result)
         self->modified  = clockWall();
     }
 
-    if (recording)
+    if (recording) {
         combatdbPack(self->ss, self->runid, -1);
+        streakChanged(self->ss);
+    }
 
     if (self->focused)
         ssuiUpdateMain(self->ss->ui, _S"gameinfo");

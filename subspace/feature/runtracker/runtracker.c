@@ -14,6 +14,7 @@
 #include "feature/featureregistry.h"
 #include "feature/runtracker/runtrackerpage.h"
 #include "feature/savemanager/savemanager.h"
+#include "feature/streaks/streaks.h"
 #include "gamemgr/gameinst.h"
 #include "ui/subspaceui.h"
 
@@ -65,6 +66,7 @@ void RunTracker_enable(_In_ RunTracker* self, bool enabled)
     if (!featureIsLocked(self)) {
         updateDependent(SubspaceFeature(fregGet(SaveManager, self->ss->freg)), enabled);
         updateDependent(SubspaceFeature(fregGet(CombatLog, self->ss->freg)), enabled);
+        updateDependent(SubspaceFeature(fregGet(Streaks, self->ss->freg)), enabled);
 
         parent_enable(enabled);
     }

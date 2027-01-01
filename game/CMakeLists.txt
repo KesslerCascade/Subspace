@@ -225,6 +225,7 @@ set(GAME_SOURCES
     feature/savemanager.c
     feature/screenshot.c
     feature/seededruns.c
+    feature/streaks.c
     feature/timewarp.c
     feature/tweaks.c
     feature/weapontraining.c

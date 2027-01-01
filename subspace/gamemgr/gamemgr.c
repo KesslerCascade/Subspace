@@ -201,7 +201,10 @@ void GameMgr_checkGame(_In_ GameMgr* self)
     ssdStringOut(settings, _S"ftl/exestamp", &laststamp);
     gameStamp(&stamp, exepath);
 
-    if (!strEq(lastcheck, (strref)subspace_version_str) || !strEq(laststamp, stamp))
+    // a build without this feature may have had the same version
+    bool available;
+    bool unknown = !ssdCopyOut(settings, _S"feature/Streaks/available", bool, &available);
+    if (unknown || !strEq(lastcheck, (strref)subspace_version_str) || !strEq(laststamp, stamp))
         gmgrValidate(self, NULL, NULL);
 
     strDestroy(&exepath);

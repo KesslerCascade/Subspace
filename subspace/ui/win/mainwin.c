@@ -14,12 +14,14 @@
 #include "feature/runtracker/runtracker.h"
 #include "gamemgr/gamemgr.h"
 #include "run/runinfo.h"
+#include "run/streak.h"
 #include "ui/panel/gameinfo/gameinfopanel.h"
 #include "ui/panel/hullgraph/hullgraphpanel.h"
 #include "ui/panel/notes/notespanel.h"
 #include "ui/panel/runsummary/runsummarypanel.h"
 #include "ui/panel/scrapgraph/scrapgraphpanel.h"
 #include "ui/panel/sectordetail/sectordetailpanel.h"
+#include "ui/panel/streak/streakpanel.h"
 #include "ui/panel/welcome/welcomepanel.h"
 #include "ui/subspaceui.h"
 #include "ui/summaryimage/share.h"
@@ -53,6 +55,7 @@ static void MainWin_registerPanels(MainWin* self, SubspaceUI* ui)
     REGISTERPANEL(notespanel);
     REGISTERPANEL(runsummarypanel);
     REGISTERPANEL(scrapgraphpanel);
+    REGISTERPANEL(streakpanel);
     // Hidden until it shows something. Layouts skip it as long as it isn't here.
     // REGISTERPANEL(sectordetailpanel);
 
@@ -119,6 +122,56 @@ static void togglePause(SubspaceUI* ui)
         runtrackerPause(rt, !runtrackerIsPaused(rt));
         mainwinUpdate(ui->mainw);
     }
+}
+
+static void toggleStreakMode(SubspaceUI* ui)
+{
+    streakSetMode(ui->ss, !streakMode(ui->ss));
+}
+
+static void updateStreakButton(MainWin* self, RunTracker* rt, GameInst* inst)
+{
+    Subspace* ss = self->ss;
+    bool show    = fregIsEnabled(ss->freg, _S"Streaks");
+    cxuiWidgetSetVisible(self->streakbtn->canvas, show);
+    if (!show)
+        return;
+
+    bool on      = streakMode(ss);
+    bool playing = false;
+    RunInfo* run = inst ? ginstRun(inst) : NULL;
+    string tip   = 0;
+    if (run && runinfoIsRecording(run)) {
+        string category = 0;
+        streakCategory(&category, ss);
+        withReadLock (&run->lock) {
+            playing = strEqi(run->category, category);
+        }
+        strDestroy(&category);
+    }
+    objRelease(&run);
+
+    strref img = _S"streakbar-off", hover = _S"streakbar-off-hover";
+    int32 ship = streakOnDeck(ss);
+    if (playing) {
+        img = hover = on ? _S"streakbar-playing" : _S"streakbar-playing-off";
+        strDup(&tip, langGet(ss, on ? _S"streakbar_playing" : _S"streakbar_playing_off"));
+    } else if (!on) {
+        strDup(&tip, langGet(ss, _S"streakbar_off"));
+    } else {
+        bool paused = rt && runtrackerIsPaused(rt);
+        img         = paused ? _S"streakbar-paused" : _S"streakbar";
+        hover       = paused ? _S"streakbar-paused" : _S"streakbar-hover";
+        if (!paused && ship >= 0)
+            strFormat(&tip,
+                      langGet(ss, _S"streakbar_on_ship"),
+                      stvar(strref, (strref)streakShips[ship].label));
+        else
+            strDup(&tip, langGet(ss, paused ? _S"streakbar_paused" : _S"streakbar_on"));
+    }
+    imagebuttonSetImages(self->streakbtn, img, hover, img);
+    cxuiWidgetSetTip(self->streakbtn->canvas, tip);
+    strDestroy(&tip);
 }
 
 static void updateShareButton(MainWin* self, bool copied)
@@ -257,6 +310,8 @@ bool MainWin_make(_In_ MainWin* self)
     imagebuttonSetImages(self->settingsbtn, _S"settings", _S"settings-hover", _S"settings");
     addButton(self, sidebar, &self->runtrackerbtn, _S"runtracker_ready", togglePause);
     cxuiWidgetSetVisible(self->runtrackerbtn->canvas, false);
+    addButton(self, sidebar, &self->streakbtn, _S"streakbar_off", toggleStreakMode);
+    cxuiWidgetSetVisible(self->streakbtn->canvas, false);
     addButton(self, sidebar, &self->sharebtn, _S"share_tip", shareRun);
     updateShareButton(self, false);
     self->sharetimer = cxuiTimerCreate(timeS(2), CXUI_Timer_OneShot, onShareTimer, stvar(ptr, self));
@@ -376,6 +431,8 @@ void MainWin_update(_In_ MainWin* self)
     }
     cxuiWidgetSetVisible(self->runtrackerbtn->canvas, havert);
 
+    updateStreakButton(self, rt, inst);
+
     RunInfo* shown = subspaceRun(ss);
     imagebuttonSetEnabled(self->sharebtn, shown != NULL);
     objRelease(&shown);
@@ -435,6 +492,7 @@ void MainWin_destroy(_In_ MainWin* self)
     objRelease(&self->playbtn);
     objRelease(&self->settingsbtn);
     objRelease(&self->runtrackerbtn);
+    objRelease(&self->streakbtn);
     objRelease(&self->sharebtn);
     objRelease(&self->sharetimer);
     objRelease(&self->updatebar);

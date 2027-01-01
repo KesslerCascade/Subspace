@@ -1,0 +1,12 @@
+#include "feature/feature.cxh"
+
+// Counting wins in a row, and picking the next ship. What is counted is in run/streak.h.
+class Streaks extends SubspaceFeature {
+    factory create(Subspace *ss);
+    override createSettingsPage;
+    override applyDefaultSettings;
+    override enable;
+
+    // Makes what the hangar says, and sends it to the game if it has changed
+    void updateHangar();
+}

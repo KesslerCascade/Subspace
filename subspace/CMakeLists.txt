@@ -54,6 +54,8 @@ set(SUBSPACE_AUTOGEN
     feature/screenshot/screenshot.cxh
     feature/screenshot/screenshotpage.cxh
     feature/seededruns/seededruns.cxh
+    feature/streaks/streaks.cxh
+    feature/streaks/streakspage.cxh
     feature/timewarp/timewarp.cxh
     feature/timewarp/timewarppage.cxh
     feature/tweaks/tweaks.cxh
@@ -96,6 +98,7 @@ set(SUBSPACE_AUTOGEN
     ui/panel/runsummary/summaryrow.cxh
     ui/panel/scrapgraph/scrapgraphpanel.cxh
     ui/panel/sectordetail/sectordetailpanel.cxh
+    ui/panel/streak/streakpanel.cxh
     ui/panel/welcome/gamecard.cxh
     ui/panel/welcome/welcomepanel.cxh
     ui/summaryimage/summaryimage.cxh
@@ -231,6 +234,8 @@ add_executable(subspace
     feature/screenshot/screenshotpng.c
     feature/screenshot/screenshotxmp.c
     feature/seededruns/seededruns.c
+    feature/streaks/streaks.c
+    feature/streaks/streakspage.c
     feature/timewarp/timewarp.c
     feature/timewarp/timewarppage.c
     feature/tweaks/tweaks.c
@@ -294,6 +299,7 @@ add_executable(subspace
     ui/panel/scrapgraph/scrapgraphpanel.c
     ui/panel/scrapgraph/scrapseries.c
     ui/panel/sectordetail/sectordetailpanel.c
+    ui/panel/streak/streakpanel.c
     ui/panel/welcome/gamecard.c
     ui/panel/welcome/welcomepanel.c
     ui/summaryimage/summaryimage.c

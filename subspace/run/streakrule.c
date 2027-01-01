@@ -88,6 +88,7 @@ void streakCount(StreakCount* out, const StreakRun* runs, int nruns, const int64
         }
     }
 
+    out->fresh = reset < nresets;
     for (; reset < nresets; reset++) endStreak(out, true);
 }
 

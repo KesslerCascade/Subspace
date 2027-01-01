@@ -1,0 +1,35 @@
+#include "ui/panel/panel.cxh"
+#include "run/streakrule.h"
+
+class CxUiButton;
+class CxUiCanvas;
+class CxUiFont;
+
+// The streak, what is left of its cycle, and the next ship
+class StreakPanel extends Panel {
+    object[CxUiCanvas] canvas;
+    object[CxUiFont] bigfont;
+    object[CxUiFont] midfont;
+    object[CxUiFont] smallfont;
+
+    // these belong to h
+    CxUiButton *pickbtn;
+    CxUiButton *modebtn;
+    CxUiButton *resetbtn;
+    CxUiButton *undobtn;
+
+    // what was read last; ships are places in streakShips, or -1
+    StreakCount count;
+    bool enabled;       // the feature
+    bool mode;
+    int32 playing;
+    int32 ondeck;
+    int32 picked;       // the one that the last pick gave, for passed
+    int32 passed;       // the one that was picked before it
+
+    int32 hover;
+
+    factory create(SubspaceUI *ui);
+    override make;
+    override update;
+}

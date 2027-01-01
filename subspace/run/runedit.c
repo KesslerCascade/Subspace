@@ -5,6 +5,7 @@
 #include "db/database.h"
 #include "gamemgr/gameinst.h"
 #include "run/runinfo.h"
+#include "run/streak.h"
 #include "ui/subspaceui.h"
 
 // about what an entry takes that isn't packed yet
@@ -50,6 +51,7 @@ void runeditRefresh(Subspace* ss)
         refreshRun(ss, active);
     ssuiUpdateMain(ss->ui, _S"gameinfo");
     ssuiUpdateMain(ss->ui, _S"notes");
+    streakChanged(ss);
 
     objRelease(&shown);
     objRelease(&active);

@@ -11,6 +11,7 @@ extern SubspaceFeature RunTracker_feature;
 extern SubspaceFeature SaveManager_feature;
 extern SubspaceFeature Screenshot_feature;
 extern SubspaceFeature SeededRuns_feature;
+extern SubspaceFeature Streaks_feature;
 extern SubspaceFeature TimeWarp_feature;
 extern SubspaceFeature Tweaks_feature;
 extern SubspaceFeature WeaponTraining_feature;

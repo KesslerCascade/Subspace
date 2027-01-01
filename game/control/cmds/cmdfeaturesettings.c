@@ -30,7 +30,8 @@ void cmdFeatureSettings(ControlMsg* msg, hashtable fields)
             cfieldVal(float64, fields, ent->name, (double*)dest);
             break;
         case CF_STRING:
-            strDup((string*)dest, cfieldString(fields, ent->name));
+            if (htHasKey(fields, strref, ent->name))
+                strDup((string*)dest, cfieldString(fields, ent->name));
             break;
         }
 

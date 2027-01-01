@@ -5,6 +5,10 @@
 #include <cx/time.h>
 #include "backup/backup.h"
 #include "db/database.h"
+#include "feature/featureregistry.h"
+#include "feature/seededruns/seededruns.h"
+#include "feature/streaks/streaks.h"
+#include "run/categories.h"
 #include "run/runinfo.h"
 #include "ui/subspaceui.h"
 #include "util/uniqueid.h"
@@ -24,6 +28,9 @@ void streakCategory(_Inout_ string* out, Subspace* ss)
 
 void streakChanged(Subspace* ss)
 {
+    Streaks* feature = fregGet(Streaks, ss->freg);
+    if (feature)
+        streaksUpdateHangar(feature);
     ssuiUpdateMain(ss->ui, _S"streak");
     ssuiUpdateMain(ss->ui, NULL);   // the button
 }
@@ -116,7 +123,7 @@ bool streakGet(_Out_ StreakCount* out, _Out_ StreakRun* run, _Out_ int64* runid,
     *runid = -1;
     streakCategory(&category, ss);
 
-    // one that was given up to continue from an older save goes on in the other one
+    // one that was given up to continue from an older save is continued by the other one
     DbStmt* stmt = dbPrepare(ss->db,
                              _S"SELECT runid, shiptype, result, start FROM runs WHERE category = ?1 COLLATE NOCASE "
                                "AND NOT (result = 3 AND uid <> '' AND EXISTS "
@@ -187,6 +194,34 @@ int32 streakPickNext(Subspace* ss, bool fair, _Out_ int32* passed)
         streakSetOnDeck(ss, ret);
     }
     return ret;
+}
+
+/* ---------- New runs ---------- */
+
+bool streakTakesRun(_Inout_ string* category, Subspace* ss, int32 seed)
+{
+    int32 chosen = 0;
+    bool stable;
+    SeededRuns* seeded = fregGet(SeededRuns, ss->freg);
+    if (seeded && featureIsEnabled(seeded))
+        seededrunsGetNext(seeded, &chosen, &stable);
+
+    if (!fregIsEnabled(ss->freg, _S"Streaks") || !streakMode(ss) || (chosen != 0 && chosen == seed))
+        return false;
+    streakCategory(category, ss);
+    return true;
+}
+
+void streakRunStarted(Subspace* ss, _In_opt_ strref shiptype)
+{
+    string category = 0;
+    int32 ship      = streakFindShip(strC(shiptype));
+    streakCategory(&category, ss);
+    if (!categoriesFind(&category, ss, category))
+        categoriesAdd(ss, category);
+    if (ship >= 0 && ship == streakOnDeck(ss))
+        setState(ss, STATE_ONDECK, _S"");
+    strDestroy(&category);
 }
 
 /* ---------- Starting over ---------- */

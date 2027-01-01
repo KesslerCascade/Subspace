@@ -26,6 +26,7 @@ class MainWin {
     object[ImageButton] playbtn;
     object[ImageButton] settingsbtn;
     object[ImageButton] runtrackerbtn;
+    object[ImageButton] streakbtn;
     object[ImageButton] sharebtn;
     object[CxUiTimer] sharetimer;   // while the button says that the picture was copied
     object[UpdateBar] updatebar;

@@ -41,6 +41,7 @@ typedef struct StreakCount {
     int longest;              ///< ever, the current one included
     int previous;             ///< the one before the current one
     bool wasreset;            ///< that one ended with a reset
+    bool fresh;               ///< nothing was played since the last reset
     int cycle;                ///< number of the cycle in this streak, from 1
     int done;                 ///< how many ships have won in it
     bool won[STREAK_SHIPS];   ///< which

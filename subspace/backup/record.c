@@ -27,7 +27,8 @@ static const struct {
     // packing entries of the combat log deletes them from the current ones
     { "combatlog", "rowid", "ifnull(sum(count), 0)" },
     { "combatlog_current", "seq", "count(*)" },
-    { "kc_runs", "runid", "count(*)" },
+    // like an edit, this isn't more of the run
+    { "kc_runs", "runid", "0" },
 };
 
 // What changes in the tables when anything happens in a run, besides its row in runs. A copy of a run in another
@@ -520,6 +521,37 @@ bool recordContinues(Buffer data, Buffer from)
 // later than that of the one before it, so this never undoes one that was made knowing the other. If both have
 // the same time, all computers have to choose the same.
 // @param toid 0 for the only run of a record, as is fromid
+// What the spreadsheet had is added to a run later. Where both have something else, all take the same one.
+static bool takeSheet(sqlite3* to, int64 toid, sqlite3* from, int64 fromid, bool* changed)
+{
+    static const char* get = "SELECT item_value, weapons FROM kc_runs WHERE ?1 = 0 OR runid = ?1";
+    static const char* set =
+        "INSERT INTO kc_runs (runid, item_value, weapons) SELECT runid, ?2, ?3 FROM runs WHERE ?1 = 0 OR runid = ?1 "
+        "ON CONFLICT (runid) DO UPDATE SET "
+        "item_value = max(ifnull(item_value, ?2), ifnull(?2, item_value)), "
+        "weapons = max(ifnull(weapons, ?3), ifnull(?3, weapons)) "
+        "WHERE item_value IS NOT max(ifnull(item_value, ?2), ifnull(?2, item_value)) "
+        "OR weapons IS NOT max(ifnull(weapons, ?3), ifnull(?3, weapons))";
+    sqlite3_stmt *in = NULL, *out = NULL;
+    bool ret = sqlite3_prepare_v2(from, get, -1, &in, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(to, set, -1, &out, NULL) == SQLITE_OK;
+    if (ret) {
+        sqlite3_bind_int64(in, 1, fromid);
+        int step = sqlite3_step(in);
+        ret      = step == SQLITE_ROW || step == SQLITE_DONE;
+        if (step == SQLITE_ROW) {
+            sqlite3_bind_int64(out, 1, toid);
+            sqlite3_bind_value(out, 2, sqlite3_column_value(in, 0));
+            sqlite3_bind_value(out, 3, sqlite3_column_value(in, 1));
+            ret      = sqlite3_step(out) == SQLITE_DONE;
+            *changed = *changed || (ret && sqlite3_changes(to) > 0);
+        }
+    }
+    sqlite3_finalize(in);
+    sqlite3_finalize(out);
+    return ret;
+}
+
 static bool takeEdits(sqlite3* to, int64 toid, sqlite3* from, int64 fromid, bool* changed)
 {
     static const char* const sqls[][2] = {
@@ -549,7 +581,7 @@ static bool takeEdits(sqlite3* to, int64 toid, sqlite3* from, int64 fromid, bool
         sqlite3_finalize(in);
         sqlite3_finalize(out);
     }
-    return ret;
+    return ret && takeSheet(to, toid, from, fromid, changed);
 }
 
 // Opens a record that may be from an older version, and brings it up to date

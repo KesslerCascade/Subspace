@@ -1,4 +1,5 @@
 #include "feature/seededruns.h"
+#include "feature/streaks.h"
 #include "ftl/shipbuilder.h"
 #include "hook/hook.h"
 #include "patch/patchlist.h"
@@ -7,8 +8,10 @@
 
 void subspace_ShipBuilder_OnRender_post(ShipBuilder* self)
 {
-    if (!ShipBuilder_shipSelect_bOpen(self))
+    if (!ShipBuilder_shipSelect_bOpen(self)) {
         seededRunRenderHangar();
+        streaksRenderHangar(self);
+    }
 }
 
 // ---- Patch ----------------

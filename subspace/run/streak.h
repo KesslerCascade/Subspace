@@ -36,5 +36,12 @@ int64 streakLastReset(Subspace* ss);
 /// Undoes that one
 bool streakUndoReset(Subspace* ss);
 
+/// The category that a new run gets for counting, or nothing if it doesn't
+/// @param seed A seed that the user has chosen never counts
+bool streakTakesRun(_Inout_ string* category, Subspace* ss, int32 seed);
+
+/// Called when a run that counts was started, which takes its ship from the deck
+void streakRunStarted(Subspace* ss, _In_opt_ strref shiptype);
+
 /// Called after any of it has changed, here or on another computer
 void streakChanged(Subspace* ss);

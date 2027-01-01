@@ -1,0 +1,14 @@
+#include "ui/page/settingspage.cxh"
+
+class Streaks;
+class StreaksPage extends SettingsPage {
+    Streaks *feature;
+
+    // these belong to h
+    CxUiTextField *category;
+    CxUiCheck *fair;
+
+    factory create(Streaks *feature, SubspaceUI *ui);
+    override make;
+    override update;
+}

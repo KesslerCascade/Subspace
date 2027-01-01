@@ -4,6 +4,7 @@
 #include "backup/backup.h"
 #include "db/database.h"
 #include "run/combatdb.h"
+#include "run/streak.h"
 #include "util/uniqueid.h"
 
 bool rundbSetAbandoned(Subspace* ss, int64 runid)
@@ -17,6 +18,7 @@ bool rundbSetAbandoned(Subspace* ss, int64 runid)
     if (dbstmtExec(stmt))
         ret = true;
     objRelease(&stmt);
+    streakChanged(ss);
 
     return ret;
 }
@@ -93,6 +95,8 @@ bool rundbRemove(Subspace* ss, int64 runid)
     withMutex (&ss->db->transaction) {
         ret = removeRun(ss, runid);
     }
+    if (ret)
+        streakChanged(ss);
     return ret;
 }
 
