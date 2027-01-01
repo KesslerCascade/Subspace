@@ -7,6 +7,7 @@ class StreaksPage extends SettingsPage {
     // these belong to h
     CxUiTextField *category;
     CxUiCheck *fair;
+    CxUiTextField *sitetitle;
     CxUiTextField *folder;
     CxUiCheck *publishauto;
     CxUiButton *publish;

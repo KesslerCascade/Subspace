@@ -20,6 +20,7 @@
 #include "feature/publish/sitedata.h"
 #include "gamedata/gamedata.h"
 #include "lang/lang.h"
+#include "run/streak.h"
 #include "ui/subspaceui.h"
 
 #define SITE_FILES  _S "subspace:/statsite"
@@ -156,6 +157,38 @@ static bool copyPage(VFS* vfs, strref from, strref to)
     return ret;
 }
 
+// The page with the title that was chosen in place of the default one
+static bool writeIndex(Subspace* ss, strref from, strref to)
+{
+    static const char* const escapes[][2] = { { "&", "&amp;" }, { "<", "&lt;" }, { ">", "&gt;" }, { "\"", "&quot;" } };
+    uint8 buf[16384];
+    string text = 0, part = 0, title = 0;
+    size_t got = 0, put = 0;
+    bool ret    = false;
+    VFSFile* in = vfsOpen(ss->fs, from, FS_Read);
+    while (in && (ret = vfsRead(in, buf, sizeof(buf), &got)) && got > 0) {
+        strFromBytes(&part, buf, (uint32)got);
+        strAppend(&text, part);
+    }
+    if (in)
+        fileClose(&in);
+
+    streakSiteTitle(&title, ss);
+    for (int i = 0; i < 4; i++) strReplace(&title, title, (strref)escapes[i][0], (strref)escapes[i][1], 0);
+    strReplace(&text, text, STREAK_SITE_TITLE, title, 0);
+
+    FSFile* out = ret ? fsOpen(to, FS_Overwrite) : NULL;
+    ret         = out && fsWrite(out, (void*)strC(text), strLen(text), &put) && put == strLen(text);
+    if (out)
+        ret &= fileClose(&out);
+    if (!ret)
+        logFmt(Error, _S"Could not write ${string}", stvar(strref, to));
+    strDestroy(&text);
+    strDestroy(&part);
+    strDestroy(&title);
+    return ret;
+}
+
 // Copies the pages, which are all in one folder
 static bool copyPages(Subspace* ss, strref dir, sa_string* files)
 {
@@ -168,7 +201,7 @@ static bool copyPages(Subspace* ss, strref dir, sa_string* files)
             if (iter.type == FS_File) {
                 pathJoin(&from, SITE_FILES, iter.name);
                 pathJoin(&to, dir, iter.name);
-                ret &= copyPage(ss->fs, from, to);
+                ret &= strEq(iter.name, SITE_INDEX) ? writeIndex(ss, from, to) : copyPage(ss->fs, from, to);
                 saPush(files, string, iter.name);
             }
             vfsSearchNext(&iter);

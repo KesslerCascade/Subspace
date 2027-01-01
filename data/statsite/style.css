@@ -1,38 +1,19 @@
 :root {
-    color-scheme: light;
-    --page: #f4f5f7;
-    --surface: #ffffff;
-    --ink: #191919;
-    --ink2: #5f6368;
-    --grid: #e7e7e7;
-    --axis: #c2c2c2;
-    --edge: rgba(11, 11, 11, .12);
-    --wash: rgba(11, 11, 11, .05);
-    --data: #257de0;
-    --data-soft: #b6d5f8;
-    --link: #1757ac;
-    --good: #006c10;
-    --bad: #b3282a;
-    --space: #161c26;       /* behind FTL's pictures, which are drawn for a dark background */
-}
-@media (prefers-color-scheme: dark) {
-    :root {
-        color-scheme: dark;
-        --page: #0c0e12;
-        --surface: #191919;
-        --ink: #efefef;
-        --ink2: #a3a3a3;
-        --grid: #303030;
-        --axis: #4c4c4c;
-        --edge: rgba(255, 255, 255, .12);
-        --wash: rgba(255, 255, 255, .06);
-        --data: #338ced;
-        --data-soft: #1b4f8f;
-        --link: #84b9f3;
-        --good: #53c556;
-        --bad: #f08080;
-        --space: #242c3a;
-    }
+    color-scheme: dark;
+    --page: #0c0e12;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink2: #a3a3a3;
+    --grid: #303030;
+    --axis: #4c4c4c;
+    --edge: rgba(255, 255, 255, .12);
+    --wash: rgba(255, 255, 255, .06);
+    --data: #338ced;
+    --data-soft: #1b4f8f;
+    --link: #84b9f3;
+    --good: #53c556;
+    --bad: #f08080;
+    --space: #242c3a;       /* behind FTL's pictures */
 }
 
 * { box-sizing: border-box; }
@@ -146,10 +127,11 @@ td.notes { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--was
 .rate i { height: 8px; border-radius: 0 4px 4px 0; background: var(--data); display: block; }
 .rate span { background: var(--grid); border-radius: 0 4px 4px 0; display: block; }
 
-/* From the least to the most, with a dot at the average */
+/* From the least to the most, with a dot at the average, and a line at 0 if it's in between */
 .range { position: relative; height: 24px; min-width: 190px; }
 .range::before { content: ""; position: absolute; inset: 11px 0 auto; height: 1px; background: var(--grid); }
 .range i { position: absolute; top: 9px; height: 6px; border-radius: 3px; background: var(--data-soft); }
+.range u { position: absolute; top: 4px; width: 1px; height: 16px; background: var(--axis); }
 .range b { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--data); box-shadow: 0 0 0 2px var(--surface); }
 
 .switch { display: inline-flex; flex-wrap: wrap; gap: 4px; }

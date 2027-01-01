@@ -59,6 +59,21 @@ static CxUiResult onFair(stvlist* cvars, CxUiChangeEvent* ev)
     return CXUI_Handled;
 }
 
+static CxUiResult onTitle(stvlist* cvars, CxUiCommitEvent* ev)
+{
+    StreaksPage* self = stvlNextPtr(cvars);
+    string title = 0, was = 0;
+    streakSiteTitle(&was, self->ss);
+    strTrim(&title, cxuiTextFieldText(self->sitetitle), NULL);
+    if (!strEq(title, was))
+        streakSetSiteTitle(self->ss, title);
+    streakSiteTitle(&title, self->ss);
+    pageSetText(self->sitetitle, title);
+    strDestroy(&title);
+    strDestroy(&was);
+    return CXUI_Default;
+}
+
 static CxUiResult onBrowse(stvlist* cvars, CxUiActivateEvent* ev)
 {
     StreaksPage* self = stvlNextPtr(cvars);
@@ -113,6 +128,10 @@ bool StreaksPage_make(_In_ StreaksPage* self)
     pageSeparator(box);
     pageText(box, langGet(ss, _S"publish_long"), 0);
     row = pageRow(box, 8);
+    pageLabel(row, langGet(ss, _S"publish_title"));
+    self->sitetitle = pageTextField(row, 32, NULL, self);
+    cxuiOnCommit(self->sitetitle, onTitle, stvar(ptr, self));
+    row = pageRow(box, 8);
     pageLabel(row, langGet(ss, _S"publish_folder"));
     self->folder = pageTextField(row, 0, NULL, self);
     cxuiWidgetSetEnabled(self->folder, false);
@@ -136,6 +155,9 @@ bool StreaksPage_update(_In_ StreaksPage* self)
     streakCategory(&name, self->ss);
     pageSetText(self->category, name);
     cxuiCheckSetValue(self->fair, ssdVal(bool, self->feature->settings, _S"fair", true));
+
+    streakSiteTitle(&name, self->ss);
+    pageSetText(self->sitetitle, name);
 
     ssdStringOut(self->feature->settings, _S"publishdir", &dir);
     bool can     = featureIsEnabled(self->feature);

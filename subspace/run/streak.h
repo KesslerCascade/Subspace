@@ -29,6 +29,12 @@ void streakSetMode(Subspace* ss, bool on);
 int32 streakOnDeck(Subspace* ss);
 void streakSetOnDeck(Subspace* ss, int32 ship);
 
+/// The title of the website, the default one if none is chosen
+#define STREAK_SITE_TITLE _S"FTL runs"
+void streakSiteTitle(_Inout_ string* out, Subspace* ss);
+/// @param title Empty for the default one
+void streakSetSiteTitle(Subspace* ss, _In_opt_ strref title);
+
 /// Picks a ship for the next run
 /// @param passed Receives the ship that it was the first time, if it was picked again, or -1
 /// @return the ship, which is on deck then, or -1 if there is none

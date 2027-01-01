@@ -17,6 +17,7 @@
 #define DEFAULT_CATEGORY _S"Streak"
 #define STATE_MODE       _S"mode"
 #define STATE_ONDECK     _S"ondeck"
+#define STATE_TITLE      _S"title"
 
 stDeclare(StreakRun);
 saDeclare(StreakRun);
@@ -98,6 +99,18 @@ void streakSetOnDeck(Subspace* ss, int32 ship)
 {
     setState(ss, STATE_ONDECK, ship >= 0 && ship < STREAK_SHIPS ? (strref)streakShips[ship].id : _S"");
     streakChanged(ss);
+}
+
+void streakSiteTitle(_Inout_ string* out, Subspace* ss)
+{
+    getState(ss, STATE_TITLE, out);
+    if (strEmpty(*out))
+        strDup(out, STREAK_SITE_TITLE);
+}
+
+void streakSetSiteTitle(Subspace* ss, _In_opt_ strref title)
+{
+    setState(ss, STATE_TITLE, strEq(title, STREAK_SITE_TITLE) || strEmpty(title) ? _S"" : title);
 }
 
 /* ---------- Counting ---------- */
