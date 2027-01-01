@@ -152,5 +152,10 @@ void syncForgetPictures(Backup* self, strref install);
 void syncMeasure(Backup* self, sqlite3* db);
 void syncMeasureRunFiles(Backup* self, const RunRef* run, _Inout_ SyncSize* out);
 
+// Exchanges the state of the streak, see kcsync.c
+// @param take Whether to take from others too, or only to write ours
+void kcSync(Backup* self, bool take);
+void kcForget(Backup* self, strref install);
+
 // The counters of all marks for a run
 void syncMarksOf(Backup* self, SSDNode* parts, strref uid);

@@ -334,6 +334,8 @@ bool syncForget(Backup* self, strref install)
         deleteRecords(self, install);
         syncForgetRunFiles(self, install);
         syncForgetPictures(self, install);
+        kcSync(self, true);
+        kcForget(self, install);
         bkSaveIndex(self);
 
         strNConcat(&dir, self->root, _S"/states/", install);

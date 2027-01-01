@@ -1196,6 +1196,7 @@ static bool backupTask(stvlist* cvars, stvlist* args)
             }
             saDestroy(&computers);
             syncWriteNote(self);
+            kcSync(self, true);
         }
     }
 
@@ -1235,6 +1236,7 @@ static bool backupTask(stvlist* cvars, stvlist* args)
             recordListDestroy(&runs);
             sqlite3_close(db);
             syncWriteNote(self);
+            kcSync(self, backupSyncEnabled(self));
             setResult(self, ok ? BACKUPRES_Good : BACKUPRES_Failed);
         }
     }

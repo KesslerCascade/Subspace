@@ -5,6 +5,7 @@
 #include "backup/importjob.h"
 #include "control/controlserver.h"
 #include "db/database.h"
+#include "db/kcschema.h"
 #include "feature/featureregistry.h"
 #include "feature/quantumslipstream/quantumslipstream.h"
 #include "gamedata/gamedata.h"
@@ -273,6 +274,8 @@ static void folderError(strref fmt)
 static void openDatabase(void)
 {
     DbStatus status = dbOpen(subspace.db) ? dbCheck(subspace.db) : DB_Error;
+    if (status == DB_Ready && !kcEnsureSchema(subspace.db->db))
+        status = DB_Error;
 
     if (status == DB_TooNew)
         folderError(

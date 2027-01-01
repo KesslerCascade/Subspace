@@ -179,6 +179,7 @@ add_executable(subspace
     backup/sync.c
     backup/syncrule.c
     backup/syncruns.c
+    backup/kcsync.c
     backup/syncstate.c
     control/cmds.c
     control/controlclient.c
@@ -206,6 +207,7 @@ add_executable(subspace
     db/database.c
     db/dbstmt.c
     db/schema.c
+    db/kcschema.c
     feature/feature.c
     feature/features.c
     feature/featureregistry.c
@@ -258,6 +260,8 @@ add_executable(subspace
     run/logrelay.c
     run/rundb.c
     run/runedit.c
+    run/streak.c
+    run/streakrule.c
     run/runinfo.c
     run/runinforundir.c
     run/scraptracker.c

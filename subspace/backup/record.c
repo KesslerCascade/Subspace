@@ -6,6 +6,7 @@
 #include "backup/backuplist.h"
 #include "backup/pack.h"
 #include "db/database.h"
+#include "db/kcschema.h"
 #include "db/schema.h"
 #include "util/pathfilter.h"
 
@@ -26,6 +27,7 @@ static const struct {
     // packing entries of the combat log deletes them from the current ones
     { "combatlog", "rowid", "ifnull(sum(count), 0)" },
     { "combatlog_current", "seq", "count(*)" },
+    { "kc_runs", "runid", "count(*)" },
 };
 
 // What changes in the tables when anything happens in a run, besides its row in runs. A copy of a run in another
@@ -38,6 +40,7 @@ static const char* const prints[] = {
     "SELECT runid, 'l' || count(*) || ',' || max(time) || ',' || sum(time % 1000000007) FROM log GROUP BY runid",
     "SELECT runid, 'c' || sum(count) || ',' || max(seq) || ',' || sum(size) FROM combatlog GROUP BY runid",
     "SELECT runid, 'n' || count(*) || ',' || max(seq) FROM combatlog_current GROUP BY runid",
+    "SELECT runid, 'k' || ifnull(item_value, '') || ',' || ifnull(weapons, '') FROM kc_runs",
 };
 
 static bool failed(sqlite3* db, const char* what)
@@ -294,7 +297,8 @@ sqlite3* recordOpenOther(strref path, _Out_ bool* newer)
     sqlite3_finalize(s);
 
     *newer = ver > DB_CURRENT_SCHEMA_VER;
-    ret    = ret && !*newer && ver > 0 && (ver == DB_CURRENT_SCHEMA_VER || dbUpgradeSchema(db, ver));
+    ret    = ret && !*newer && ver > 0 && (ver == DB_CURRENT_SCHEMA_VER || dbUpgradeSchema(db, ver)) &&
+        kcEnsureSchema(db);
     if (!ret) {
         if (!*newer)
             failed(db, "Can't read another database");
@@ -380,6 +384,11 @@ static sqlite3* openRecord(Buffer data, int* ver)
             logFmt(Warn, _S"Backup: A newer version of Subspace has made a record, with version ${int}", stvar(int32, *ver));
         else
             failed(db, "Can't read a record");
+        sqlite3_close(db);
+        db = NULL;
+    }
+    // it's only in memory, and may be from before these
+    if (db && !kcEnsureSchema(db)) {
         sqlite3_close(db);
         db = NULL;
     }

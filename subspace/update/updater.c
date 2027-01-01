@@ -66,14 +66,11 @@ _objinit_guaranteed bool Updater_init(_In_ Updater* self)
     // Autogen ends -------
 }
 
-// Development builds have no version, and only look for updates when told where
+// This branch has features that the releases don't, and an update to one would take them away. It only looks for
+// updates when told where.
 static bool released(Updater* self)
 {
-#ifdef SUBSPACE_RELEASE
-    return true;
-#else
     return !strEmpty(self->ss->updateurl);
-#endif
 }
 
 bool Updater_available(_In_ Updater* self)

@@ -1,0 +1,40 @@
+#pragma once
+
+#include <cx/string.h>
+#include "run/streakrule.h"
+#include "subspace.h"
+
+// Streaks, from the runs in the database. Those that count are in a category of their own. What belongs to
+// no run is kept in tables that are the same on all computers that sync (see db/kcschema.h).
+
+/// Gets the category of the runs that count
+void streakCategory(_Inout_ string* out, Subspace* ss);
+
+/// Counts them all. The run that isn't over yet, if there is one, goes in run, or else that gets ship -1.
+/// @param runid Receives the number of that run, or -1
+bool streakGet(_Out_ StreakCount* out, _Out_ StreakRun* run, _Out_ int64* runid, Subspace* ss);
+
+/// Whether new runs count
+bool streakMode(Subspace* ss);
+void streakSetMode(Subspace* ss, bool on);
+
+/// The ship that was picked for the next run, or -1
+int32 streakOnDeck(Subspace* ss);
+void streakSetOnDeck(Subspace* ss, int32 ship);
+
+/// Picks a ship for the next run
+/// @param passed Receives the ship that it was the first time, if it was picked again, or -1
+/// @return the ship, which is on deck then, or -1 if there is none
+int32 streakPickNext(Subspace* ss, bool fair, _Out_ int32* passed);
+
+/// Starts over without a loss. Runs from now on count.
+bool streakReset(Subspace* ss);
+
+/// When the last reset that is active was, or 0
+int64 streakLastReset(Subspace* ss);
+
+/// Undoes that one
+bool streakUndoReset(Subspace* ss);
+
+/// Called after any of it has changed, here or on another computer
+void streakChanged(Subspace* ss);

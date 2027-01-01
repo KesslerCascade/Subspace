@@ -74,7 +74,7 @@ static bool removeRun(Subspace* ss, int64 runid)
     objRelease(&stmt);
 
     ret = clearTable(ss->db, _S"beacons", runid) && clearTable(ss->db, _S"combatlog", runid) &&
-        clearTable(ss->db, _S"combatlog_current", runid) &&
+        clearTable(ss->db, _S"combatlog_current", runid) && clearTable(ss->db, _S"kc_runs", runid) &&
         clearTable(ss->db, _S"log", runid) && clearTable(ss->db, _S"saves", runid) &&
         clearTable(ss->db, _S"sectors", runid) && clearTable(ss->db, _S"runs", runid);
 

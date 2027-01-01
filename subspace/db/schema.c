@@ -1,6 +1,7 @@
 #include "schema.h"
 #include <cx/log.h>
 #include <sqlite3.h>
+#include "kcschema.h"
 #include "util/uniqueid.h"
 
 // Not for runs that something else has put there without an id
@@ -322,7 +323,7 @@ bool dbCreateSchema(sqlite3* db)
     bool ret = false;
 
     if (!dbCreateRuns(db) || !dbCreateSectors(db) || !dbCreateBeacons(db) || !dbCreateSaves(db) ||
-        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db))
+        !dbCreateLog(db) || !dbCreateCombatLog(db) || !dbCreateCategories(db) || !kcEnsureSchema(db))
         return false;
 
     if (sqlite3_exec(db, "CREATE TABLE subspace (ver INT)", NULL, NULL, NULL) != SQLITE_OK)

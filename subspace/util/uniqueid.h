@@ -9,7 +9,8 @@ typedef enum UniqueIdKind {
     UNIQUEID_Run     = 1,
     UNIQUEID_Install = 2,
     UNIQUEID_State   = 3,   // of the profile and the run, in a backup
-    UNIQUEID_Copy    = 4    // of the whole database
+    UNIQUEID_Copy    = 4,   // of the whole database
+    UNIQUEID_Reset   = 100  // of a streak
 } UniqueIdKind;
 
 // Makes a new id. It has a random number where a SUID can have the computer.
