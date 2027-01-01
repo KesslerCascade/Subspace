@@ -67,6 +67,11 @@ const Stats = (() => {
         return list.map((s, n) => ({ ...s, n }));
     }
 
+    // FTL multiplies the scrap of a reward by this. The sectors count from 0, one more on easy and one less on hard.
+    // Amounts that an event has fixed don't grow, but they are the smaller part.
+    const scrapLevel = (n, diff) => 15 + 6 * Math.max(0, n - 1 + (diff === 0 ? 1 : diff === 2 ? -1 : 0));
+    const LEVEL = { n: 5, diff: 2 };    // what scrap is converted to, to compare it
+
     const sum = list => list.reduce((a, b) => a + b, 0);
 
     // Leaves out what isn't known
@@ -132,8 +137,10 @@ const Stats = (() => {
         }
         if (type === "Weapon") {
             for (const r of ended.filter(x => x.typed))
-                for (const id of r.noted)
+                for (const id of r.noted) {
+                    get(id).had.add(r);
                     get(id).end.add(r);
+                }
         }
         const list = [...all.values()].map(it => ({
             ...it, had: it.had.size, end: it.end.size, wins: [...it.end].filter(r => r.won).length
@@ -173,7 +180,8 @@ const Stats = (() => {
                     return;
                 const found = r.things ? r.things.filter(t => t[0] !== "Crew" && t[2] === i + 1 && t[3] === "found").length : null;
                 list.push({
-                    run: r, type: s.t, n: s.n, beacons: s.b, scrap: s.scrap || 0, dmg: s.dmg || 0, items: found,
+                    run: r, type: s.t, n: s.n, beacons: s.b, scrap: s.scrap || 0,
+                    even: (s.scrap || 0) * scrapLevel(LEVEL.n, LEVEL.diff) / scrapLevel(s.n, r.diff), dmg: s.dmg || 0, items: found,
                     free: r.value === undefined ? null : s.free || 0, stores: r.shops ? s.stores || 0 : null,
                     fuel: s.res ? s.res[0] - s.res[1] : null, missiles: s.res ? s.res[3] : null, drones: s.res ? s.res[6] : null
                 });
@@ -182,7 +190,7 @@ const Stats = (() => {
         return list;
     }
 
-    const MEASURES = ["scrap", "beacons", "dmg", "items", "free", "stores", "fuel", "missiles", "drones"];
+    const MEASURES = ["even", "scrap", "beacons", "dmg", "items", "free", "stores", "fuel", "missiles", "drones"];
 
     function sectors(runs, by) {
         const groups = new Map();

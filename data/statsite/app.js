@@ -104,8 +104,8 @@ function table(cols, rows, { sort, key = "sort", limit } = {}) {
         }
         const head = el("tr", {}, cols.map(c => el("th", {
             class: [c.text ? "" : "num", c.wide ? "wide" : ""].join(" "), scope: "col",
-            "aria-sort": c.id && c.id === by ? (down ? "descending" : "ascending") : undefined
-        }, c.by ? el("button", { type: "button", title: c.tip, "data-col": c.id, onclick: () => {
+            "aria-sort": c.id && c.id === by ? (down ? "descending" : "ascending") : undefined, title: c.tip
+        }, c.by ? el("button", { type: "button", "data-col": c.id, onclick: () => {
             down = by === c.id ? !down : !c.text;
             by = c.id;
             setParams({ [key]: (down ? "-" : "") + by }, true);
@@ -252,11 +252,11 @@ function runColumns(many) {
         { id: "won", title: "Result", text: true, by: r => r.end, show: result },
         { id: "score", title: "Score", by: r => r.score, show: r => num(r.score), wide: true },
         { id: "scrap", title: "Scrap", by: r => r.scrap, show: r => num(r.scrap) },
-        { id: "free", title: "Free items", tip: "Value of the items that were found", by: r => r.free, show: r => num(r.free), wide: true },
+        { id: "free", title: "Items", tip: "Value of the items that were found", by: r => r.free, show: r => num(r.free), wide: true },
         { id: "beacons", title: "Beacons", by: r => r.beacons, show: r => num(r.beacons), wide: true },
         { id: "ships", title: "Ships", tip: "Ships defeated", by: r => r.ships, show: r => num(r.ships), wide: true },
         { id: "dmg", title: "Damage", tip: "Damage to the hull", by: r => r.dmg, show: r => num(r.dmg), wide: true },
-        { title: "Weapons at the end", text: true, show: weapons },
+        { title: "Weapons", tip: "Those at the end of the run", text: true, show: weapons },
         { title: "", text: true, show: (r, row) => notesButton(r, row) }
     ].filter(Boolean);
 }
@@ -330,10 +330,11 @@ function ships(runs) {
         { id: "runs", title: "Runs", by: s => s.runs, show: s => num(s.runs) },
         { id: "wins", title: "Won", by: s => s.wins, show: s => num(s.wins), wide: true },
         { id: "rate", title: "Winrate", by: s => s.rate, show: s => rate(s.rate) },
-        avg("scrap", "Scrap"), avg("free", "Free items", "Value of the items that were found"), avg("beacons", "Beacons"),
-        avg("ships", "Ships", "Ships defeated"), avg("score", "Score"), avg("dmg", "Damage", "Damage to the hull"),
-        { id: "most", title: "Most scrap", by: s => s.most, show: s => num(s.most), wide: true },
-        { id: "least", title: "Least in a win", tip: "The least scrap that was enough to win", by: s => s.scrap.min, show: s => num(s.scrap.min), wide: true }
+        avg("scrap", "Scrap", "On average, in a win"),
+        { id: "least", title: "Min", tip: "The least scrap that was enough to win", by: s => s.scrap.min, show: s => num(s.scrap.min), wide: true },
+        { id: "most", title: "Max", tip: "The most scrap of any run", by: s => s.most, show: s => num(s.most), wide: true },
+        avg("free", "Items", "Value of the items that were found"), avg("beacons", "Beacons"),
+        avg("ships", "Ships", "Ships defeated"), avg("score", "Score"), avg("dmg", "Damage", "Damage to the hull")
     ], rows, { sort: "ship" }), known(runs))];
 }
 
@@ -366,7 +367,7 @@ function oneShip(id, runs) {
             .filter(([key]) => s[key].n).map(([key, title]) => ({ key, title, s: s[key], max: Math.max(...all.map(x => x[key].max || 0)) }));
         out.push(section("Runs that were won", "From the least to the most, with a dot at the average. Each line ends at the most of any ship.", table([
             { title: "", text: true, show: r => r.title }, { title: "", text: true, show: r => range(r.s, r.max) },
-            { title: "Least", show: r => num(r.s.min) }, { title: "Average", show: r => num(r.s.avg) }, { title: "Most", show: r => num(r.s.max) },
+            { title: "Min", show: r => num(r.s.min) }, { title: "Avg", show: r => num(r.s.avg) }, { title: "Max", show: r => num(r.s.max) },
             { title: "Runs", show: r => num(r.s.n), wide: true }], rows, { key: "sort2" })));
     }
     out.push(section("Scrap of each run", "In the order they were played. Lighter columns are runs that were lost.",
@@ -417,7 +418,7 @@ function oneRun(i) {
             { title: "Damage", show: s => num(s.dmg || 0) }, { title: "Repaired", show: s => num(s.repair || 0), wide: true },
             { title: "Hull", tip: "On leaving the sector", show: s => num(s.hull), wide: true },
             res && { title: "Fuel", show: s => num(s.res && s.res[2]), wide: true }, res && { title: "Missiles", show: s => num(s.res && s.res[5]), wide: true },
-            res && { title: "Drone parts", show: s => num(s.res && s.res[8]), wide: true }
+            res && { title: "Drones", tip: "Drone parts", show: s => num(s.res && s.res[8]), wide: true }
         ].filter(Boolean), r.sectors, { key: "none" }), res && el("p", { class: "sub more" }, "Hull, fuel, missiles, and drone parts are what was left at the end of the sector.")));
     } else {
         out.push(el("p", { class: "sub" }, "There is no log of this run, so nothing more is known about it."));
@@ -428,7 +429,7 @@ function oneRun(i) {
         out.push(section("Systems", "Levels are in the log only from the first upgrade on.", table([
             { title: "System", text: true, show: s => el("span", { class: "withpic" }, pic("System", s[0], "system"), nameOf("System", s[0])) },
             { title: "From", text: true, show: s => s[2] === "start" ? "The start" : `${s[2] === "bought" ? "A store" : "An event"} in sector ${sectorNo(r, s[1])}` },
-            { title: "Level at the end", show: s => s[4] ? num(s[4]) : "–" }], r.systems, { key: "none" })));
+            { title: "Level", tip: "At the end of the run", show: s => s[4] ? num(s[4]) : "–" }], r.systems, { key: "none" })));
     return out;
 }
 
@@ -450,16 +451,16 @@ function items(runs) {
     return [el("section", {}, el("div", { class: "head" }, el("h2", {}, title), el("div", { class: "right switch", role: "group", "aria-label": "Kind of item" },
         kinds.map(([k, t]) => el("a", { href: link("items", { kind: k, sort: "" }), "aria-current": k === type ? "true" : undefined }, t)))),
         el("p", { class: "sub" }, `Found and bought are counted in ${count(s.logged, "run")} with items in the log. `,
-            type === "Weapon" ? `What a run ended with is known of ${num(s.ended)}, some of them from the notes. ` : "",
+            type === "Weapon" ? `Kept is how many runs ended with it, which is known of ${num(s.ended)}, some of them from the notes. ` : "Kept is how many runs ended with it. ",
             s.rate === null ? "" : `${pct(s.rate)} of those ${type === "Weapon" ? num(s.ended) : num(s.logged)} runs were won. A good run finds more, so compare the winrates with that one.`),
         el("div", { class: "more" }, s.list.length ? table([
             { id: "name", title: "Name", text: true, by: i => nameOf(type, i.id), show: i => el("a", { class: "withpic", href: link("runs", { item: `${type}/${i.id}` }) }, pic(type, i.id, "item"), nameOf(type, i.id)) },
             { id: "found", title: "Found", tip: "In events", by: i => i.found, show: i => num(i.found) },
             { id: "bought", title: "Bought", tip: "In stores", by: i => i.bought, show: i => num(i.bought), wide: true },
             { id: "sold", title: "Sold", by: i => i.sold, show: i => num(i.sold), wide: true },
-            { id: "had", title: "Runs with it", tip: "At any time, also from the start", by: i => i.had, show: i => num(i.had), wide: true },
-            { id: "end", title: "Runs that ended with it", by: i => i.end, show: i => num(i.end) },
-            { id: "rate", title: "Winrate of those", by: i => i.rate, show: i => rate(i.rate) }
+            { id: "had", title: "Runs", tip: "Runs that are known to have had it at any time, also from the start", by: i => i.had, show: i => num(i.had), wide: true },
+            { id: "end", title: "Kept", tip: "Runs that ended with it", by: i => i.end, show: i => num(i.end) },
+            { id: "rate", title: "Winrate", tip: "Of the runs that ended with it", by: i => i.rate, show: i => rate(i.rate) }
         ], s.list, { sort: "-end" }) : el("p", { class: "empty" }, "None of these runs has items in its log.")),
         el("p", { class: "sub more" }, "Older logs don't say that something was bought or sold when several things were at once, so there is more of both than is shown."))];
 }
@@ -468,21 +469,23 @@ function systems(runs) {
     const s = Stats.systems(data, runs);
     return [section("Systems", s.logged ? `Recorded since the end of 2026, so this is from ${count(s.logged, "run")} only.` : null, s.list.length ? table([
         { id: "name", title: "System", text: true, by: x => nameOf("System", x.id), show: x => el("span", { class: "withpic" }, pic("System", x.id, "system"), nameOf("System", x.id)) },
-        { id: "start", title: "From the start", by: x => x.start, show: x => num(x.start) },
+        { id: "start", title: "Starting", tip: "Runs in which the ship came with it", by: x => x.start, show: x => num(x.start) },
         { id: "bought", title: "Bought", by: x => x.bought, show: x => num(x.bought) },
-        { id: "found", title: "From events", by: x => x.found, show: x => num(x.found), wide: true },
+        { id: "found", title: "Found", tip: "From an event", by: x => x.found, show: x => num(x.found), wide: true },
         { id: "up", title: "Upgraded", by: x => x.upgraded, show: x => num(x.upgraded) },
-        { id: "level", title: "Level at the end", tip: "On average, where it was upgraded", by: x => x.level.avg, show: x => num(x.level.avg, 1) },
-        { id: "rate", title: "Winrate", by: x => x.wins / x.runs, show: x => rate(x.wins / x.runs) }
+        { id: "level", title: "Level", tip: "At the end, on average of the runs that upgraded it", by: x => x.level.avg, show: x => num(x.level.avg, 1) },
+        { id: "rate", title: "Winrate", tip: "Of the runs that had it", by: x => x.wins / x.runs, show: x => rate(x.wins / x.runs) }
     ], s.list, { sort: "-bought" }) : el("p", { class: "empty" }, "None of these runs has systems in its log. They are recorded since the end of 2026."))];
 }
 
 function sectors(runs) {
-    const names = { scrap: "Scrap", beacons: "Beacons", items: "Items found", dmg: "Damage", free: "Value of items", stores: "Stores", fuel: "Fuel gained", missiles: "Missiles gained", drones: "Drone parts gained" };
-    const m = names[state.params.of] ? state.params.of : "scrap", by = state.params.by === "n" ? "n" : "type";
+    const names = { even: "Adjusted scrap", scrap: "Scrap", beacons: "Beacons", items: "Items", dmg: "Damage", free: "Item value", stores: "Stores", fuel: "Fuel", missiles: "Missiles", drones: "Drone parts" };
+    const about = { items: "Those that were found, not bought.", free: "Of the items that were found.", fuel: "What was gained, less what was used.",
+        missiles: "What was gained, by any means.", drones: "What was gained, by any means." };
+    const by = state.params.by === "n" ? "n" : "type", m = names[state.params.of] ? state.params.of : by === "n" ? "scrap" : "even";
     const all = Stats.sectors(runs, by), rows = all.filter(s => s[m].n), negative = m === "fuel";
     const max = Math.max(...rows.map(s => s[m].max), 1);
-    const digits = m === "scrap" || m === "free" ? 0 : 1;
+    const digits = m === "scrap" || m === "even" || m === "free" ? 0 : 1;
     const pick = (label, key, list, now) => el("div", { class: "switch", role: "group", "aria-label": label },
         list.map(([k, t]) => el("a", { href: link("sectors", { [key]: k }), "aria-current": k === now ? "true" : undefined }, t)));
     const total = rows.reduce((a, s) => a + s[m].n, 0);
@@ -490,14 +493,17 @@ function sectors(runs) {
         el("div", { class: "right" }, pick("Group by", "by", [["type", "By type"], ["n", "By position"]], by))),
         pick("What", "of", Object.entries(names), m),
         el("p", { class: "sub more" }, `From ${count(total, "sector")} that were seen to the end. The line goes from the least to the most, with a dot at the average.`),
+        m === "even" && el("p", { class: "sub" }, "FTL pays more scrap the later a sector comes: on hard, 3.4 times as much in the last one as in the first. Here all of it is converted to what it would be in sector 5 on hard, so that types that come early and late can be compared."),
+        about[m] && el("p", { class: "sub" }, about[m]),
+        m === "scrap" && by === "type" && el("p", { class: "sub" }, "FTL pays more scrap the later a sector comes, so types that only come late have more. Adjusted scrap makes up for that."),
         rows.length ? table([
             { id: "name", title: "Sector", text: true, by: s => by === "n" ? s.key : data.sectors[s.key] || s.key,
               show: s => by === "n" ? `Sector ${s.key}` : el("a", { href: link("runs", { sector: s.key }) }, data.sectors[s.key] || s.key) },
             { id: "count", title: "Seen", by: s => s[m].n, show: s => num(s[m].n) },
             !negative && { title: "", text: true, show: s => range(s[m], max) },
-            { id: "min", title: "Least", by: s => s[m].min, show: s => num(s[m].min) },
-            { id: "avg", title: "Average", by: s => s[m].avg, show: s => num(s[m].avg, digits) },
-            { id: "max", title: "Most", by: s => s[m].max, show: s => num(s[m].max) }
+            { id: "min", title: "Min", by: s => s[m].min, show: s => num(s[m].min) },
+            { id: "avg", title: "Avg", by: s => s[m].avg, show: s => num(s[m].avg, digits) },
+            { id: "max", title: "Max", by: s => s[m].max, show: s => num(s[m].max) }
         ].filter(Boolean), rows, { sort: by === "n" ? "name" : "-avg" }) : el("p", { class: "empty" }, "This wasn't recorded in any of these runs."))];
 }
 
