@@ -175,9 +175,12 @@ static void needName(SiteData* sd, strref type, strref name)
         Blueprint* bp = gamedataGetBlueprint(sd->data, type, name);
         addKey(&sd->names, key);
         strAppend(&sd->names, _S"{");
-        addStringAt(&sd->names, _S"t", bp && !strEmpty(bp->title) ? bp->title : name);
-        if (bp && !strEmpty(bp->shorttitle) && !strEq(bp->shorttitle, bp->title))
-            addStringAt(&sd->names, _S"s", bp->shorttitle);
+        // ships have none that is of use here
+        strref title = bp ? gamedataGetTextD(sd->data, bp->titleid, bp->title) : NULL;
+        strref brief = bp ? gamedataGetTextD(sd->data, bp->shortid, bp->shorttitle) : NULL;
+        addStringAt(&sd->names, _S"t", !strEmpty(title) ? title : name);
+        if (!strEmpty(brief) && !strEq(brief, title))
+            addStringAt(&sd->names, _S"s", brief);
         if (bp && bp->cost > 0)
             addIntAt(&sd->names, _S"c", bp->cost);
         if (savePicture(sd, type, name))
