@@ -76,10 +76,30 @@ const Stats = (() => {
 
     // Leaves out what isn't known
     function summary(values) {
-        const known = values.filter(v => v !== null && v !== undefined);
-        if (!known.length)
-            return { n: 0, min: null, avg: null, max: null };
-        return { n: known.length, min: Math.min(...known), avg: sum(known) / known.length, max: Math.max(...known) };
+        const known = values.filter(v => v !== null && v !== undefined).sort((a, b) => a - b), n = known.length;
+        if (!n)
+            return { n, min: null, low: null, median: null, avg: null, high: null, max: null, values: known };
+        return { n, min: known[0], low: quantile(known, .25), median: quantile(known, .5), avg: sum(known) / n,
+                 high: quantile(known, .75), max: known[n - 1], values: known };
+    }
+
+    // Of numbers in order; between two of them if it falls there
+    function quantile(list, part) {
+        const at = (list.length - 1) * part, i = Math.floor(at);
+        return i + 1 < list.length ? list[i] + (list[i + 1] - list[i]) * (at - i) : list[i];
+    }
+
+    // How common values are at so many places from the least to the most, as a smooth curve that is 1 at its peak
+    // @param span From the least to the most of all that it's compared with
+    function density(s, places, span) {
+        const spread = Math.sqrt(sum(s.values.map(v => (v - s.avg) ** 2)) / s.n) || 1, middle = (s.high - s.low) / 1.34 || spread;
+        const width = Math.max(span / 120, .7 * Math.min(spread, middle) * s.n ** -.2, span < 60 ? .6 : 0);   // small ones are whole numbers
+        const list = Array.from({ length: places }, (_, i) => {
+            const at = s.min + (s.max - s.min) * (i + .5) / places;
+            return sum(s.values.map(v => Math.exp(-.5 * ((at - v) / width) ** 2)));
+        });
+        const most = Math.max(...list);
+        return list.map(v => most ? v / most : 0);
     }
 
     function record(runs) {
@@ -233,7 +253,7 @@ const Stats = (() => {
         return [r.label, r.name, r.day, r.notes || "", ...names].join("\n").toLowerCase();
     }
 
-    return { prepare, summary, record, trend, ship, byShip, items, systems, sectors, filter, ATEND, MEASURES };
+    return { prepare, summary, density, record, trend, ship, byShip, items, systems, sectors, filter, ATEND, MEASURES };
 })();
 
 if (typeof module !== "undefined")

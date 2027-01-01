@@ -127,12 +127,12 @@ td.notes { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--was
 .rate i { height: 8px; border-radius: 0 4px 4px 0; background: var(--data); display: block; }
 .rate span { background: var(--grid); border-radius: 0 4px 4px 0; display: block; }
 
-/* From the least to the most, with a dot at the average, and a line at 0 if it's in between */
-.range { position: relative; height: 24px; min-width: 190px; }
-.range::before { content: ""; position: absolute; inset: 11px 0 auto; height: 1px; background: var(--grid); }
-.range i { position: absolute; top: 9px; height: 6px; border-radius: 3px; background: var(--data-soft); }
-.range u { position: absolute; top: 4px; width: 1px; height: 16px; background: var(--axis); }
-.range b { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--data); box-shadow: 0 0 0 2px var(--surface); }
+td:has(> .range) { width: 60%; }
+tr:has(.range) td:first-child { white-space: nowrap; }
+.range { position: relative; height: 26px; min-width: 190px; }
+.range svg { position: absolute; inset: 0; }    /* so that drawing one doesn't widen the column of the others */
+.range .gap { stroke: var(--surface); stroke-width: 5; }
+.range .median { stroke: #fff; stroke-width: 2; }
 
 .switch { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .switch a { padding: 4px 11px; border-radius: 6px; color: var(--ink); font-size: 14px; }
@@ -174,6 +174,8 @@ svg .dot { fill: var(--data); stroke: var(--surface); stroke-width: 2; }
     .filters label { flex: 1 1 130px; }
     .filters select, .filters input { width: 100%; }
     .filters .count { margin-left: 0; flex-basis: 100%; }
+    td:has(> .range) { width: 40%; }
+    tr:has(.range) td:first-child { white-space: normal; }
     .range { min-width: 110px; }
     .pic.big { width: 130px; height: 78px; }
 }

@@ -345,14 +345,47 @@ function known(runs) {
     return el("p", { class: "sub more" }, `Item value from ${count(free, "win")}, damage from ${num(dmg)}.`);
 }
 
-function range(s, min, max, show = num) {
+// Whole numbers and large ones don't need a fraction
+const brief = v => num(v, v === null || Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1);
+
+// From rare to common
+function shade(t) {
+    const [a, b, part] = t < .5 ? [[30, 46, 71], [30, 98, 178], t * 2] : [[30, 98, 178], [140, 200, 255], t * 2 - 1];
+    return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * part)).join()})`;
+}
+
+// A line over all values that widens over the middle half of them, lighter where they are more common, with a tick at the median.
+// The ends of the wide part are at half their height where that half ends.
+let gradients = 0;
+function range(s, min, max) {
     if (!s.n)
         return "–";
-    const at = v => max > min ? (v - min) / (max - min) * 100 : 0;
-    const tips = [`Avg ${show(s.avg, 1)}`, `Min ${show(s.min)}, max ${show(s.max)}`, `n = ${num(s.n)}`];
-    return el("div", { class: "range", tabindex: 0, role: "img", "aria-label": tips.join(", "),
-        ...tipped(tips) }, min < 0 && el("u", { style: `left:${at(0)}%` }),
-        el("i", { style: `left:${at(s.min)}%;width:${Math.max(.5, at(s.max) - at(s.min))}%` }), el("b", { style: `left:${at(s.avg)}%` }));
+    const tips = [`Median ${brief(s.median)}, avg ${brief(s.avg)}`, `Middle 50%: ${brief(s.low)} to ${brief(s.high)}`, `Min ${brief(s.min)}, max ${brief(s.max)}`, `n = ${num(s.n)}`];
+    const H = 26, MID = H / 2, TALL = 8, THIN = 2.5, SIDE = 4, CURVE = 7, STOPS = 40;
+    const box = el("div", { class: "range", tabindex: 0, role: "img", "aria-label": tips.join(", "), ...tipped(tips) });
+    const go = () => {
+        const w = box.clientWidth;
+        if (w <= 2 * SIDE)
+            return;
+        const x = v => SIDE + (max > min ? (v - min) / (max - min) * (w - 2 * SIDE) : 0), p = (px, dy) => `${px.toFixed(1)},${MID + dy}`;
+        const a = x(s.min), b = x(s.max), l = x(s.low), r = x(s.high), m = x(s.median), id = `shade${++gradients}`, fill = `url(#${id})`;
+        const inside = Math.min(CURVE, (r - l) / 2), before = Math.min(CURVE, l - a), after = Math.min(CURVE, b - r);
+        const side = up => up ?
+            `${p(l - before, -THIN)}C${p(l, -THIN)} ${p(l, -TALL)} ${p(l + inside, -TALL)}L${p(r - inside, -TALL)}C${p(r, -TALL)} ${p(r, -THIN)} ${p(r + after, -THIN)}` :
+            `${p(r + after, THIN)}C${p(r, THIN)} ${p(r, TALL)} ${p(r - inside, TALL)}L${p(l + inside, TALL)}C${p(l, TALL)} ${p(l, THIN)} ${p(l - before, THIN)}`;
+        box.replaceChildren(el("svg", { viewBox: `0 0 ${w} ${H}`, height: H },
+            el("line", { class: "grid", x1: 0, x2: w, y1: MID, y2: MID }),
+            min < 0 && el("line", { class: "axis", x1: x(0), x2: x(0), y1: 3, y2: H - 3 }),
+            b > a && [
+                el("linearGradient", { svg: true, id, gradientUnits: "userSpaceOnUse", x1: a, x2: b, y1: 0, y2: 0 },
+                    Stats.density(s, STOPS, max - min).map((t, i) => el("stop", { svg: true, offset: (i + .5) / STOPS, "stop-color": shade(t ** 2) }))),
+                el("rect", { x: a, width: b - a, y: MID - THIN, height: 2 * THIN, rx: THIN, fill }),
+                el("path", { d: `M${side(true)}L${side(false)}Z`, fill })],
+            el("line", { class: "gap", x1: m, x2: m, y1: 2, y2: H - 2 }), el("line", { class: "median", x1: m, x2: m, y1: 2, y2: H - 2 })));
+    };
+    drawn.push(go);
+    queueMicrotask(go);     // it's in the page by then, also when a table is sorted
+    return box;
 }
 
 function oneShip(id, runs) {
@@ -369,7 +402,8 @@ function oneShip(id, runs) {
             .filter(([key]) => s[key].n).map(([key, title]) => ({ key, title, s: s[key], max: Math.max(...all.map(x => x[key].max || 0)) }));
         out.push(section("Wins", null, table([
             { title: "", text: true, show: r => r.title }, { title: "", text: true, show: r => range(r.s, 0, r.max) },
-            { title: "Min", show: r => num(r.s.min) }, { title: "Avg", show: r => num(r.s.avg) }, { title: "Max", show: r => num(r.s.max) },
+            { title: "Min", show: r => num(r.s.min), wide: true }, { title: "Median", show: r => num(r.s.median) }, { title: "Avg", show: r => num(r.s.avg) },
+            { title: "Max", show: r => num(r.s.max), wide: true },
             { title: "Runs", show: r => num(r.s.n), wide: true }], rows, { key: "sort2" })));
     }
     out.push(section("Scrap per run", "Darker: lost.",
@@ -496,11 +530,12 @@ function sectors(runs) {
         rows.length ? table([
             { id: "name", title: "Sector", text: true, by: s => by === "n" ? s.key : data.sectors[s.key] || s.key,
               show: s => by === "n" ? `Sector ${s.key}` : el("a", { href: link("runs", { sector: s.key }) }, data.sectors[s.key] || s.key) },
-            { id: "count", title: "Seen", by: s => s[m].n, show: s => num(s[m].n) },
+            { id: "count", title: "Seen", by: s => s[m].n, show: s => num(s[m].n), wide: true },
             { title: "", text: true, show: s => range(s[m], min, max) },
-            { id: "min", title: "Min", by: s => s[m].min, show: s => num(s[m].min) },
+            { id: "min", title: "Min", by: s => s[m].min, show: s => num(s[m].min), wide: true },
+            { id: "median", title: "Median", by: s => s[m].median, show: s => brief(s[m].median) },
             { id: "avg", title: "Avg", by: s => s[m].avg, show: s => num(s[m].avg, digits) },
-            { id: "max", title: "Max", by: s => s[m].max, show: s => num(s[m].max) }
+            { id: "max", title: "Max", by: s => s[m].max, show: s => num(s[m].max), wide: true }
         ], rows, { sort: by === "n" ? "name" : "-avg" }) : el("p", { class: "empty" }, "Not recorded in these runs."))];
 }
 
